@@ -1,0 +1,10 @@
+{
+  "name": "not-skynet",
+  "version": "0.0.0",
+  "description": "The door for `npx github:dashzinho/not-skynet#stable`: it runs get.ps1, which installs Not Skynet. The product's version is in VERSION; the app's own packages are in app/package.json.",
+  "private": true,
+  "license": "MIT",
+  "os": ["win32"],
+  "bin": { "not-skynet": "bin/get.js" },
+  "files": ["bin/get.js", "get.ps1"]
+}

@@ -1,0 +1,5 @@
+{
+  "_": "What the product is called, and what the assistant is called until the person using it chooses a name (config/profile.json, \"assistant\"). Read by app/core/engine/settings/paths.js and app/core/engine/settings/notskynet_paths.py: nothing else spells either name.",
+  "name": "Not Skynet",
+  "assistant": "Friday"
+}

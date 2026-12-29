@@ -1,0 +1,105 @@
+/* The stage's look for his pages (os/web/frame.html loads a page with kit.css, then this, on body.k-stage): the same
+   components (stats, charts, cards, tables, timelines, matches), drawn large, light and calm, as frosted glass on his
+   screen. Narrow (body.k-narrow): the overview folded into a column beside an open topic. */
+body.k-stage {
+  --fg: rgba(248,250,255,.96); --muted: rgba(225,232,245,.62); --dim: rgba(225,232,245,.55);     /* (--dim was .38, 3:1: 14 Dec 2026, see kit.css) */
+  --line: rgba(255,255,255,.07); --line2: rgba(255,255,255,.12); --surface: rgba(28,32,44,.42);
+  --disp: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  padding: 6px 6px 40px; font: 400 16px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg);
+}
+html:has(body.k-stage) { background: transparent; color-scheme: dark; }
+body.k-stage h1 { font: 300 60px/1.04 var(--disp); letter-spacing: -.035em; margin: 0 0 6px; color: var(--fg); -webkit-text-fill-color: currentColor; background: none; }
+body.k-stage h1 + p.muted, body.k-stage h1 + .sub { font-size: 17px; color: var(--muted); margin: 6px 0 0; }
+body.k-stage h2 { font: 300 30px/1.15 var(--disp); letter-spacing: -.02em; color: var(--fg); margin: 34px 0 14px; }
+body.k-stage h3 { font: 500 17px/1.3 var(--disp); margin: 22px 0 8px; }
+body.k-stage p { font-size: 16px; } body.k-stage .muted, body.k-stage small { color: var(--muted); }
+body.k-stage .card, body.k-stage .stat, body.k-stage .chart, body.k-stage .match, body.k-stage .callout {
+  border-radius: 26px; background: var(--surface); border: 1px solid var(--line); backdrop-filter: blur(30px) saturate(1.4);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 30px 60px -36px rgba(0,0,0,.9);
+  transition: transform .6s cubic-bezier(.22,1.2,.36,1), border-color .4s, box-shadow .6s, background .4s; }
+body.k-stage .stats { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 26px 0; }
+body.k-stage .stat { padding: 22px 24px 24px; }
+body.k-stage .stat .k-label { font-size: 14.5px; color: var(--muted); white-space: normal; }
+body.k-stage .stat .k-value { font: 300 48px/1.05 var(--disp); letter-spacing: -.035em; margin-top: 18px; color: var(--fg); white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+body.k-stage .stat .k-label { overflow: visible; text-overflow: clip; }
+body.k-stage .stat .k-row { font-size: 14px; margin-top: 10px; }
+body.k-stage .stat svg.k-spark { opacity: .9; }
+body.k-stage .cards { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+body.k-stage .card { padding: 22px 24px; }
+body.k-stage .card h3 { font: 300 24px/1.2 var(--disp); letter-spacing: -.015em; margin: 0 0 10px; }
+body.k-stage .card p { color: var(--muted); }
+body.k-stage .chart { padding: 20px 22px 12px; margin: 18px 0; }
+body.k-stage .chart .k-title { font-size: 14.5px; color: var(--muted); }
+body.k-stage .callout { padding: 18px 22px; font-size: 16px; }
+body.k-stage table { font-size: 15.5px; margin: 14px 0 18px; border-collapse: separate; border-spacing: 0 6px; }
+body.k-stage th { font-size: 13px; font-weight: 500; color: var(--dim); border: 0; padding: 0 16px 4px; }
+body.k-stage td { border: 0; padding: 13px 16px; background: rgba(255,255,255,.025); }
+body.k-stage tr td:first-child { border-radius: 14px 0 0 14px; } body.k-stage tr td:last-child { border-radius: 0 14px 14px 0; }
+body.k-stage .verdict { border-radius: 26px; padding: 30px 36px 30px 40px; margin: 26px 0; background: var(--surface); backdrop-filter: blur(30px) saturate(1.4);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 30px 60px -36px rgba(0,0,0,.9); }
+body.k-stage .verdict::before { width: 5px; }
+body.k-stage .verdict .k-vlabel { font-size: 13.5px; color: var(--muted); }
+body.k-stage .verdict .k-answer { font: 300 64px/1.04 var(--disp); letter-spacing: -.035em; margin: 10px 0 14px; color: var(--fg); }
+body.k-stage .verdict .k-why { font-size: 21px; line-height: 1.45; color: var(--fg); max-width: 62ch; }
+body.k-stage .verdict .k-catch { font-size: 17px; margin-top: 20px; padding-top: 16px; }
+body.k-stage .verdict .k-catch b { font-size: 13px; }
+body.k-stage .compare { margin: 30px 0; }
+body.k-stage .k-cmp { column-gap: 14px; grid-template-columns: minmax(150px, .6fr) repeat(var(--n, 3), minmax(0, 1fr)); }
+body.k-stage .k-cmp > div { padding: 15px 22px; }
+body.k-stage .k-cmp-head { padding: 28px 22px 20px !important; border-radius: 26px 26px 0 0; backdrop-filter: blur(30px) saturate(1.4); }
+body.k-stage .k-cmp-name { font: 300 26px/1.15 var(--disp); letter-spacing: -.015em; color: var(--fg); }
+body.k-stage .k-cmp-price { font: 300 38px/1.1 var(--disp); letter-spacing: -.03em; padding-top: 14px; }
+body.k-stage .k-cmp-note { font-size: 14.5px; margin-top: 8px; }
+body.k-stage .k-cmp-tag { top: -12px; left: 20px; font-size: 13px; padding: 3px 12px; }
+body.k-stage .k-cmp-label { font-size: 15.5px; }
+body.k-stage .k-cmp-val { font-size: 17.5px; }      /* (no blur of its own: a cell each would be dozens of layers) */
+body.k-stage .k-cmp > .k-last { border-radius: 0 0 26px 26px; }
+body.k-stage .k-cmp > .k-cmp-head.k-last { border-radius: 26px; }
+body.k-stage ol.timeline { margin: 26px 0; }
+body.k-stage ol.timeline li { font-size: 19px; padding-top: 6px; padding-bottom: 12px; }
+body.k-stage ol.timeline li small, body.k-stage ol.timeline li .muted { font-size: 15px; }
+body.k-stage .callout { font-size: 18px; padding: 20px 24px; }
+body.k-stage ul li, body.k-stage ol:not(.timeline) li { font-size: 17px; }
+/* the one he is talking about: lit, not moved (lifted, it sat out of line with its row once the page was scaled up) */
+body.k-stage .spot, body.k-stage .stat.spot, body.k-stage .card.spot { border-color: rgba(255,255,255,.18) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 0 70px -24px var(--spot, #ffc27a), 0 30px 60px -36px rgba(0,0,0,.9) !important; }
+body.k-stage tr.spot td { background: rgba(255,255,255,.07); }
+body.k-stage [data-open] { cursor: pointer; }
+body.k-stage .k-picked { outline: 1px solid rgba(255,255,255,.35); outline-offset: 4px; border-radius: 14px; transition: outline-color .4s; }
+body.k-stage .stat.k-picked, body.k-stage .card.k-picked { outline-offset: 3px; border-radius: 26px; }
+body.k-stage [data-open]:hover { transform: translateY(-3px); border-color: var(--line2); }
+body.k-stage [data-ask] { cursor: pointer; }
+body.k-stage .k-asked { opacity: .55; border-color: rgba(255,255,255,.22) !important; transition: opacity .3s; }
+body.k-stage [data-open].on { border-color: rgba(255,255,255,.2); background: rgba(40,46,62,.55); }
+/* the topics row is for floaters; on the stage the tiles are the way in (and he asks in words) */
+body.k-stage nav.k-topics, body.k-stage p.k-hint { display: none; }
+body.k-stage p.k-deck { font-size: 15px; color: var(--muted); margin: 0 0 2px; }
+
+/* folded beside an open topic: the title, then the topics as a column (the one open lit, the ones seen marked) */
+body.k-stage.k-narrow { padding: 2px 2px 20px; }
+body.k-stage.k-narrow h1 { font-size: 30px; }
+body.k-stage.k-narrow h1 ~ *:not(nav.k-topics) { display: none; }
+body.k-stage.k-narrow nav.k-topics { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
+body.k-stage.k-narrow nav.k-topics .k-topic { all: unset; display: block; cursor: pointer; padding: 18px 20px; border-radius: 20px; font: 300 22px/1.2 var(--disp);
+  letter-spacing: -.01em; color: var(--muted); background: var(--surface); border: 1px solid var(--line); backdrop-filter: blur(30px); transition: background .4s, border-color .4s, color .4s; }
+body.k-stage.k-narrow nav.k-topics .k-topic.on { color: var(--fg); background: rgba(40,46,62,.6); border-color: rgba(255,255,255,.2); }
+body.k-stage.k-narrow nav.k-topics .k-topic.seen::after { content: "  ·  seen"; font-size: 13px; color: var(--dim); }
+
+/* ---- depth (space.js), on a page that asks for it (data-3d): the drawn bodies lie behind the upright figures; the tiles turn with the same eye ---- */
+canvas.k-space { position: absolute; pointer-events: none; max-width: none; }
+canvas.k-space ~ svg, .k-ring3 > svg { position: relative; }
+.k-ghost { fill: transparent; stroke: none; pointer-events: all; }
+.k-ring3 { position: relative; }
+.stat.k-has-ring > .k-ring3 { grid-row: 1 / span 3; grid-column: 2; }
+body.k-stage:has([data-3d]) svg.k-ring .k-centre { font: 300 30px var(--disp); letter-spacing: -.02em; }
+body.k-stage:has([data-3d]) .stats, body.k-stage:has([data-3d]) .cards { perspective: 1100px; }
+/* (rotate and translate, not transform: the entrance and the hover own that one) */
+body.k-stage:has([data-3d]) .stat, body.k-stage:has([data-3d]) .card { --deep: 1; rotate: calc(var(--k-ex, 0) * -1) var(--k-ey, 0) 0 calc(hypot(var(--k-ex, 0), var(--k-ey, 0)) * 3.2deg);
+  translate: calc(var(--k-ey, 0) * var(--deep) * -2.5px) calc(var(--k-ex, 0) * var(--deep) * -1px);
+  background: linear-gradient(155deg, rgba(120,150,215,.13), rgba(28,32,44,.34) 46%, rgba(20,23,33,.5));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.13), inset 1px 0 0 rgba(255,255,255,.05), 0 2px 0 -1px rgba(120,150,215,.16), 0 calc(20px + 12px * var(--deep)) calc(34px + 22px * var(--deep)) -26px rgba(0,0,0,.95); }
+body.k-stage:has([data-3d]) .stat:nth-child(3n+2), body.k-stage:has([data-3d]) .card:nth-child(3n+2) { --deep: .2; } body.k-stage:has([data-3d]) .stat:nth-child(3n), body.k-stage:has([data-3d]) .card:nth-child(3n) { --deep: 1.8; }
+/* a progress bar: a rod in a shallow channel */
+body.k-stage:has([data-3d]) .progress .k-track { height: 9px; background: linear-gradient(rgba(0,0,0,.45), rgba(255,255,255,.07)); box-shadow: 0 1px 0 rgba(255,255,255,.07); overflow: visible; }
+body.k-stage:has([data-3d]) .progress .k-fill { background: linear-gradient(rgba(255,255,255,.5), rgba(255,255,255,0) 38%, rgba(0,0,0,.34)), linear-gradient(90deg, color-mix(in srgb, currentColor 45%, transparent), currentColor); box-shadow: 0 7px 16px -5px color-mix(in srgb, currentColor 55%, transparent); }
+body.k-stage:has([data-3d]) .k-figure { paint-order: stroke; stroke: rgba(10,12,20,.8); stroke-width: 3px; stroke-linejoin: round; }

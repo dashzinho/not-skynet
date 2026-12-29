@@ -1,0 +1,224 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>%ASSISTANT% pop-up</title>
+<style>
+  /* The pop-up: a plain, clean panel over whatever he is doing (core/popup.pyw is the window around it). The page
+     inside is the same display page as in the Assistant window, drawn by the display kit in a sandboxed frame. */
+  :root { --accent: #7aa7ff; --fg: #ececf1; --muted: #8b8d98; --line: rgba(255,255,255,.07); }
+  html, body { margin: 0; height: 100%; background: #111216; overflow: hidden; font: 400 13px "Segoe UI Variable Text", "Segoe UI", sans-serif; color: var(--fg); }
+  .shell { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: #111216;
+    opacity: 0; transform: translateY(8px); transition: opacity .25s ease, transform .3s ease; }
+  .shell.on { opacity: 1; transform: none; }
+  /* the floater springs in from its corner; the big one rises gently */
+  .shell.small { transform: translate(26px, 14px) scale(.965); transform-origin: 100% 100%;
+    transition: opacity .28s ease, transform .5s cubic-bezier(.2, 1.25, .35, 1); }
+  .shell.small.on { transform: none; }
+  /* while he talks about it: a soft accent edge and a breathing line along the top */
+  .shell::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 0;
+    box-shadow: inset 0 0 0 1px rgba(122,167,255,0); transition: box-shadow .5s ease; }
+  .shell.talking::after { box-shadow: inset 0 0 0 1px rgba(122,167,255,.32), inset 0 0 28px rgba(122,167,255,.06); }
+  .bar::before { content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 2px; border-radius: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: 0; transition: opacity .4s ease; }
+  .shell.talking .bar::before { opacity: .8; animation: breathe 2.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .25; } }
+  .shell.off { opacity: 0; transform: translateY(8px); transition: opacity .2s ease, transform .2s ease; }
+  .bar { position: relative; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 8px 0 18px; flex: none; cursor: move; }
+  .dots { display: flex; gap: 6px; margin-left: auto; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.14); transition: background .25s; }
+  .dots i.done { background: rgba(255,255,255,.32); }
+  .dots i.on { background: var(--accent); }
+  .x { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 15px; cursor: pointer; line-height: 1; }
+  .x:hover { background: rgba(255,255,255,.07); color: var(--fg); }
+  iframe { flex: 1; width: 100%; border: 0; background: #111216; }
+
+  /* ---- the HUD (22 Nov 2026: "a futuristic OS"): a living panel. A slow aurora that brightens with his voice, an
+     edge of light that follows it, a state chip (working, presenting), a progress rail for slides, and live captions
+     of what he is saying. Nothing here needs a click: it is something to watch while he talks. ---- */
+  :root { --vl: 0; --a2: #9d7bff; --a3: #4fe3d0; color-scheme: dark; }   /* the same as the page inside, so the frame stays see-through */
+  .shell { overflow: clip; background: radial-gradient(120% 80% at 100% 0%, rgba(122,167,255,.10), transparent 55%),
+      radial-gradient(90% 70% at 0% 100%, rgba(157,123,255,.08), transparent 60%), #0d0e12; }
+  .aurora { position: absolute; inset: -40%; pointer-events: none; opacity: calc(.35 + var(--vl) * .9); filter: blur(40px);
+    background: conic-gradient(from 0deg at 50% 50%, rgba(122,167,255,0), rgba(122,167,255,.16), rgba(157,123,255,.14), rgba(79,227,208,.10), rgba(122,167,255,0));
+    animation: spin 26s linear infinite; transition: opacity .12s linear; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  .grain { position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px); background-size: 3px 3px; mix-blend-mode: overlay; }
+  .edge { position: absolute; left: 0; right: 0; top: 0; height: 1px; pointer-events: none; z-index: 3;
+    background: linear-gradient(90deg, transparent, rgba(122,167,255,calc(.25 + var(--vl) * .75)), rgba(157,123,255,calc(.2 + var(--vl) * .6)), transparent); }
+  .edge::after { content: ""; position: absolute; left: 0; top: 0; height: 1px; width: 30%; background: linear-gradient(90deg, transparent, #fff, transparent);
+    opacity: 0; animation: sweep 3.2s ease-in-out infinite; }
+  .shell.talking .edge::after, .shell.working .edge::after { opacity: .7; }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(430%); } }
+  .bar { z-index: 2; gap: 10px; }
+  .bar::before { display: none; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; font: 600 10.5px/1 "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    letter-spacing: .14em; text-transform: uppercase; color: rgba(236,236,241,.55); user-select: none; }
+  .chip i { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px rgba(122,167,255,.8); }
+  .chip i::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid rgba(122,167,255,.5); opacity: 0; }
+  .shell.talking .chip i { transform: scale(calc(1 + var(--vl) * .6)); transition: transform .08s linear; }
+  .shell.working .chip i { background: var(--a3); box-shadow: 0 0 10px rgba(79,227,208,.8); }
+  .shell.working .chip i::after, .shell.talking .chip i::after { animation: ping 1.6s ease-out infinite; }
+  .shell.working .chip i::after { border-color: rgba(79,227,208,.6); }
+  @keyframes ping { from { opacity: .9; transform: scale(.6); } to { opacity: 0; transform: scale(1.8); } }
+  .rail { display: flex; gap: 4px; margin-left: auto; }
+  .rail i { position: relative; width: 22px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.10); overflow: hidden; }
+  .rail i.done { background: rgba(122,167,255,.45); }
+  .rail i.on::after { content: ""; position: absolute; inset: 0; transform-origin: 0 50%; background: linear-gradient(90deg, var(--accent), var(--a2));
+    animation: fill 6s linear forwards; box-shadow: 0 0 8px rgba(122,167,255,.8); }
+  @keyframes fill { from { transform: scaleX(.05); } to { transform: scaleX(1); } }
+  .dots { display: none !important; }
+  iframe { position: relative; z-index: 1; background: transparent !important; }
+  .cap { position: relative; z-index: 2; flex: none; max-height: 0; overflow: hidden; padding: 0 18px;
+    font: 500 13px/1.45 "Segoe UI Variable Text", "Segoe UI", sans-serif; color: rgba(236,236,241,.78);
+    transition: max-height .35s ease, padding .35s ease, opacity .35s ease; opacity: 0; }
+  .cap.on { max-height: 64px; padding: 8px 18px 12px; opacity: 1; }
+  .cap span { opacity: 0; display: inline-block; animation: word .35s ease-out forwards; margin-right: .28em; }
+  @keyframes word { from { opacity: 0; transform: translateY(4px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+</style></head>
+<body>
+<div class="shell" id="shell">
+  <div class="aurora"></div><div class="grain"></div><div class="edge"></div>
+  <div class="bar pywebview-drag-region"><span class="chip"><i></i><b id="state">%ASSISTANT%</b></span><span class="rail" id="rail"></span><span class="dots" id="dots"></span><button class="x" id="x" title="Close (or say “close it”)">✕</button></div>
+  <iframe id="f" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+  <div class="cap" id="cap"></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const token = new URLSearchParams(location.search).get('t');
+// which of the pop-up windows this is (screen/popup.pyw: up to three floaters at once, 22 Nov 2026)
+const SLOT = +(new URLSearchParams(location.search).get('slot') || 0);
+let zoomNow = 1, natural = { h: 0, w: 0 };
+let fitTimer = null;
+let KIT = { css: '', js: '' }, ws = null, cur = { id: null, rev: -1, open: false }, ready = false, pending = null, hideTimer = null;
+// A new page is drawn first (hidden) and the pop-up appears only once it is ready, so the old page never flashes up
+let waitShow = null, waitTimer = null, lastH = 0;
+function showWhenReady(size) { waitShow = size || 'big'; clearTimeout(waitTimer); waitTimer = setTimeout(() => { if (waitShow) { const z = waitShow; waitShow = null; show(z); } }, 1500); }
+Promise.all(['/kit.css', '/kit.js'].map((u) => fetch(u).then((r) => r.text()).catch(() => ''))).then(([css, js]) => { KIT = { css, js }; if (pending) { const p = pending; pending = null; apply(p); } });
+// a narrated walkthrough in floaters is a deck of floaters (display.js); a page that builds itself up (data-autoplay)
+// builds up in its floater; in the big pop-up steps page
+// A page a worker wrote (mind/workers.js marks it) is shown, never run: a policy on its frame lets only the kit's own
+// script run (by a number made for this one painting), so no script, handler or javascript: address in the page
+// does anything, however it is spelled. 11 Dec 2026: taking such things out of the text by pattern was got round
+// three ways in one review. Such a page is always painted afresh, never swapped into a frame without the policy.
+const INERT = '<!--assistant-inert-->';
+const isInert = (h) => String(h || '').includes(INERT);
+const nonceNow = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+const policy = (n) => '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'nonce-' + n + '\'; style-src \'unsafe-inline\'; img-src data: https:; base-uri \'none\'; form-action \'none\'">';
+const wrap = (html, size, n = isInert(html) ? nonceNow() : '') => '<!doctype html><html><head><meta charset="utf-8"><base target="_blank">' + (n ? policy(n) : '') + '<style>' + KIT.css
+  + 'html{background:transparent}body{padding:4px 28px 30px}body.k-floater{padding:2px 20px 18px}</style></head><body class="'
+  + (size === 'small' ? 'k-popup k-floater k-build' : 'k-popup') + '">' + html
+  + '<script' + (n ? ' nonce="' + n + '"' : '') + '>' + KIT.js.replace(/<\/script/gi, '<\\/script') + '</' + 'script></body></html>';
+const toFrame = (m) => { try { $('f').contentWindow.postMessage(m, '*'); } catch {} };
+const api = () => (window.pywebview && window.pywebview.api && window.pywebview.api.place) ? window.pywebview.api : null;
+const plog = (msg) => { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'popuplog', msg: String(msg).slice(0, 200) })); } catch {} };
+// The window's bridge comes up a moment after the page: calls made before it wait for it
+function withApi(fn, tries = 0) { const a = api(); if (a) { try { fn(a); } catch (e) { plog('api error ' + e); } return; } if (tries > 100) { plog('window bridge never came up'); return; } setTimeout(() => withApi(fn, tries + 1), 100); }
+addEventListener('message', (e) => {
+  if (e.source !== $('f').contentWindow) return;
+  const m = e.data || {};
+  if (m.t === 'ready') { ready = true; if (cur.step != null) toFrame({ t: 'step', i: cur.step }); if (waitShow) { const z = waitShow; waitShow = null; clearTimeout(waitTimer); setTimeout(() => show(z), 60); } }
+  if (m.t === 'steps') dots(m.n, m.i);
+  if (m.t === 'open' && m.key && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'explore', key: String(m.key).slice(0, 40), slot: SLOT }));
+  if (m.t === 'clicked' && m.text && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'stageclick', slot: SLOT, text: String(m.text).slice(0, 200), kind: m.kind || '' }));
+  // (a worker's page asks nothing in their name, as on the stage: os/web/frame.html)
+  if (m.t === 'ask' && m.text && !isInert(cur.html) && ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'stageask', slot: SLOT, text: String(m.text).slice(0, 300) }));
+  // an update in place that failed left the old page up: the new one is drawn whole
+  if (m.t === 'updatefailed' && cur.open) { ready = false; $('f').srcdoc = wrap(cur.html, cur.size); }
+  if (m.t === 'height' && m.h > 0) { lastH = m.h; natural = { h: m.h, w: m.w || 0 }; if (cur.open && !waitShow) { clearTimeout(fitTimer); fitTimer = setTimeout(fitNow, 60); } }
+});
+// the window is made as tall (and wide) as the page needs; when the screen has less room, the page is scaled to it
+function fitNow() {
+  const chrome = 46 + ($('cap').classList.contains('on') ? 40 : 0);
+  withApi((a) => {
+    const r = a.fit(natural.h + chrome, natural.w);
+    Promise.resolve(r).then((room) => {
+      const z = room ? Math.min(1, (room - chrome) / natural.h) : 1;
+      if (Math.abs(z - zoomNow) > 0.015) { zoomNow = Math.max(0.55, z); toFrame({ t: 'zoom', z: zoomNow }); }
+    }).catch(() => {});
+  });
+}
+function dots(n, i) {
+  const d = $('rail'); d.innerHTML = ''; $('dots').innerHTML = '';
+  if (n && n > 1 && dots.n === n && i > dots.i) sfx('slide');
+  dots.n = n; dots.i = i;
+  if (!n || n < 2) { stateChip(); return; }
+  for (let k = 0; k < n; k++) { const e = document.createElement('i'); if (k < i) e.className = 'done'; if (k === i) e.className = 'on'; d.append(e); }
+  stateChip();
+}
+// what he is doing, in the corner: working on it, presenting (slide 2 of 5), speaking
+function stateChip() {
+  const w = cur.id === 'assistant-working.html' && cur.open;
+  $('shell').classList.toggle('working', w);
+  $('state').textContent = w ? 'Working' : dots.n > 1 ? `Presenting · ${dots.i + 1}/${dots.n}` : $('shell').classList.contains('talking') ? 'Speaking' : '%ASSISTANT%';
+}
+// live captions: the sentence he is saying, word by word
+let capTimer = null;
+function caption(text) {
+  const c = $('cap'), words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length || cur.id === 'assistant-working.html') return;
+  const esc = (w) => w.replace(/[&<>]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[x]));
+  c.innerHTML = words.map((w, k) => `<span style="animation-delay:${Math.min(k * 55, 1600)}ms">${esc(w)}</span>`).join('');
+  c.classList.add('on'); clearTimeout(capTimer); capTimer = setTimeout(() => c.classList.remove('on'), 9000);
+}
+// small sounds, synthesised and quiet: the floater arriving, a slide changing (settings.popupSounds: false = none)
+let actx = null, sounds = true;
+function sfx(kind) {
+  if (!sounds) return;
+  try {
+    actx = actx || new AudioContext();
+    const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 2400; o.type = 'sine';
+    if (kind === 'open') { o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(880, t + .18); }
+    else { o.frequency.setValueAtTime(1180, t); o.frequency.exponentialRampToValueAtTime(760, t + .09); }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(kind === 'open' ? .035 : .022, t + .015);
+    g.gain.exponentialRampToValueAtTime(.0001, t + (kind === 'open' ? .32 : .16));
+    o.connect(f); f.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + .35);
+  } catch {}
+}
+function show(size) {
+  clearTimeout(hideTimer);
+  $('shell').classList.toggle('small', size === 'small');
+  withApi((a) => { a.place(size || 'big', cur.order || Date.now()); if (lastH) setTimeout(fitNow, 120); });
+  const s = $('shell'); const was = s.classList.contains('on'); s.classList.remove('off'); void s.offsetWidth;
+  requestAnimationFrame(() => { s.classList.add('on'); stateChip(); });
+  if (!was) sfx('open');
+}
+function hide() {
+  waitShow = null; clearTimeout(waitTimer);
+  const s = $('shell'); s.classList.remove('on', 'talking', 'working'); s.classList.add('off'); $('cap').classList.remove('on');
+  // once out of sight, the old page is wiped, so the next pop-up never starts with it
+  clearTimeout(hideTimer); hideTimer = setTimeout(() => { hideTimer = null; withApi((a) => a.hide()); ready = false; dots(0); $('f').srcdoc = ''; cur = { ...cur, html: '', id: null }; }, 340);
+}
+function apply(m) {
+  if (!KIT.js) { pending = m; return; }
+  if (!m.open) { if (cur.open) hide(); cur = { ...cur, open: false }; return; }
+  // opening again while the last one is still fading away: park it now instead of wiping the new page later
+  if (hideTimer && !cur.open) { clearTimeout(hideTimer); hideTimer = null; ready = false; withApi((x) => x.hide()); }
+  const samePage = cur.id === m.id && cur.open;
+  if (m.rev !== cur.rev || !cur.open) {
+    if (samePage && ready && m.html !== cur.html && !isInert(m.html) && !isInert(cur.html)) toFrame({ t: 'update', html: m.html });      // a live page: in place
+    else if (!samePage || m.html !== cur.html) {
+      // another page: fade the old one out first, draw the new one out of sight, then show it
+      ready = false; dots(0);
+      if (cur.open) $('shell').classList.remove('on');
+      lastH = 0; zoomNow = 1; natural = { h: 0, w: 0 }; $('f').srcdoc = wrap(m.html, m.size);
+      cur = { id: m.id, rev: m.rev, open: true, html: m.html, size: m.size, step: m.step, order: m.order };
+      if (typeof m.sounds === 'boolean') sounds = m.sounds;
+      showWhenReady(m.size);
+      return;
+    }
+  }
+  if (cur.open && cur.size !== m.size && ready) toFrame({ t: 'mode', floater: m.size === 'small' });   // bigger / smaller
+  if (!cur.open || cur.size !== m.size) show(m.size);
+  cur = { id: m.id, rev: m.rev, open: true, html: m.html, size: m.size, step: m.step, order: m.order };
+  if (ready && m.step != null) toFrame({ t: 'step', i: m.step });
+}
+$('x').onclick = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'popupclose', slot: SLOT })); hide(); };
+addEventListener('keydown', (e) => { if (e.key === 'Escape') $('x').onclick(); });
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/?t=${token}&role=popup&slot=${SLOT}`);
+  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.slot != null && +m.slot !== SLOT) return; if (m.t === 'popupquit') withApi((a) => a.quit()); else if (m.t === 'popup') apply(m); else if (m.t === 'popupcmd' && cur.open && m.cmd === 'scroll') toFrame({ t: 'scroll', dir: m.dir }); else if (m.t === 'spot' && cur.open && ready) toFrame({ t: 'spot', text: m.text });   /* captions: by the orb (22 Nov 2026) */ else if (m.t === 'vlevel' && cur.open && $('shell').classList.contains('talking')) document.documentElement.style.setProperty('--vl', Math.min(1, (+m.v || 0) * 1.6).toFixed(3)); else if (m.t === 'talking') { $('shell').classList.toggle('talking', !!m.on && cur.open); if (!m.on) document.documentElement.style.setProperty('--vl', '0'); stateChip(); } else if (m.t === 'popupstep' && cur.open && m.id === cur.id) { cur.step = m.step; if (ready) toFrame({ t: 'step', i: m.step }); } };
+  ws.onclose = () => setTimeout(connect, 1500);
+}
+connect();
+</script>
+</body></html>

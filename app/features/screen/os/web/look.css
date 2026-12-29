@@ -1,0 +1,262 @@
+@property --rise { syntax: "<number>"; inherits: true; initial-value: 1 }               /* a page fills once, from its name down */
+@property --up { syntax: "<length>"; inherits: false; initial-value: 0px } @property --more { syntax: "<length>"; inherits: false; initial-value: 0px }
+:root {
+  color-scheme: dark;
+  --bg: #06070b; --ink: rgba(248,250,255,.96); --soft: rgba(225,232,245,.7); --mute: rgba(225,232,245,.58); --c1: #6fdcff;
+  --ui: "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; --disp: "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --ease: cubic-bezier(.2,.8,.2,1); --halo: 0 0 9px rgba(4,5,9,.95);       /* (--halo: the dark the brain puts under its names) */
+}
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--ui); user-select: none }
+button { all: unset; box-sizing: border-box; cursor: pointer }
+button:focus-visible { outline: 1px solid var(--c1); outline-offset: 2px }
+body[data-state=listening] { --c1: #7cf5c8 } body[data-state=thinking] { --c1: #b9a6ff } body[data-state=speaking] { --c1: #ffc27a }
+
+#brain { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; transition: filter .25s }
+#brain.on { cursor: pointer } #brain.drag { cursor: grabbing }
+#ui { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none }
+#ui > * { position: absolute } #ui > #wins { position: absolute; left: 0; top: 0; width: 0; height: 0; zoom: 2; transform: scale(.5); transform-origin: 0 0 } .win { will-change: transform }        /* (drawn at twice the size, then turned: drawn at its own size, a turned window's words came out soft) */
+
+/* Light, not glass: nothing on this screen is a pane. Text is lit and hangs in the room of the brain.
+   Every dot is a light as the brain draws one: a white-hot heart and a long fall-off in its colour (--k). */
+#open i, .bar i, .lk i, .hit i, .job i, .word i, .measure u i, .act::before, .go::before, #plugs .one::before { background: radial-gradient(circle closest-side, #fff 0, #fff 13%, color-mix(in srgb, var(--k) 95%, transparent) 20%, color-mix(in srgb, var(--k) 40%, transparent) 30%, color-mix(in srgb, var(--k) 10%, transparent) 55%, transparent) }
+#open i, .bar i, .lk i, .hit i, .job i, .word i, .act::before { content: ""; flex: none; width: 30px; height: 30px; margin: -11px; border-radius: 50%; transition: transform .45s var(--ease), opacity .45s var(--ease) }
+/* a tick: off is a thin ring of light, to be switched on; partly, the ring with a dim heart; on fills the ring and is the brightest. What waits is a ring too. */
+.tick i, .job.quiet i, .job.ready i { background: radial-gradient(circle closest-side, color-mix(in srgb, var(--k) 7%, transparent) 33%, color-mix(in srgb, var(--k) 48%, transparent) 37%, color-mix(in srgb, var(--k) 48%, transparent) 41%, transparent 46%) }
+.tick[aria-checked=mixed] i { background: radial-gradient(circle closest-side, color-mix(in srgb, var(--k) 60%, transparent) 0, color-mix(in srgb, var(--k) 45%, transparent) 9%, color-mix(in srgb, var(--k) 7%, transparent) 19%, color-mix(in srgb, var(--k) 7%, transparent) 33%, color-mix(in srgb, var(--k) 75%, transparent) 37%, color-mix(in srgb, var(--k) 75%, transparent) 41%, transparent 46%) }
+.tick[aria-checked=true] i { background: radial-gradient(circle closest-side, #fff 0, #fff 19%, color-mix(in srgb, var(--k) 95%, transparent) 27%, color-mix(in srgb, var(--k) 55%, transparent) 41%, color-mix(in srgb, var(--k) 14%, transparent) 64%, transparent) }
+
+/* the corner: the time, and what is open but out of sight */
+#corner { left: 56px; top: 40px; width: 420px; transition: top .8s var(--ease), left .8s var(--ease), transform .9s var(--ease) }
+#time { transition: opacity .6s, filter .6s, font-size .6s var(--ease); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; font: 200 58px/1.1 var(--disp); letter-spacing: -.035em; font-variant-numeric: tabular-nums; transition: font-size .6s var(--ease) }
+#time b { font-weight: 200 } #time span { font: 300 20px/1.3 var(--disp); letter-spacing: 0; color: var(--soft) }
+body.work #corner { top: 22px } body.work #time { font-size: 30px } body.work #time span { font-size: 16px }
+body.small #corner { left: 32px; top: 246px; width: 190px } body.small #time { font-size: 44px }
+#open { margin: 26px 0 0 -14px; display: grid; grid-template-columns: minmax(0,1fr); gap: 2px }
+#open button { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 8px 14px; font: 300 19px/1.3 var(--disp); color: var(--soft); text-shadow: var(--halo); transition: color .5s var(--ease), text-shadow .5s var(--ease) }
+#open button:hover, #open button.on { color: #fff; text-shadow: var(--halo), 0 0 22px color-mix(in srgb, var(--k) 75%, transparent) }
+#open button.on i { transform: scale(1.8) } #open button:hover i { transform: scale(1.5) }
+
+/* nothing here is stuck on the glass: the sides stand turned toward the middle, like the windows, what he says floats before the brain, and all of it
+   moves a little with the pointer, the nearer the more (windows.js LAYERS). What goes sinks back into the room (--sunk), what comes rises out of it. */
+:where(#corner, .side, #words, #ask, #lost) { --sunk: 0px; --lean: 0deg; --near: 10px; transform: perspective(1500px) translate3d(calc(var(--px) * var(--near) * -1), calc(var(--py) * var(--near) * -.6), var(--sunk)) rotateY(var(--lean)) }
+#corner, #left, #ask { --lean: 13deg; transform-origin: 0 50% } #home, #days, #air { --lean: -13deg; transform-origin: 100% 50% } #words { --near: 22px } #ask { --near: 26px } #lost { --near: 16px }
+.here { animation: none !important }
+.side { bottom: 72px; width: 380px; display: grid; gap: 20px; transition: opacity .6s, filter .6s, transform .9s var(--ease) }
+#left { left: 58px; gap: 30px } #new { display: grid; gap: 20px } #plugs { display: grid; gap: 7px } #plugs p { margin: 0; font: 400 14px/1.45 var(--ui); color: var(--mute) } #plugs h2 { margin-bottom: 5px } #plugs b { font-weight: 500; color: var(--soft); margin-right: 8px } #plugs .one { --k: #8ef0c4 } #plugs .one::before { content: ""; display: inline-block; vertical-align: middle; width: 22px; height: 22px; margin: -9px 3px -7px -8px; border-radius: 50% } #plugs .bad { --k: #ff9aa3; color: #ff9aa3 }
+#days { right: 58px; text-align: right }
+.side h2 { font: 500 15px/1 var(--ui); color: var(--mute); margin: 0 }
+/* the lists at the sides: nearer is larger; under the hand a name lights, it does not slide */
+.side button { pointer-events: auto; font: 300 25px/1.2 var(--disp); letter-spacing: -.01em; color: rgba(248,250,255,.88); transition: color .5s var(--ease), text-shadow .5s var(--ease) }
+.side button:hover { color: #fff; text-shadow: 0 0 24px color-mix(in srgb, var(--c1) 70%, transparent) }
+:is(#new, #days) button:nth-child(2) { font-size: 29px } :is(#new, #days) button:nth-child(n+6) { color: var(--soft) }
+.side small { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font: 400 15px/1.4 var(--ui); letter-spacing: 0; color: var(--mute); margin-top: 3px }
+:is(body.work, body.asking, body.near) .side, body:not(.glance) .side:not(.fresh), body:not(.glance) #time { --sunk: -420px; opacity: 0; filter: blur(8px); visibility: hidden; transition: opacity .6s, filter .6s, transform .9s var(--ease), visibility 0s .6s }
+
+/* at rest there is only the brain, and for a moment what they should know */
+body:not(.glance) :is(#home section:not(.fresh), #home .loose, #new, #plugs :not(.bad, .bad *), .job.behind), body:not(.glance, .work) :is(#open, .job:not(.ask, .new)) { opacity: 0; display: none; transition: opacity .6s, display .6s allow-discrete }
+#ui::after { content: "Muted"; opacity: 0; transition: opacity .7s; pointer-events: none; position: absolute; left: 58px; top: 40px; font: 300 20px/1.3 var(--disp); color: var(--mute); text-shadow: 0 0 22px #06070b, 0 0 30px rgba(255,67,81,.45) }
+
+body[data-state=muted]:not(.glance) #ui::after { opacity: 1 }
+
+/* windows: no box, no edge: words that stand in the room of the brain, turned toward it (windows.js). Under the words the room's own dark gathers (--pool: whole --in inside the window, gone --fall further
+   out, slowly at both ends and in one layer, so that no seam shows), and the brain's light dies away softly behind them. A window starts at its title light, where its thread arrives. */
+.win { --pool: linear-gradient(to var(--far), color-mix(in srgb, var(--k) 5%, rgba(6,7,11,.66)), rgba(6,7,11,.5) 60%); --in: 36px; --fall: 110px; --side: 1; --turn: 0deg; --far: right; position: absolute; display: flex; flex-direction: column; transform-style: preserve-3d; transform-origin: 0 50%;
+  transform: perspective(2200px) rotateX(calc(var(--py) * -1.1deg)) rotateY(calc(var(--turn) + var(--px) * 1.4deg)); pointer-events: auto; container-type: inline-size;
+  transition: left .8s var(--ease), top .8s var(--ease), width .8s var(--ease), height .8s var(--ease), opacity .55s var(--ease), transform .8s var(--ease), transform-origin .8s var(--ease), filter .55s var(--ease); animation: born 1.1s var(--ease) backwards }
+.win.west { --far: left; transform-origin: 100% 50% } .win:is(.facing, .flat, .held) { transform: perspective(2200px) scale(var(--back, 1)) }          /* (--back: as large as its place again, so that its buttons stay under the hand) */
+/* at the back of the room (windows.js): far off through the depth between, a little turned, dim */
+.win.far { transform: perspective(2200px) translate3d(var(--zx), var(--zy), var(--zz)) rotateY(var(--zt)); pointer-events: none; transition: transform 1.1s var(--ease) } .win.far > .glass { opacity: 1; background: rgba(6,7,11,.38) }
+#stills { position: static } .still { position: absolute; transition: transform 1.1s var(--ease), opacity .4s var(--ease) .7s; transform: perspective(2200px); border-radius: 14px; overflow: hidden; background: radial-gradient(circle at 30% 20%, #1b2232, #0a0d15); box-shadow: 0 0 90px rgba(120,160,255,.14); display: grid; place-items: center; pointer-events: none }
+.still img { width: 100%; height: 100%; object-fit: cover; display: block } .still b { font: 300 64px var(--disp); color: var(--soft) } .still::after { content: ""; position: absolute; inset: 0; background: rgba(6,7,11,.3) }
+.still.far { transform: perspective(2200px) translate3d(var(--zx), var(--zy), var(--zz)) rotateY(var(--zt)) } .still.came { opacity: 0 }
+#back { position: static } #back button { position: absolute; z-index: 4; pointer-events: auto; cursor: pointer; transition: opacity .45s; animation: lit .8s .7s var(--ease) backwards } #back span { position: absolute; left: 50%; top: calc(100% + 8px); translate: -50% 0; white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis; font: 400 15px var(--ui); color: var(--soft); text-shadow: var(--halo) }
+#back i { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--k); box-shadow: 0 0 10px var(--k); vertical-align: 2px } #back button:is(:hover, :focus-visible) span { color: #fff } #back button:is(:hover, :focus-visible)::before { content: ""; position: absolute; inset: -14px; background: radial-gradient(closest-side, color-mix(in srgb, var(--k) 26%, transparent), transparent) }
+#back, #stills, #doing, #open { transition: opacity .45s var(--ease), visibility 0s } body.asking :is(#back, #stills, #doing, #open) { opacity: 0; visibility: hidden; transition: opacity .45s var(--ease), visibility 0s .45s }
+/* the brain's light reaches the words beside it and dies away toward the far edge */
+.glass { position: absolute; inset: 0; pointer-events: none; transform: translateZ(60px); background: linear-gradient(to var(--far), transparent 35%, rgba(6,7,11,.1)); transition: opacity .8s var(--ease) } .win:is(.facing, .flat) > .glass { opacity: 0 }
+.win > .bar { transform: translateZ(70px); transition: transform .8s var(--ease) } .win:is(.facing, .flat, .held) > .bar { transform: translateZ(0) }          /* the title stands before the words, until you read them (which are at no depth of their own: they would not be sharp) */
+.win::before { content: ""; position: absolute; z-index: -2; transform: translateZ(-40px); inset: calc(var(--in) - var(--fall)); pointer-events: none; background: var(--pool); mask-image: linear-gradient(to right, var(--dies)), linear-gradient(var(--dies)); mask-composite: intersect;
+  --dies: transparent, rgba(0,0,0,.1) calc(var(--fall) * .2), rgba(0,0,0,.35) calc(var(--fall) * .4), rgba(0,0,0,.65) calc(var(--fall) * .6), rgba(0,0,0,.9) calc(var(--fall) * .8), #000 var(--fall), #000 calc(100% - var(--fall)), rgba(0,0,0,.9) calc(100% - var(--fall) * .8), rgba(0,0,0,.65) calc(100% - var(--fall) * .6), rgba(0,0,0,.35) calc(100% - var(--fall) * .4), rgba(0,0,0,.1) calc(100% - var(--fall) * .2), transparent }
+body.small .win:not(.term) { --pool: linear-gradient(to var(--far), color-mix(in srgb, var(--k) 4%, rgba(6,7,11,.8)), rgba(6,7,11,.6) 60%); --in: 18px; --fall: 60px } body.small .win:not(.term, .his) { padding: 0 22px }       /* side by side: each its own pool, a little deeper, and room between them */
+@keyframes born { from { transform: perspective(2200px) translate(var(--fx, 0px), var(--fy, 0px)) scale(.01) rotateY(calc(var(--turn) * 7)) } }        /* it grows out of its own cell, */
+@keyframes lit { from { opacity: 0; filter: blur(6px); transform: perspective(1400px) translateZ(-300px) } }
+.win.gone { transform: perspective(2200px) translate(var(--fx, 0px), var(--fy, 0px)) scale(.01) rotateY(calc(var(--turn) * 7)); pointer-events: none }        /* and goes back into it (never by opacity: that would press its depth flat, and the title would jump) */
+/* out of sight (another fills the screen, or the brain has the middle): it goes back through the room, and fades only once it is on its way */
+.win.behind { transform: perspective(2200px) translateZ(-1700px) rotateY(var(--turn)); opacity: 0; pointer-events: none; transition: transform .8s var(--ease), opacity .4s .12s, left .8s var(--ease), top .8s var(--ease), width .8s var(--ease), height .8s var(--ease) }
+#wins .held { transition: none; z-index: 5; --pool: rgba(4,5,9,1); --fall: 170px }       /* carried: what it passes over does not show through its words */
+body.asking .win:not(.behind, .far) { transform: perspective(2200px) translateZ(-900px) rotateY(var(--turn)); opacity: 0; pointer-events: none }
+body.asking .win.far { opacity: 0 }
+/* where a carried window would land: a pool of light in the colour of the moment */
+#ghost { z-index: 4; background: radial-gradient(closest-side, color-mix(in srgb, var(--c1) 24%, transparent) 0, color-mix(in srgb, var(--c1) 9%, transparent) 55%, transparent); opacity: 0; transition: opacity .2s, left .35s var(--ease), top .35s var(--ease), width .35s var(--ease), height .35s var(--ease) } #ghost.on { opacity: 1 }
+/* its title line: the light, the name, and a thread that runs on from them and soon dies away; .across: the brain's thread comes in
+   at its far end (threads in light.js), so there it is bright again */
+.bar { flex: none; display: flex; align-items: center; gap: 11px; height: 54px; padding: 0 18px 0 28px; font-size: 16px; letter-spacing: .03em; color: color-mix(in srgb, var(--k) 55%, #e1e8f5); text-shadow: var(--halo); cursor: grab }
+.bar b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bar::after { content: ""; order: 1; flex: 1; min-width: 20px; height: 1px; margin: 0 4px; background: linear-gradient(to right, color-mix(in srgb, var(--k) 42%, transparent), color-mix(in srgb, var(--k) 10%, transparent) min(150px, 22%), transparent min(320px, 45%)) }
+.across .bar::after { background: linear-gradient(to right, color-mix(in srgb, var(--k) 42%, transparent), color-mix(in srgb, var(--k) 9%, transparent) 30%, color-mix(in srgb, var(--k) 9%, transparent) 64%, color-mix(in srgb, var(--k) 60%, transparent)) }
+.bar :is(em, button) { order: 2 }
+.bar em { display: none; font-style: normal; color: #ffb0b8; text-shadow: var(--halo), 0 0 24px rgba(255,67,81,.5) }
+/* fill and close: two small white lights, unlike a title's; when the hand comes near they open into what they do */
+.bar button { position: relative; width: 26px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff } .bar button + button { margin-left: -6px }
+.bar button::before { content: ""; position: absolute; inset: 3px 0; border-radius: 50%; background: radial-gradient(circle closest-side, rgba(255,255,255,.85) 0, rgba(255,255,255,.3) 13%, rgba(255,255,255,.07) 30%, transparent 55%); opacity: .55; transition: opacity .5s var(--ease), transform .5s var(--ease) }
+.bar svg { position: relative; width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; opacity: 0; transition: opacity .5s var(--ease) }
+.win:hover .bar svg, .bar button:focus-visible svg { opacity: .85 } .win:hover .bar button::before, .bar button:focus-visible::before { opacity: .4; transform: scale(1.8) }
+.win .bar button:hover svg { opacity: 1 } .win .bar button:hover::before { opacity: .75; transform: scale(2.2) }
+
+/* a page */
+.in { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 10px 40px 40px; outline: none; user-select: text; overflow-wrap: anywhere; text-shadow: var(--halo); animation: rise 1.7s linear backwards }
+/* a line dissolves only where the page goes on: at the top once it is scrolled, at the bottom while there is more, and over less than half a letter's height,
+   so that a line is whole or plainly cut, never a ghost. At its end the last line is whole. */
+@supports (animation-timeline: scroll()) {
+  .in { mask-image: linear-gradient(to bottom, transparent, #000 var(--up), #000 calc(100% - var(--more)), transparent); animation: rise 1.7s linear backwards, up linear both, more linear both;
+    animation-timeline: auto, scroll(self), scroll(self); animation-range: normal, 0px 6px, calc(100% - 6px) 100% }
+  @keyframes up { from { --up: 0px } to { --up: 6px } } @keyframes more { from { --more: 6px } to { --more: 0px } }
+}
+/* It fills the way names come up on the brain: the name first, then what is nearest, each a little later. The count runs
+   on .in, which stays, not on the rows, which are made anew whenever the brain changes: a page refilled while it is read does not fade again. */
+@keyframes rise { from { --rise: 0 } }
+.in > :is(h1, .now, .groups, .act, .wait, .line, .note, .at-once) { opacity: clamp(0, (var(--rise) - var(--s, 0)) * 1.9, 1) }
+.in > .now { --s: .08 } .in > :is(.groups, .act, .wait, .line, .note, .at-once) { --s: .15 }
+:where(.in) .cols > div > * { --s: .46; opacity: clamp(.2, (var(--rise) - var(--s)) * 1.9, 1) }
+:where(.in) .cols > div > :nth-child(1) { --s: .18 } :where(.in) .cols > div > :nth-child(2) { --s: .21 } :where(.in) .cols > div > :nth-child(3) { --s: .25 } :where(.in) .cols > div > :nth-child(4) { --s: .28 }
+:where(.in) .cols > div > :nth-child(5) { --s: .32 } :where(.in) .cols > div > :nth-child(6) { --s: .35 } :where(.in) .cols > div > :nth-child(7) { --s: .39 } :where(.in) .cols > div > :nth-child(8) { --s: .42 }
+/* the name glows in the colour of its light */
+.in h1 { font: 300 56px/1.06 var(--disp); letter-spacing: -.035em; margin: 6px 0 12px; text-wrap: balance; color: color-mix(in srgb, var(--k) 20%, #fff); text-shadow: var(--halo), 0 0 36px color-mix(in srgb, var(--k) 55%, transparent), 0 0 96px color-mix(in srgb, var(--k) 28%, transparent) } .in h1.long { font-size: 42px }
+.in .now { font: 300 24px/1.35 var(--disp); letter-spacing: -.01em; margin: 0 0 26px; color: rgba(248,250,255,.86) }
+.in .groups { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: -10px 0 24px } .in .groups button { font-size: 15px; color: var(--soft); transition: color .5s var(--ease), text-shadow .5s var(--ease) } .in .groups button:hover { color: #fff; text-shadow: var(--halo), 0 0 20px color-mix(in srgb, var(--k) 70%, transparent) }
+.in h2 { font: 500 16px/1.3 var(--ui); color: var(--soft); margin: 30px 0 8px }
+.fact { padding: 9px 0 } .fact.under { padding-left: 26px } .fact p { margin: 0; font-size: 18px; line-height: 1.48 } .fact small, .in time { font-size: 14px; color: var(--mute) } .in time { white-space: nowrap } .in strong { font-weight: 600 }
+.in pre { margin: 0; font: 15px/1.6 "Cascadia Mono",Consolas,monospace; white-space: pre-wrap; color: var(--soft) }
+.cells { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 20px; padding: 12px 0; font-size: 17px }
+/* a link in a sentence is a word in the colour of where it leads; under the hand it lights */
+.to { display: inline; cursor: pointer; color: color-mix(in srgb, var(--k, #fff) 50%, #fff); transition: color .5s var(--ease), text-shadow .5s var(--ease) } .to:hover { color: var(--k, #fff); text-shadow: var(--halo), 0 0 18px color-mix(in srgb, var(--k, #fff) 75%, transparent) }
+/* linked pages: the first are the nearest; why they are linked stands under the name. Under the hand one lights and the rest dim. */
+.lk { display: flex; align-items: center; gap: 13px; padding: 9px 16px; margin: 0 -16px; font: 400 18px/1.35 var(--ui); text-align: left; transition: color .5s var(--ease), text-shadow .5s var(--ease) } .lk i { align-self: flex-start; margin-top: 2px } .lk small { display: block; margin-top: 3px; font: 400 14.5px/1.4 var(--ui); color: var(--mute); transition: opacity .5s var(--ease) }
+.lk:nth-child(n+9) { color: var(--soft) }
+.lk:hover { color: color-mix(in srgb, var(--k) 45%, #fff); text-shadow: var(--halo), 0 0 24px color-mix(in srgb, var(--k) 70%, transparent) } .lk:hover i { transform: scale(1.7) } .lk:hover small { opacity: 1 }
+.cols > div:has(.lk:hover) .lk:not(:hover) { color: color-mix(in srgb, var(--ink) 40%, transparent) } .cols > div:has(.lk:hover) .lk:not(:hover) i { opacity: .4 }
+
+/* what it may read: lights that are on or off, not a form */
+.know .pick { display: flex; align-items: center; gap: 10px } .know .sub { padding-left: 34px }
+.tick { display: flex; flex: 1; min-width: 0; gap: 16px; align-items: flex-start; padding: 11px 14px; margin-left: -14px; font: 300 20px/1.3 var(--disp); color: var(--soft); transition: color .5s var(--ease), text-shadow .5s var(--ease) } .tick:hover { color: #fff }
+.tick[aria-checked=true] { color: #fff; text-shadow: var(--halo), 0 0 26px color-mix(in srgb, var(--k) 45%, transparent) }
+.tick small { display: block; font: 400 14px/1.45 var(--ui); color: var(--mute); text-shadow: var(--halo); overflow-wrap: anywhere }
+.tick i { flex: none; width: 44px; height: 44px; margin: -9px -12px -12px; border-radius: 50%; transition: transform .45s var(--ease) } .tick:hover i { transform: scale(1.25) }
+.know .by { opacity: .7 } .know.back { display: flex; gap: 6px; margin: 26px 0 0 -12px } .tick.also { padding-left: 50px; font-size: 17px }
+.know .more { flex: none; padding: 6px 12px; font-size: 15px; color: var(--soft); transition: color .5s var(--ease), text-shadow .5s var(--ease) } .know .more:hover { color: #fff; text-shadow: var(--halo), 0 0 20px color-mix(in srgb, var(--k) 70%, transparent) } .know .other { margin: 10px 0 0 -12px }
+/* the night's reading, at once */
+.at-once { display: flex; align-items: center; gap: 26px; margin: 0 0 22px } .know.at-once .go { flex: none; margin-top: 10px } .know.at-once .fine { font-size: 15px; color: var(--mute) } .at-once b { display: block; min-height: 22px; font-weight: 400; color: color-mix(in srgb, var(--k) 45%, #fff) }
+/* what waits for their press: the one bright thing in the window, a light and its words */
+.know .go { display: inline-flex; align-items: center; gap: 15px; margin-top: 22px; padding: 13px 0; font: 300 26px/1.2 var(--disp); color: color-mix(in srgb, var(--k) 30%, #fff); text-shadow: var(--halo), 0 0 28px color-mix(in srgb, var(--k) 65%, transparent); transition: opacity .5s var(--ease), text-shadow .5s var(--ease) }
+.go::before { content: ""; flex: none; width: 38px; height: 38px; margin: -12px; border-radius: 50%; transition: transform .45s var(--ease) }
+.doors .door { padding: 6px 22px 16px 0; font: 300 26px/1.25 var(--disp); color: var(--soft); transition: color .5s var(--ease) } .doors .door:hover, .doors .door[aria-pressed=true] { color: #fff } .doors .door[aria-pressed=true] { color: #fff; text-shadow: var(--halo), 0 0 26px var(--k) }
+.know .go:not(:disabled):hover { text-shadow: var(--halo), 0 0 34px var(--k) } .go:not(:disabled):hover::before { transform: scale(1.5) } .know .go:disabled { opacity: .28; cursor: default; text-shadow: var(--halo) }
+.know .wait, .know .fine { font-size: 16px; line-height: 1.5; color: var(--soft); margin: 10px 0 0 } .know .wait { min-height: 24px }
+
+@container (min-width: 800px) {
+  .in { padding: 14px 56px 50px } .cols { display: grid; grid-template-columns: 1.75fr 1fr; gap: 64px } .cols > div > h2:first-child { margin-top: 0 } .in h1 { font-size: 78px } .in h1.long { font-size: 54px } .in .now { font-size: 28px }
+}
+
+/* settings: one window of the same things. Five lit words, each with its answer under it; beside them the open part in its colour (--k).
+   A light is pressed; a plain line has no light: it is what only their own hand changes, or a thing and how it stands; a measure is
+   a number as a thread of light with one bright point. Red is what wants them, or a change that was refused. */
+.set h1 { font-size: 56px; margin-bottom: 8px } .set .now { font-size: 24px; margin-bottom: 22px } .set h2 { margin: 22px 0 4px } .two > div > h2:first-child { margin-top: 0 }
+.parts { display: grid; gap: 0 56px; opacity: clamp(0, (var(--rise) - .15) * 1.9, 1) } .two { display: grid; gap: 0 52px; align-items: start } .set nav { display: grid; align-content: start; gap: 2px; margin-bottom: 26px }
+.word { display: flex; align-items: flex-start; gap: 13px; padding: 12px 16px; margin: 0 -16px; font: 300 24px/1.3 var(--disp); color: var(--soft); transition: color .5s var(--ease), text-shadow .5s var(--ease) } .word:hover { color: #fff }
+.word i { margin-top: 0 } .word:not(.on) i { opacity: .55 } .word:hover i { transform: scale(1.4); opacity: 1 } .word small { display: block; margin-top: 2px; font: 400 14px/1.4 var(--ui); color: var(--mute); text-shadow: var(--halo) }
+.word.on { font-size: 30px; color: color-mix(in srgb, var(--k) 45%, #fff); text-shadow: var(--halo), 0 0 24px color-mix(in srgb, var(--k) 70%, transparent) } .word.on i { transform: scale(1.7); margin-top: 4px }
+.part h3 { font: 300 34px/1.1 var(--disp); letter-spacing: -.02em; margin: 10px 0 18px; color: color-mix(in srgb, var(--k) 30%, #fff); text-shadow: var(--halo), 0 0 28px color-mix(in srgb, var(--k) 50%, transparent) }
+.subs { display: flex; gap: 26px; margin: -8px 0 20px; font: 300 20px/1.3 var(--disp); color: color-mix(in srgb, var(--k) 50%, #fff) } .subs button { transition: color .5s var(--ease), text-shadow .5s var(--ease) } .subs button:hover { color: #fff }
+.subs .at { color: #fff; text-shadow: var(--halo), 0 0 22px var(--k); background: linear-gradient(to right, color-mix(in srgb, var(--k) 60%, transparent), color-mix(in srgb, var(--k) 60%, transparent)) 0 100% / 100% 1px no-repeat }
+.line { margin: 0; padding: 5px 0; font-size: 17px; line-height: 1.45 } .set .fine { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: var(--mute) } .out { font-weight: 600; color: #fff; text-shadow: var(--halo) }
+.set .way { margin: -8px 0 20px; color: #fff } .set .way .to { font-size: inherit }
+.doors { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; margin: 6px 0 0 } .set .to { font-size: 16px } .set .now .to { font-size: inherit } .set .to:disabled { opacity: .3; cursor: default; text-shadow: var(--halo) }
+.set .tick { padding: 8px 14px; font-size: 19px } .set .row { display: flex; flex-wrap: wrap; gap: 0 22px } .row .tick { flex: none } .kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); padding-left: 14px } .set .sm { gap: 10px; padding: 4px 4px 4px 14px; font-size: 16px; overflow-wrap: normal } .sm i { width: 34px; height: 34px; margin: -7px -9px -9px } .dimmed { opacity: .65 } .set .also { padding-left: 46px; font-size: 17px }
+.plain, .measure, .field { display: flex; gap: 14px; padding: 7px 0; font: 300 19px/1.3 var(--disp) } .plain { align-items: baseline } .field { align-items: baseline } .measure { align-items: center; gap: 12px } :is(.plain, .measure, .field) span { flex: 1; min-width: 0 }
+/* a measure in a narrow column: its label keeps its line, and the thread gives way first */
+.measure span { flex: 0 1 auto; margin-right: auto }
+:is(.plain, .measure) b { font: 400 15px/1.3 var(--ui); color: var(--soft); text-align: right } .measure b { white-space: nowrap } .set .measure .to { flex: none; font-size: 14px } :is(.plain, .measure, .field, .doors) small { display: block; font: 400 14px/1.45 var(--ui); color: var(--mute) }
+/* a typed word: a lit underline and nothing around it */
+.field input { flex: none; width: 190px; padding: 2px 0; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--k) 40%, transparent); outline: 0; background: none; font: 400 16px/1.3 var(--ui); color: #fff; text-align: right; text-shadow: var(--halo); transition: border-color .5s var(--ease) }
+.field input:focus { border-bottom-color: var(--k); text-shadow: var(--halo), 0 0 18px color-mix(in srgb, var(--k) 70%, transparent) }
+.measure u { position: relative; flex: 0 100 90px; min-width: 36px; height: 1px; background: linear-gradient(to right, color-mix(in srgb, var(--k) 70%, transparent) var(--at), color-mix(in srgb, var(--k) 14%, transparent) var(--at)) }
+.measure u i { position: absolute; left: var(--at); top: 0; width: 26px; height: 26px; margin: -13px; border-radius: 50% }
+.set .bad, .set .bad b, :is(.plain, .word).bad small, .set .why { color: #ffb0b8 } .set .bad { text-shadow: var(--halo), 0 0 24px rgba(255,67,81,.5) } .word.bad:not(.on) small { text-shadow: var(--halo) }
+.set .lit { animation: changed 1.5s var(--ease) } @keyframes changed { from { color: #fff; text-shadow: var(--halo), 0 0 30px var(--k), 0 0 60px var(--k) } }
+.run { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 14px } .run .hows { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 0 18px; padding: 0 0 8px 46px } .run > .to, .sure { flex: none; padding-top: 9px } .set .run .to { font-size: 14px; opacity: .55; transition: opacity .4s var(--ease) } .set .run:is(:hover, :focus-within) .to, .set .sure .to { opacity: 1 } .sure { display: flex; gap: 14px } .run.rest .tick { opacity: .6 }
+.set .note { margin: -8px 0 26px; max-width: 900px } .came .quiet { color: var(--soft) } .came .to { font-size: inherit }
+@container (min-width: 800px) { .parts { grid-template-columns: 290px minmax(0, 1fr) } .set nav { margin-bottom: 0 } }
+/* beside another window it is narrow: the five words in a row without their sentences (red still says which wants them), so the part that is open begins high up */
+@container (max-width: 799px) { .set h1 { font-size: 40px } .set .now { font-size: 20px; margin-bottom: 14px } .set nav { display: flex; flex-wrap: wrap; gap: 0 20px; margin-bottom: 10px } .word, .word.on { gap: 12px; padding: 8px 14px 8px 16px; font-size: 20px } .word small { display: none } .word.on i { margin-top: 0 } }
+@container (min-width: 1150px) { .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } }
+
+/* writing with him: what they said on the right, what he said on the left, and one line below it */
+.talk .in { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 26px } .talk .lines { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 30px 0 20px; mask-image: linear-gradient(to bottom, transparent, #000 50px, #000 calc(100% - 24px), transparent) }
+.talk .lines > :first-child { margin-top: auto } .turn { flex: none; align-self: flex-start; max-width: 82%; margin: 0 0 20px } .turn.you { align-self: flex-end; text-align: right } .turn small { font: 400 14px/1.4 var(--ui); color: var(--mute) } .turn p { margin: 2px 0 0; font: 300 21px/1.42 var(--disp); white-space: pre-wrap; overflow-wrap: anywhere; color: rgba(248,250,255,.9) } .turn.you p { color: color-mix(in srgb, var(--k) 55%, #fff) }
+.talk .none, .talk .busy { margin: 0; font: 300 18px/1.4 var(--disp); color: var(--soft) } .talk .busy { min-height: 26px }
+.write { display: flex; align-items: flex-end; gap: 26px } .write textarea { flex: 1; min-width: 0; resize: none; padding: 10px 2px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--k) 40%, transparent); outline: 0; background: none; font: 300 22px/1.4 var(--disp); color: #fff; text-shadow: var(--halo); scrollbar-width: none } .write textarea:focus { border-bottom-color: var(--k) } .write textarea::placeholder { color: var(--mute) } .write .tick { flex: none; padding: 6px 14px }
+
+/* typing: the line belongs to the brain; what is found is lit, the best first and largest */
+#ask { left: 120px; top: 150px; width: 680px; opacity: 0; visibility: hidden; filter: blur(10px); --sunk: -500px; transition: opacity .45s var(--ease), filter .45s var(--ease), transform .8s var(--ease), visibility 0s .45s; z-index: 9 }
+body.asking #ask { opacity: 1; visibility: visible; filter: none; --sunk: 0px; transition: opacity .45s var(--ease), filter .45s var(--ease), transform .8s var(--ease), visibility 0s }
+#hits > * { animation: rises .5s var(--ease) backwards } @keyframes rises { from { opacity: 0; transform: perspective(1400px) translateZ(-300px) } }
+#q { font: 200 84px/1.15 var(--disp); letter-spacing: -.04em; white-space: pre-wrap; overflow-wrap: anywhere; text-shadow: 0 0 40px #06070b }
+#q::after { content: ""; display: inline-block; width: 3px; height: .78em; margin-left: 8px; vertical-align: -.06em; background: var(--c1); box-shadow: 0 0 18px var(--c1) }
+#hits { margin: 20px 0 0 -22px; display: grid; grid-template-columns: minmax(0,1fr); gap: 2px }
+.hit { pointer-events: auto; display: flex; align-items: baseline; gap: 15px; padding: 11px 22px; font: 300 24px/1.3 var(--disp); color: var(--soft); text-shadow: var(--halo) } .hit i { align-self: center }
+.hit:nth-child(1) { font-size: 30px } .hit:nth-child(2) { font-size: 27px }
+.hit span { flex: 1; min-width: 0 } .hit em { display: block; font: 400 15px/1.45 var(--ui); color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.hit small { font: 400 14.5px var(--ui); color: var(--mute) } .hit.on, .hit:hover { color: #fff }
+.hit.on { text-shadow: var(--halo), 0 0 26px color-mix(in srgb, var(--k) 75%, transparent) } .hit.on :is(em, small) { text-shadow: var(--halo) } .hit.on em { color: var(--soft) }
+.hit.on i { transform: scale(1.9) } .hit:hover i { transform: scale(1.5) } #hits:has(.hit:hover) .hit:not(:hover, .on) i { opacity: .5 }
+.none { padding: 11px 22px; font: 300 22px/1.3 var(--disp); color: var(--mute); text-shadow: var(--halo) }
+
+/* notices: large enough for the room, in the red the heart turns */
+#lost p { margin: 0 } #lost { left: 0; right: 0; bottom: 26px; text-align: center; font: 300 22px/1.4 var(--disp); color: #ffb0b8; text-shadow: 0 0 22px #06070b, 0 0 6px #06070b, 0 0 34px rgba(255,67,81,.5) }
+#lost { transition: transform .9s var(--ease) }
+
+/* a terminal: its ground is darker than the room and even under all its letters; outside them it falls off slowly, beside others in the room there is */
+.win.term { --pool: rgba(2,3,6,.95); --in: 0px; --fall: 210px } body.small .win.term { --fall: 30px } .host { transform-origin: 0 0; flex: none; user-select: text }
+.host .xterm { height: 100% } .host .xterm-viewport { background: transparent !important; scrollbar-width: none }
+.sure .bar em { display: block } .sure > .bar i { opacity: .35 }
+.win.sure .bar [data-b=close] svg { opacity: 1 } .win.sure .bar [data-b=close]::before { opacity: 1; transform: scale(2.2); background: radial-gradient(closest-side, rgba(255,67,81,.75) 0, rgba(255,67,81,.3) 55%, transparent) }
+.win.lost .host { opacity: .4 } .win.lost .bar b { color: #ffb0b8 }
+.busy > .bar i, #open .busy i { animation: busy 1.1s ease-in-out 60 alternate } @keyframes busy { to { transform: scale(1.7); opacity: .55 } }
+#open span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* "Open Claude here": a light and lit words */
+.act { --k: #8ef0c4; display: inline-flex; align-items: center; gap: 13px; padding: 9px 0; margin: 0 0 24px; font: 300 22px/1.3 var(--disp); color: #b9f7dc; text-shadow: var(--halo), 0 0 22px rgba(142,240,196,.45); transition: text-shadow .5s var(--ease) }
+.act:hover { text-shadow: var(--halo), 0 0 26px rgba(142,240,196,.9) } .act:hover::before { transform: scale(1.7) }
+
+/* the dust of the room, far (#far) and nearer, out of focus (#near), both behind the words, which it would blur: it is what makes them stand in it. Each moves as one layer */
+#far, #near { inset: 0; opacity: 0; transition: opacity 1.6s var(--ease), transform 1.2s var(--ease); animation: drift 46s ease-in-out infinite alternate } #near { animation-duration: 29s } body.work :is(#far, #near) { opacity: 1 }
+#far { transform: translate(calc(var(--px) * 12px), calc(var(--py) * 8px)) } #near { transform: translate(calc(var(--px) * -46px), calc(var(--py) * -28px)) }
+#far i, #near i { position: absolute; border-radius: 50%; background: radial-gradient(closest-side, #e6eeff 0, rgba(190,208,255,.35) 30%, transparent) } #near i { background: radial-gradient(closest-side, color-mix(in srgb, var(--c1) 55%, #dfe9ff) 0, color-mix(in srgb, var(--c1) 45%, transparent) 55%, transparent) }
+@keyframes drift { from { translate: -22px 26px } to { translate: 22px -26px } } body:not(.work.alive) :is(#far, #near) { animation-play-state: paused }          /* (it drifts only while the brain itself is drawn: light.js) */
+@property --px { syntax: "<number>"; inherits: false; initial-value: 0 } @property --py { syntax: "<number>"; inherits: false; initial-value: 0 }
+
+/* the assistant: what it says under the brain, its work in the corner, what it shows in a window */
+#words { bottom: 34px; text-align: center; z-index: 3; transition: left .8s var(--ease), width .8s var(--ease), transform .9s var(--ease), opacity .45s, visibility 0s; text-shadow: 0 0 22px #06070b, 0 0 6px #06070b } #words p { margin: 0 }
+#you { font-size: 16px; color: var(--mute) } #said { font: 300 29px/1.32 var(--disp); letter-spacing: -.018em; margin-top: 8px !important; transition: color 1.4s, opacity .85s, transform .85s ease-in } #said.gone { opacity: 0; transform: perspective(1200px) translateZ(-420px) } #said.long { font-size: 23px } #said.old { color: var(--mute) }
+#said span { display: inline-block; animation: word .7s var(--ease) backwards } @keyframes word { from { opacity: 0; filter: blur(8px); transform: perspective(700px) translate3d(0, -.5em, -420px) } }          /* (his words come out of the brain toward you) */
+body.small.column #words { text-align: left } body.small.column #said { font-size: 23px } body.small.column #said.long { font-size: 19px } body.asking #words { opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s }
+body.small:not(.column) #words:has(#said span) { padding: 12px 24px; border-radius: 40px; background: rgba(6,7,11,.84); box-shadow: 0 0 40px 40px rgba(6,7,11,.84); z-index: 8 } body.small:not(.column) #you, body.small:not(.column) #said.old { display: none }
+body.small.column #corner { top: 330px; width: 340px }
+#doing { max-width: 340px; margin: 26px 0 0; display: grid; gap: 18px } .job { --k: #8ef0c4; animation: lit .9s var(--ease) backwards } .job b { display: flex; align-items: center; gap: 12px; font: 300 20px/1.3 var(--disp) } .job span { flex: 1; min-width: 0 } .job time { font: 400 14px var(--ui); color: var(--mute) }
+.job.quiet, .job.ready { --k: #c9d4ea } .job.working { --k: var(--c1) } .job.working i { animation: busy 1.1s ease-in-out 60 alternate } .job.ask { --k: #ffc27a } .job.ask b { color: #ffd9a6 }
+.yn { display: flex; gap: 30px } .yn button { pointer-events: auto; cursor: pointer; padding: 10px 4px; font: 300 24px/1.2 var(--disp); color: var(--k); text-shadow: var(--halo); transition: color .3s var(--ease) } .yn button:hover { color: #fff }
+.job p { margin: 4px 0 0 20px; font-size: 15px; line-height: 1.42; color: var(--mute); overflow-wrap: anywhere } .job p.now { color: var(--soft) }
+#home { right: 58px; gap: 26px; text-align: right } #home p { margin: 7px 0 0; font-size: 15.5px; line-height: 1.4; color: var(--mute) } #home b { display: inline; font: 300 20px/1.3 var(--disp); color: rgba(248,250,255,.9) } #home :is(span, em) { margin-left: 5px } #home em { font-style: normal }
+#air { right: 58px; top: 52px; bottom: auto; width: auto; gap: 6px; text-align: right } #air p { margin: 0; font-size: 15.5px; line-height: 1.4; color: var(--mute) } #air b { font: 300 20px/1.3 var(--disp); color: var(--soft) } #air em { font-style: normal; margin: 0 0 0 2px } #air em + span { margin-left: 16px } #air .up { color: #8ef0c4 } #air .down { color: #ff9aa3 }
+body[data-state=muted] #time span::after { content: " · Muted" }
+#home .up { color: #8ef0c4 } #home .down { color: #ff9aa3 } .tbl { display: grid; gap: 4px 18px; justify-content: end; margin-top: 8px; font-size: 15px; color: var(--soft) } .tbl small { font-size: 13.5px; margin: 0 } [hidden] { display: none !important }
+/* what it shows: its panes fade, they do not hop */
+.win.his { --in: 22px; --fall: 80px } .panes { position: relative; flex: 1; min-height: 0; margin: 0 30px 26px }   .pane { position: absolute; inset: 0; opacity: 0; visibility: hidden; transform: perspective(1600px) translateZ(-320px); transition: opacity .6s var(--ease), transform .8s var(--ease), left .8s var(--ease), right .8s var(--ease), visibility 0s .6s } .pane iframe { width: 100%; height: 100%; border: 0; display: block; background: transparent; color-scheme: dark }
+[data-mode=full] [data-p=full], [data-mode=over] [data-p=over], [data-mode=detail] [data-p=detail], [data-mode=split] :is([data-p=over], [data-p=detail]) { opacity: 1; visibility: visible; transform: none; transition-delay: 0s }
+.panes > .pane.turning { opacity: 0; transform: perspective(1600px) translateZ(-320px); transition: opacity .24s, transform .24s ease-in }
+[data-mode=split] [data-p=over] { right: calc(100% - min(360px, 34%)) } [data-mode=split] [data-p=detail] { left: calc(min(360px, 34%) + 34px) }
+/* the wind (wind.js): grains of light before everything; what they carry has no way of its own to come, move or go */
+#wind { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 30; display: none }
+body.snap :is(.win, .win > *, .still, .side, #corner, #time, #time span, #back, #back button, #stills, #doing, #open, #ask, #words, #home section, .pane) { transition: none !important }
+body.wind :is(.win, #back button, .job, #hits > *, #said span) { animation: none } body.wind .in { animation-name: none, up, more }
+body.wind .win.gone { transition: none; transform: perspective(2200px) rotateY(var(--turn)) } body.wind .still.came { transition: opacity .3s }

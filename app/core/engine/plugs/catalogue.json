@@ -1,0 +1,20 @@
+{
+  "_": "Who can fill which part. One table for every reader: engine/plugs/engines.py (hearing, voice), mind/helpermodel.js (the small helpers), engine/plugs/catalogue.js (the app). A service that speaks the OpenAI protocol is one entry under providers: its address, how its key is sent, and what it does (chat, hear, say). A part's setting is spelled KIND:REST, where KIND is a provider here, a built-in engine, or (for a helper) a harness.",
+  "providers": {
+    "openai": { "label": "OpenAI", "base": "https://api.openai.com/v1", "auth": "bearer", "does": ["chat", "hear", "say"] },
+    "openrouter": { "label": "OpenRouter", "base": "https://openrouter.ai/api/v1", "auth": "bearer", "does": ["chat"] },
+    "nvidia": { "label": "NVIDIA", "base": "https://integrate.api.nvidia.com/v1", "auth": "bearer", "does": ["chat"] },
+    "elevenlabs": { "label": "ElevenLabs", "base": "https://api.elevenlabs.io/v1", "auth": "xi-api-key", "protocol": "elevenlabs", "does": ["hear", "say"] },
+    "local": { "label": "Ollama on this PC", "base": "http://127.0.0.1:11434/v1", "auth": "none", "does": ["chat"] },
+    "server": { "label": "A server of your own", "auth": "bearer", "does": ["chat", "hear", "say"] }
+  },
+  "parts": {
+    "hearing": { "setting": "hearingEngine", "label": "Hearing", "about": "What turns your speech into words", "does": "hear", "key": "hearing", "builtin": { "whisper": "Whisper on this PC" }, "default": "whisper", "example": { "openai": "openai:whisper-1", "elevenlabs": "elevenlabs:scribe_v2", "server": "server:http://127.0.0.1:8000#whisper-1" } },
+    "voice": { "setting": "voiceEngine", "label": "Voice", "about": "What speaks the replies", "does": "say", "key": "voice", "builtin": { "kokoro": "Kokoro on this PC", "chatterbox": "The natural voice on this PC" }, "default": "kokoro", "example": { "openai": "openai:tts-1@alloy", "elevenlabs": "elevenlabs:VOICE_ID", "server": "server:http://127.0.0.1:8880#kokoro@af_heart" } },
+    "front": { "setting": "frontModel", "label": "First word", "about": "The short line said while the answer is being worked out", "does": "chat", "key": "helpers", "weight": "light" },
+    "lane": { "setting": "laneModel", "label": "Second lane", "about": "Answers a quick question while a long job runs", "does": "chat", "key": "helpers", "weight": "full" },
+    "pilot": { "setting": "pilotModel", "label": "Screen pilot", "about": "Plans the steps of work on the screen", "does": "chat", "key": "helpers", "weight": "light" },
+    "eyes": { "setting": "pilotEyes", "label": "Pilot's eyes", "about": "Reads a picture of the screen for the pilot", "does": "chat", "key": "helpers", "weight": "full", "sees": true },
+    "look": { "setting": "lookModel", "label": "Second look", "about": "Checks a long job's result against what was asked", "does": "chat", "key": "helpers", "weight": "light" }
+  }
+}

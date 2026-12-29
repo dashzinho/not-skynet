@@ -1,0 +1,295 @@
+{
+  "_": "Assistant's stock lines, per language (app/features/voice/phrasing.js picks them; the voice daemon reads the language of each line here, since a short line is too short to tell). English has every category; other languages have the ones said while a request is worked on. Languages: those the voice (Kokoro) speaks.",
+  "en": {
+    "done": [
+      "Done.",
+      "Sorted.",
+      "Got it.",
+      "All set.",
+      "There you go.",
+      "That's done.",
+      "Consider it done.",
+      "Done, and nothing broke."
+    ],
+    "open": [
+      "There you go.",
+      "Done.",
+      "Opening it.",
+      "Here it is.",
+      "There.",
+      "There. All yours."
+    ],
+    "volume": [
+      "Done.",
+      "There.",
+      "Better?"
+    ],
+    "media": [
+      "Done.",
+      "Right.",
+      "There."
+    ],
+    "window": [
+      "Done.",
+      "There you go.",
+      "There."
+    ],
+    "remind": [
+      "Will do.",
+      "I'll remind you.",
+      "Got it, I'll remind you.",
+      "Sure, I'll tell you."
+    ],
+    "quietOn": [
+      "Okay, I'll keep it down.",
+      "Going quiet.",
+      "Sure, quiet mode."
+    ],
+    "quietOff": [
+      "I'm back.",
+      "Back to normal.",
+      "Okay, I'm listening again.",
+      "Back, and behaving."
+    ],
+    "thanks": [
+      "Anytime.",
+      "Sure.",
+      "Of course.",
+      "Happy to.",
+      "No problem.",
+      "My pleasure.",
+      "Always.",
+      "That's what I'm here for."
+    ],
+    "here": [
+      "Here. What do you need?",
+      "I'm here.",
+      "Right here.",
+      "Wide awake. What's up?",
+      "Here I am.",
+      "At your elbow, as ever.",
+      "Present, and reasonably alert."
+    ],
+    "hearing": [
+      "Loud and clear.",
+      "I hear you.",
+      "Yes, I hear you fine.",
+      "Every word."
+    ],
+    "restart": [
+      "Restarting. Back in a moment.",
+      "Restarting now.",
+      "One moment, restarting."
+    ],
+    "working": [
+      "On it.",
+      "One moment.",
+      "Give me a sec.",
+      "Okay, one moment."
+    ],
+    "checking": [
+      "Let me check.",
+      "One sec.",
+      "Let me have a look."
+    ],
+    "slow": [
+      "Still on it.",
+      "Still working on it.",
+      "This one's taking a bit longer than I'd like.",
+      "Slower than I'd like. Still on it."
+    ],
+    "slowSorry": [
+      "Sorry, still on it.",
+      "Sorry, this one's slow."
+    ],
+    "restarting": [
+      "One moment, I'm just waking up.",
+      "Give me a second, I'm restarting."
+    ],
+    "noted": [
+      "Noted, I'll take that in too.",
+      "Got it, that as well.",
+      "Okay, adding that.",
+      "Right, I'll include that."
+    ],
+    "spared": [
+      "Stopped. Still running: {what}. Say stop everything to end it too."
+    ]
+  },
+  "fr": {
+    "done": [
+      "C'est fait.",
+      "Voilà.",
+      "C'est réglé."
+    ],
+    "thanks": [
+      "Avec plaisir.",
+      "De rien.",
+      "Je t'en prie."
+    ],
+    "working": [
+      "Je m'en occupe.",
+      "Un instant.",
+      "C'est parti.",
+      "Laisse-moi faire.",
+      "J'arrive."
+    ],
+    "checking": [
+      "Je regarde.",
+      "Une seconde.",
+      "Je vérifie.",
+      "Voyons voir."
+    ],
+    "slow": [
+      "J'y suis encore.",
+      "Encore un petit moment."
+    ],
+    "slowSorry": [
+      "Désolé, j'y suis encore.",
+      "Désolé, c'est un peu long."
+    ],
+    "restarting": [
+      "Un instant, je me réveille.",
+      "Une seconde, je redémarre."
+    ],
+    "noted": [
+      "C'est noté, je l'ajoute.",
+      "D'accord, ça aussi."
+    ],
+    "spared": [
+      "Arrêté. Toujours en cours : {what}. Dis « arrête tout » pour l'arrêter aussi."
+    ]
+  },
+  "pt": {
+    "done": [
+      "Feito.",
+      "Pronto.",
+      "Está feito."
+    ],
+    "thanks": [
+      "De nada.",
+      "Com todo o gosto.",
+      "Sempre."
+    ],
+    "working": [
+      "Vou tratar disso.",
+      "Um momento.",
+      "Já vou.",
+      "Deixa comigo.",
+      "Estou nisso."
+    ],
+    "checking": [
+      "Deixa ver.",
+      "Um segundo.",
+      "Vou verificar.",
+      "Vou ver."
+    ],
+    "slow": [
+      "Ainda estou nisso.",
+      "Só mais um bocadinho."
+    ],
+    "slowSorry": [
+      "Desculpa, ainda estou nisso.",
+      "Desculpa, está a demorar."
+    ],
+    "restarting": [
+      "Um momento, estou a acordar.",
+      "Um segundo, estou a reiniciar."
+    ],
+    "noted": [
+      "Anotado, junto isso também.",
+      "Certo, isso também."
+    ],
+    "spared": [
+      "Parado. Ainda a decorrer: {what}. Diz «para tudo» para parar isso também."
+    ]
+  },
+  "es": {
+    "done": [
+      "Hecho.",
+      "Listo.",
+      "Ya está."
+    ],
+    "thanks": [
+      "De nada.",
+      "Un placer.",
+      "Cuando quieras."
+    ],
+    "working": [
+      "Me pongo con ello.",
+      "Un momento.",
+      "Voy.",
+      "Déjamelo a mí.",
+      "En ello."
+    ],
+    "checking": [
+      "Déjame ver.",
+      "Un segundo.",
+      "Lo compruebo.",
+      "A ver."
+    ],
+    "slow": [
+      "Sigo con ello.",
+      "Un momentito más."
+    ],
+    "slowSorry": [
+      "Perdona, sigo con ello.",
+      "Perdona, está tardando."
+    ],
+    "restarting": [
+      "Un momento, me estoy despertando.",
+      "Un segundo, estoy reiniciando."
+    ],
+    "noted": [
+      "Anotado, lo añado también.",
+      "De acuerdo, eso también."
+    ],
+    "spared": [
+      "Parado. Sigue en marcha: {what}. Di «para todo» para pararlo también."
+    ]
+  },
+  "it": {
+    "done": [
+      "Fatto.",
+      "Ecco.",
+      "Tutto a posto."
+    ],
+    "thanks": [
+      "Figurati.",
+      "Con piacere.",
+      "Prego."
+    ],
+    "working": [
+      "Me ne occupo.",
+      "Un momento.",
+      "Arrivo.",
+      "Lascia fare a me.",
+      "Ci sono."
+    ],
+    "checking": [
+      "Fammi vedere.",
+      "Un secondo.",
+      "Controllo.",
+      "Vediamo."
+    ],
+    "slow": [
+      "Ci sto ancora lavorando.",
+      "Ancora un attimo."
+    ],
+    "slowSorry": [
+      "Scusa, ci sto ancora lavorando.",
+      "Scusa, ci vuole un po'."
+    ],
+    "restarting": [
+      "Un momento, mi sto svegliando.",
+      "Un secondo, sto ripartendo."
+    ],
+    "noted": [
+      "Annotato, aggiungo anche questo.",
+      "D'accordo, anche questo."
+    ],
+    "spared": [
+      "Fermato. Ancora in corso: {what}. Di' «ferma tutto» per fermare anche quello."
+    ]
+  }
+}

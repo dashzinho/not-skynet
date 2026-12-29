@@ -1,0 +1,12 @@
+{
+  "name": "web",
+  "description": "Read the web when the built-in search is not enough: search plus the top pages, and news on a company or topic.",
+  "tools": [
+    "lookup.py",
+    "news.py"
+  ],
+  "usage": [
+    "- News on a company, stock or topic: PY {DIR}/news.py \"nvidia\" [--days 3]. Read the headlines and say what matters; never read the list out."
+  ],
+  "default": true
+}

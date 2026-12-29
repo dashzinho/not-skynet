@@ -1,0 +1,61 @@
+# Made-up pages for the README's pictures (shots.js): folder | title | one line | how many facts | linked to
+projects|Boat shed|The old shed by the lake, being rebuilt before spring.|9|Robin,Uncle Theo,Paint colours,Shed budget,Timber order,Lake house,Tool wall
+projects|Garden radio|A small radio that plays only birdsong stations.|5|Mika,Solder station,Morning sounds
+projects|Photo archive|Forty years of family slides, scanned box by box.|7|Aunt Vera,Family tree,Slide scanner
+projects|Bike rebuild|A 1983 steel frame, now waiting for wheels.|6|Theo's workshop,Wheel sizes
+projects|Recipe book|Thirty recipes for the family, printed by June.|8|Aunt Vera,Sunday soup,Print shop quote
+projects|Tool wall|Every tool with an outline, so gaps show.|3|Boat shed
+projects|Timber order|Larch boards, 4 metres, arriving Friday.|4|Shed budget
+projects|Paint colours|Blue fades on the lake side. Green lasts.|3|Boat shed
+projects|Slide scanner|Borrowed until the end of March.|2|Lena
+projects|Wheel sizes|700C, 126 mm at the back.|3|
+projects|Morning sounds|Recordings made at six by the reeds.|4|Lake house
+people|Robin|Flatmate, plays the cello, good with roofs.|8|Boat shed,Lisbon in May,Cello concert,Lena
+people|Mika|Knows electronics better than anyone.|5|Garden radio,Solder station
+people|Aunt Vera|Keeper of the family stories.|7|Family tree,Sunday soup
+people|Uncle Theo|Built the first shed himself in 1978.|6|Theo's workshop,Aunt Vera
+people|Lena|Sister, lives two trains away.|6|Aunt Vera,Night train north
+topics|Family tree|Four generations, two gaps.|4|
+people|Dr Amsler|The optician on the square.|2|Glasses policy
+topics|Cello concert|Robin plays on the 14th.|3|
+people|Oskar|Neighbour with the trailer.|3|Timber order
+topics|Flat|Third floor, morning sun, one difficult window.|6|Robin,Rental contract,Difficult window,Plants
+topics|Difficult window|Sticks when it rains. Lift, then push.|2|
+topics|Plants|The fern wants less light than it gets.|4|
+topics|Coffee machine|Descale every second month.|3|Warranty card
+topics|Sunday soup|Vera's, with more lemon.|3|
+topics|Solder station|In the hall cupboard, second shelf.|2|Flat
+topics|Lake house|Keys are with Theo from October.|5|Uncle Theo
+topics|Bike cellar|The code changes each January.|2|Flat,Bike rebuild
+topics|Theo's workshop|Open most afternoons.|3|
+documents|Glasses policy|Pays for glasses once a year, up to a limit.|5|Health cover
+documents|Health cover|The basic plan and its two extras.|6|
+documents|Rental contract|Three months notice, end of a quarter.|6|
+documents|Shed budget|Two thirds spent, roof included.|5|
+documents|Warranty card|Runs out in two summers.|2|
+documents|Print shop quote|Fifty copies, linen cover.|3|
+documents|Train pass|Half price until November.|2|Night train north
+documents|Travel cover|Covers bikes only when locked.|4|Lisbon in May,Bike rebuild
+documents|Building permit|Granted, with a height limit.|4|Boat shed
+topics|Floating desk|A desk that works on water. Perhaps.|4|Boat shed,Lake house
+topics|Quiet hours app|A phone that rests when people do.|5|Why slow is good
+topics|Why slow is good|Notes for an essay.|7|Books to read
+topics|Books to read|Eleven left, two started.|6|Lena
+topics|Letters to Vera|One question a week, by post.|3|Aunt Vera,Photo archive
+topics|Winter cinema|Films on the shed wall.|4|Boat shed,Robin
+topics|Map of smells|A town map drawn by nose.|2|Lisbon in May
+topics|Learn Portuguese|Ten minutes, before coffee.|4|Lisbon in May,Coffee machine
+topics|Lisbon in May|Nine days, two of them empty on purpose.|8|Tram 28,Tile workshop,Night train north
+topics|Night train north|Sleeper, window side, bring earplugs.|4|
+topics|Tram 28|Go before eight.|2|
+topics|Tile workshop|Booked for the Tuesday.|3|
+topics|Lake loop|61 km, one hill, two bakeries.|4|Lake house,Bike rebuild
+topics|Packing list|Shorter each year.|3|Lisbon in May
+topics|Places Robin likes|Mostly near water.|4|Robin,Lisbon in May
+organisations|Print shop|Behind the station, closed on Mondays.|3|Print shop quote,Recipe book
+organisations|Timber yard|Delivers on Fridays.|3|Timber order,Oskar
+organisations|Sailing club|Six boats and one kettle.|4|Lake house,Lena
+systems|Home server|A small box in the hall cupboard that keeps the photographs.|5|Photo archive,Flat
+systems|Weather station|On the shed roof, every ten minutes.|4|Boat shed,Garden radio
+me|About me|Who Sam is.|6|Flat,Lena,Boat shed
+me|Working with me|Short answers, one question at a time.|4|

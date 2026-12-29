@@ -1,0 +1,25 @@
+{
+  "name": "vscode",
+  "description": "Visual Studio Code: open projects and files, search a project, errors, format, settings, git, extensions, terminal, through its own command line.",
+  "tools": [
+    "vscode.py"
+  ],
+  "usage": [
+    "- Visual Studio Code: PY {DIR}/vscode.py <command> (`commands` lists them), no screenshots: now, recent, open-path, search <words>, problems, format, undo, set <setting> <value>, terminal-read, run-file, git-status, git-diff, git-commit, git-pull, git-push, palette \"<command name>\" and more. Most act at once; one that answers `ask`: ask them, then --confirm <id> after their yes."
+  ],
+  "default": true,
+  "skill": "SKILL.md",
+  "needs": [
+    {
+      "app": "Visual Studio Code"
+    }
+  ],
+  "app": {
+    "name": "Visual Studio Code",
+    "process": "Code.exe",
+    "launch": [
+      "exe:%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe",
+      "exe:%PROGRAMFILES%\\Microsoft VS Code\\Code.exe"
+    ]
+  }
+}

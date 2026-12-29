@@ -1,0 +1,16 @@
+{
+  "name": "trains",
+  "description": "Swiss trains, trams and buses: door-to-door connections and live departures, with a card.",
+  "tools": [
+    "trains.py"
+  ],
+  "usage": [
+    "- Trains, trams and buses in Switzerland (live; never from memory or a web search): PY {DIR}/trains.py \"FROM\" to \"TO\" [--at HH:MM] [--date YYYY-MM-DD] [--arrive] (a stop, or a street address with its town), or --board \"STOP\". Before you say a usual train is gone, for a trip with a change, a direct train or one line: trains.py help. Prints what to say and writes a card."
+  ],
+  "needs": [
+    {
+      "country": "CH"
+    }
+  ],
+  "default": true
+}

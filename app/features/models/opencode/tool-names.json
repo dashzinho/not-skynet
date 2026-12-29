@@ -1,0 +1,18 @@
+{
+  "shell": "Bash",
+  "bash": "Bash",
+  "read": "Read",
+  "write": "Write",
+  "edit": "Edit",
+  "patch": "Edit",
+  "multiedit": "MultiEdit",
+  "glob": "Glob",
+  "grep": "Grep",
+  "list": "LS",
+  "webfetch": "WebFetch",
+  "websearch": "WebSearch",
+  "task": "Task",
+  "subagent": "Task",
+  "todowrite": "TodoWrite",
+  "skill": "Skill"
+}

@@ -1,0 +1,5 @@
+[
+ ["state/kept-untold.json", "state/marks/kept-untold.json"],
+ ["state/unreachable.json", "state/marks/unreachable.json"],
+ ["state/health-told.json", "state/marks/health-told.json"]
+]

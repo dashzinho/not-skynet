@@ -1,0 +1,100 @@
+name: fresh install
+
+# What a new user does, on a machine that has never seen Assistant: Node.js and a harness, then install.ps1 (which fetches the rest),
+# then the installer's own check and the self-test in the environment it made. Run when the installer or what it
+# installs changes, once a week (a package he depends on may have moved), and by hand.
+# (19 Dec 2026: no longer on its own for a push. The self-test's workflow calls it for every push to main, because
+# a release is cut only when this passed too: test.yml, "release".)
+on:
+  workflow_call:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The way of someone who is not technical: a PC without Node.js or a harness, and the setup program, built here, with
+  # this commit's own code in place of the released one. (22 Dec 2026: every other run began with Node.js and Claude Code
+  # installed, so the steps that fetch them were tried by nobody but new users.) It depends on winget being on the
+  # runner: until it has been seen to pass there, it reports and does not hold a release back.
+  double-click:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: No Node.js on this PC
+        shell: pwsh
+        run: |
+          $dirs = @(Get-Command node, npm, claude -All -ErrorAction SilentlyContinue | ForEach-Object { Split-Path $_.Source } | Sort-Object -Unique)
+          foreach ($d in $dirs) { Rename-Item -LiteralPath $d -NewName "$(Split-Path $d -Leaf).away" }
+          if (Get-Command node -ErrorAction SilentlyContinue) { Write-Error 'node is still found'; exit 1 }
+      - name: Build the setup program and run it, with no window
+        shell: pwsh
+        env:
+          NOTSKYNET_REPO: ${{ github.workspace }}
+          NOTSKYNET_DIR: ${{ github.workspace }}\..\fresh copy
+          NOTSKYNET_SETUP_SCRIPT: ${{ github.workspace }}\get.ps1
+          NOTSKYNET_INSTALL_NOSTART: '1'
+          NOTSKYNET_INSTALL_HARNESS: claude-code
+        run: |
+          cmd /c "setup\build.cmd ""$env:RUNNER_TEMP\setup"""
+          $p = Start-Process "$env:RUNNER_TEMP\setup\NotSkynetSetup.exe" -ArgumentList '/quiet' -PassThru -Wait
+          Get-Content "$env:TEMP\NotSkynetSetup.log"
+          exit $p.ExitCode
+      - name: Nothing is missing afterwards
+        shell: pwsh
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          powershell -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\..\fresh copy\install.ps1" -Check
+          exit $LASTEXITCODE
+
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # (no Python is set up here: the installer fetches uv, and uv the Python he is tested on)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: A harness (installed, not signed in)
+        run: npm install -g @anthropic-ai/claude-code
+      # (the brain alone first, in a folder of its own; the whole assistant then goes over the same venv)
+      - name: Only the brain
+        shell: pwsh
+        env:
+          BRAIN_HOME: ${{ runner.temp }}\only the brain\pages
+        run: |
+          powershell -ExecutionPolicy Bypass -File install.ps1 -BrainOnly -NoStart -NoStartup
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          powershell -ExecutionPolicy Bypass -File install.ps1 -BrainOnly -Check
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          venv\Scripts\python.exe -m brain map
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: install.ps1
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File install.ps1 -NoStart -NoShortcut
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: The installer finds nothing missing afterwards
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File install.ps1 -Check
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: The health check finds no problem in what was installed
+        shell: pwsh
+        run: |
+          venv\Scripts\python.exe app\core\engine\run\doctor.py --only product,models,harness,hearing,voice,helpers,instance,brain,screen,guard
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Self-test in the environment it made
+        shell: pwsh
+        env:
+          NOTSKYNET_SELFTEST_JOBS: '3'
+        run: venv\Scripts\python.exe tests\selftest.py

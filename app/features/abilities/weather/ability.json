@@ -1,0 +1,11 @@
+{
+  "name": "weather",
+  "description": "Weather now and for the next days, with a weather card.",
+  "tools": [
+    "weather.py"
+  ],
+  "usage": [
+    "- Weather: PY {DIR}/weather.py [city] [--days 3] (no city = their home city). Writes a weather card."
+  ],
+  "default": true
+}

@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ASSISTANT</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/xterm.css">
+<style>
+  :root {
+    --bg: #04070c;
+    --panel: rgba(10, 22, 34, .72);
+    --line: rgba(79, 216, 255, .22);
+    --line-strong: rgba(79, 216, 255, .55);
+    --cyan: #4fd8ff;
+    --cyan-dim: #2a7f9c;
+    --text: #cfeaf5;
+    --muted: #6b8a99;
+    --amber: #ffb547;
+    --green: #5dffb0;
+    --red: #ff5d6c;
+    --violet: #a58bff;
+    --accent: var(--cyan);
+    --display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 12% -10%, rgba(79, 216, 255, .10), transparent 60%),
+      radial-gradient(900px 500px at 100% 110%, rgba(79, 216, 255, .06), transparent 60%),
+      linear-gradient(rgba(79, 216, 255, .035) 1px, transparent 1px) 0 0 / 100% 36px,
+      linear-gradient(90deg, rgba(79, 216, 255, .035) 1px, transparent 1px) 0 0 / 36px 100%,
+      var(--bg);
+    color: var(--text);
+    font: 13px/1.4 var(--display);
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    overflow: hidden;
+    user-select: none;
+  }
+  body.s-listening { --accent: var(--green); }
+  body.s-transcribing { --accent: var(--violet); }
+  body.s-speaking { --accent: var(--amber); }
+  body.s-paused, body.s-offline, body.s-starting { --accent: var(--cyan-dim); }
+
+  /* ---------- header ---------- */
+  header {
+    display: flex; align-items: center; gap: 18px;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(79, 216, 255, .07), transparent);
+  }
+  .brand { font-size: 20px; letter-spacing: .42em; font-weight: 600; color: var(--cyan); text-shadow: 0 0 14px rgba(79, 216, 255, .55); }
+  .sub { font-size: 10px; letter-spacing: .28em; color: var(--muted); text-transform: uppercase; }
+  .spacer { flex: 1; }
+  .clock { text-align: right; font-variant-numeric: tabular-nums; }
+  .clock b { display: block; font-size: 20px; font-weight: 500; letter-spacing: .08em; color: var(--text); }
+  .clock span { font-size: 10px; letter-spacing: .22em; color: var(--muted); text-transform: uppercase; }
+
+  /* ---------- layout ---------- */
+  main { display: grid; grid-template-columns: 310px 1fr; gap: 14px; padding: 14px; min-height: 0; }
+  h2 { margin: 0 0 10px; font-size: 10px; font-weight: 500; letter-spacing: .3em; text-transform: uppercase; color: var(--cyan-dim); }
+
+  /* ---------- core ---------- */
+  .core { display: grid; place-items: center; padding-top: 16px; }
+  .orb { width: 196px; height: 196px; position: relative; cursor: pointer; }
+  .orb svg { width: 100%; height: 100%; overflow: visible; }
+  .orb circle, .orb path { fill: none; stroke: var(--accent); transition: stroke .25s; }
+  .r1 { stroke-width: 1; opacity: .35; }
+  .r2 { stroke-width: 2.5; stroke-dasharray: 46 14 8 14; animation: spin 18s linear infinite; transform-origin: center; }
+  .r3 { stroke-width: 1.2; stroke-dasharray: 3 9; animation: spin 30s linear infinite reverse; transform-origin: center; opacity: .8; }
+  .r4 { stroke-width: 5; stroke-dasharray: 90 240; stroke-linecap: round; animation: spin 6s linear infinite; transform-origin: center; opacity: .9; }
+  body.s-listening .r4, body.s-speaking .r4 { animation-duration: 1.6s; }
+  body.s-transcribing .r4 { animation-duration: .8s; }
+  body.s-paused .r2, body.s-paused .r3, body.s-paused .r4,
+  body.s-offline .r2, body.s-offline .r3, body.s-offline .r4 { animation-play-state: paused; opacity: .3; }
+  .heart {
+    position: absolute; inset: 0; margin: auto; width: 74px; height: 74px; border-radius: 50%;
+    background: radial-gradient(circle, #fff 0%, var(--accent) 38%, transparent 70%);
+    opacity: calc(.35 + var(--lvl, 0) * .65);
+    transform: scale(calc(.72 + var(--lvl, 0) * .7));
+    transition: transform .09s linear, opacity .09s linear, background .25s;
+    filter: blur(1px); pointer-events: none;
+  }
+  body.s-standby .heart { animation: breathe 3.6s ease-in-out infinite; }
+  .state { margin-top: 12px; font-size: 13px; letter-spacing: .34em; text-transform: uppercase; color: var(--accent); text-shadow: 0 0 12px var(--accent); transition: color .25s; }
+  .hint { margin-top: 4px; font-size: 11px; color: var(--muted); letter-spacing: .04em; text-align: center; min-height: 16px; }
+  #wave { margin-top: 10px; width: 100%; height: 40px; display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes breathe { 0%, 100% { opacity: .3; transform: scale(.7); } 50% { opacity: .6; transform: scale(.82); } }
+  @media (prefers-reduced-motion: reduce) { .r2, .r3, .r4, .heart { animation: none !important; } }
+
+  /* ---------- controls ---------- */
+  button { font: inherit; color: inherit; }
+  .btn:focus-visible { outline: 1px solid var(--cyan); outline-offset: 2px; }
+  .btn {
+    background: rgba(79, 216, 255, .06); border: 1px solid var(--line-strong); padding: 7px 6px; cursor: pointer;
+    letter-spacing: .16em; text-transform: uppercase; font-size: 10.5px; color: var(--cyan);
+  }
+  .btn:hover { background: rgba(79, 216, 255, .16); }
+
+  /* ---------- terminal ---------- */
+  .termwrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; }
+  .termhead { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  .termhead h2 { margin: 0; }
+  .termhead .tag { font-size: 10px; letter-spacing: .18em; color: var(--muted); text-transform: uppercase; }
+  #term { flex: 1; min-height: 0; padding: 10px 6px 6px 12px; user-select: text; }
+  .xterm .xterm-viewport { background: transparent !important; scrollbar-width: thin; scrollbar-color: var(--cyan-dim) transparent; }
+  .ended {
+    position: absolute; inset: 0; display: none; place-items: center; background: rgba(4, 7, 12, .78); z-index: 5; text-align: center;
+  }
+  .ended.show { display: grid; }
+  .ended p { letter-spacing: .3em; text-transform: uppercase; color: var(--amber); margin: 0 0 14px; }
+
+  /* ---------- footer ---------- */
+  footer { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 0 14px 12px; }
+  .line { display: flex; gap: 12px; align-items: baseline; padding: 8px 14px; min-width: 0; }
+  .line h2 { margin: 0; flex: none; }
+  .line p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-family: var(--mono); font-size: 12px; }
+  .line p:empty::before { content: "—"; color: var(--muted); }
+
+  /* ======== v2: voice-first layout ======== */
+  .micorb { width: 96px; height: 96px; flex: none; margin-top: -6px; }
+  .micorb canvas { width: 100%; height: 100%; display: block; }
+  body { grid-template-rows: auto 1fr auto; }
+  header { padding: 8px 18px; }
+  main.stage { overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 8px 24px 0; min-height: 0; gap: 0; }
+  .orb { width: min(40vh, 460px); height: min(40vh, 460px); position: relative; cursor: pointer; flex: none; }
+  .orb canvas { width: 100%; height: 100%; display: block; }
+  .state { margin-top: 2px; font-size: 18px; letter-spacing: .5em; text-indent: .5em; text-transform: uppercase; color: var(--accent); text-shadow: 0 0 18px var(--accent); transition: color .25s; }
+  .hint { margin-top: 6px; font-size: 12px; color: var(--muted); letter-spacing: .05em; min-height: 18px; text-align: center; }
+  .caps { margin-top: 14px; width: min(860px, 100%); display: grid; gap: 8px; }
+  /* ---------- display pane: pages Assistant writes for you to read ---------- */
+  #mid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  body[data-display] #mid { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+  .display { display: none; flex-direction: column; min-width: 0; min-height: 0; margin: 12px 0 12px 14px; border: 1px solid var(--line); background: #07111a; }
+  body[data-display] .display { display: flex; }
+  .display .termhead { padding: 5px 12px; }
+  #dframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #07111a; }
+  .tabs { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .tab { display: flex; align-items: center; gap: 8px; flex: none; max-width: 240px; padding: 3px 6px 3px 10px; cursor: pointer; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 11px; letter-spacing: .08em; }
+  .tab b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab.on { color: var(--cyan); border-color: var(--line-strong); background: rgba(79, 216, 255, .1); }
+  .tab i { font-style: normal; opacity: .6; padding: 0 3px; }
+  .tab i:hover { opacity: 1; color: var(--red); }
+  #b-display[hidden] { display: none; }
+  .cap { display: grid; grid-template-columns: 62px 1fr; gap: 12px; align-items: baseline; }
+  .cap span { font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: var(--cyan-dim); text-align: right; }
+  .cap p { margin: 0; font-size: 17px; line-height: 1.35; color: var(--muted); min-height: 24px; max-height: 6.2em; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--cyan-dim) transparent; }
+  .cap.him p { color: var(--text); }
+  .cap p:empty::before { content: "\2014"; color: rgba(107,138,153,.5); }
+  .termdock { position: relative; margin: 0 14px 12px; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(6px); display: flex; flex-direction: column; height: 22vh; min-height: 120px; transition: height .25s ease; }
+  .termdock.big { height: 68vh; }
+  .termdock .termhead { padding: 4px 12px; }
+  .btn.mini { padding: 3px 10px; font-size: 10px; }
+  #term { flex: 1; min-height: 0; padding: 4px 6px 4px 12px; user-select: text; }
+
+  /* ======== skin v3: calm, modern, OS-like ======== */
+  :root {
+    --bg: #07080b; --panel: rgba(255,255,255,.035); --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.16);
+    --cyan: #9bbcff; --cyan-dim: #6f7d99; --text: #e7ebf2; --muted: #7b8392;
+    --amber: #ffc27a; --green: #7cf5c8; --red: #ff7a8a; --violet: #b9a6ff; --accent: #9bbcff;
+    --display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  body {
+    background:
+      radial-gradient(900px 520px at 50% 22%, rgba(110,140,255,.10), transparent 62%),
+      radial-gradient(700px 420px at 85% 105%, rgba(150,110,255,.06), transparent 60%),
+      var(--bg);
+    font: 400 14px/1.45 var(--display); letter-spacing: .005em;
+  }
+  body.s-listening { --accent: #7cf5c8; } body.s-transcribing { --accent: #b9a6ff; } body.s-speaking { --accent: #ffc27a; }
+  body.s-paused, body.s-offline, body.s-starting { --accent: #6f7d99; }
+  header { border: 0; background: none; padding: 16px 26px 0; }
+  .brand { font-size: 13px; font-weight: 500; letter-spacing: .42em; text-indent: .1em; text-transform: uppercase; color: var(--muted); text-shadow: none; }
+  .clock b { font-size: 15px; font-weight: 300; letter-spacing: .06em; color: var(--muted); }
+  h2 { font-size: 11px; font-weight: 500; letter-spacing: .22em; color: var(--muted); }
+  .state { font-size: 12px; font-weight: 400; letter-spacing: .38em; text-indent: .38em; color: var(--muted); text-shadow: none; margin-top: 4px; }
+  body.s-listening .state, body.s-speaking .state { color: var(--accent); }
+  .btn { border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--line); color: var(--text); letter-spacing: .12em; font-size: 10.5px; padding: 7px 14px; }
+  .btn:hover { background: rgba(255,255,255,.1); }
+  .btn.mini { padding: 3px 11px; }
+  .termdock { border-radius: 18px; border: 1px solid var(--line); background: rgba(255,255,255,.03); backdrop-filter: blur(18px); margin: 0 22px 18px; }
+  .termdock .termhead, .display .termhead { border-bottom: 1px solid var(--line); }
+  .tag { color: var(--muted); letter-spacing: .1em; }
+  .display { border-radius: 20px; border: 1px solid var(--line); background: rgba(255,255,255,.03); backdrop-filter: blur(18px); margin: 8px 0 8px 22px; overflow: hidden; }
+  #dframe { background: transparent; }
+  .tab { border-radius: 999px; border: 1px solid var(--line); letter-spacing: .04em; font-size: 11.5px; color: var(--muted); }
+  .tab.on { color: var(--text); background: rgba(255,255,255,.09); border-color: var(--line-strong); }
+  .xterm .xterm-viewport { scrollbar-color: rgba(255,255,255,.2) transparent; }
+  .ended { background: rgba(7,8,11,.8); backdrop-filter: blur(6px); } .ended p { color: var(--muted); letter-spacing: .2em; }
+  .micorb { width: 70px; height: 70px; margin-top: 2px; opacity: .9; }
+  .orb { filter: drop-shadow(0 0 40px rgba(110,140,255,.12)); }
+
+  /* header band removed: only the display button floats in the corner */
+  body { grid-template-rows: minmax(0, 1fr) auto; }
+  header { position: fixed; top: 0; right: 0; left: auto; z-index: 15; padding: 14px 18px; gap: 10px; background: none; border: 0; }
+  header .brand, header .clock, header .spacer { display: none; }
+  @keyframes pane-in { from { box-shadow: 0 0 0 rgba(155,188,255,0); } 40% { box-shadow: 0 0 46px rgba(155,188,255,.28); } to { box-shadow: 0 0 0 rgba(155,188,255,0); } }
+  .display.fresh { animation: pane-in 1.4s ease-out; }
+  .display { box-shadow: inset 0 0 60px rgba(155,188,255,.03); }
+
+  /* ======== v4: the display takes the stage, the orb steps aside, the terminal folds away ======== */
+  body[data-display] #mid { grid-template-columns: minmax(0, 1fr) clamp(250px, 24vw, 330px); }
+  body[data-display] .orb { width: min(24vh, 230px); height: min(24vh, 230px); }
+  body[data-display] main.stage { padding: 54px 14px 0 10px; }
+  body[data-display] .caps { width: 100%; }
+  body[data-display] .cap { grid-template-columns: 1fr; gap: 2px; }
+  body[data-display] .cap span { text-align: left; }
+  body[data-display] .cap p { font-size: 14.5px; }
+  .display { transition: opacity .3s; }
+  .display .termhead h2 { display: none; }
+  .dmenu { position: relative; }
+  .dmenu > .btn { white-space: nowrap; }
+  .dmenu ul { position: absolute; right: 0; top: 30px; z-index: 30; list-style: none; margin: 0; padding: 6px; min-width: 280px; max-height: 60vh; overflow-y: auto;
+    background: rgba(14,16,22,.97); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.5); display: none; }
+  .dmenu.open ul { display: block; }
+  .dmenu li { display: flex; justify-content: space-between; gap: 14px; padding: 7px 10px; border-radius: 9px; cursor: pointer; font-size: 13px; }
+  .dmenu li:hover { background: rgba(255,255,255,.07); }
+  .dmenu li small { color: var(--muted); white-space: nowrap; }
+  .caps { display: grid !important; margin-top: 18px; gap: 10px; }
+  .cap.status p { color: var(--accent); font-size: 14px; }
+  .cap.status p:empty { display: none; } .cap.status:has(p:empty) { display: none; }
+  .cap.status p::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 2px; box-shadow: 0 0 10px var(--accent); animation: dotpulse 1.2s ease-in-out infinite; }
+  @keyframes dotpulse { 50% { opacity: .3; } }
+  .cap p { transition: color .3s; }
+  .termdock.mini { height: 44px; min-height: 44px; cursor: text; }
+  .termdock.mini #term { visibility: hidden; height: 0; flex: 0 0 0; padding: 0; }
+  .termdock.mini .termhead { border-bottom: 0; }
+  .termdock .typehint { display: none; color: var(--muted); font-size: 12.5px; letter-spacing: .02em; }
+  .termdock.mini .typehint { display: inline; }
+  .termdock.mini #b-term { display: none; }
+  /* what the system draws itself, a scroll bar, is told the window is dark */
+  :root { color-scheme: dark; }
+
+  /* ======== v6: plain and clean around the orb (only the orb keeps the Assistant look); the display folds away ======== */
+  :root { --bg: #111216; --panel: rgba(255,255,255,.03); --line: rgba(255,255,255,.07); --line-strong: rgba(255,255,255,.12);
+    --text: #ececf1; --muted: #8b8d98; --cyan: #7aa7ff; --cyan-dim: #6b6d78; --accent: #7aa7ff; }
+  body { background: var(--bg); }
+  body.s-listening { --accent: #3ecf8e; } body.s-transcribing { --accent: #a5a7b4; } body.s-speaking { --accent: #f5b041; }
+  .display { border: 1px solid var(--line); background: #15161b; box-shadow: none; backdrop-filter: none; transform-origin: 100% 40%; }
+  .display.folding { animation: fold-away .32s ease-in forwards; pointer-events: none; }
+  @keyframes fold-away { to { transform: translateX(16%) scale(.3); opacity: 0; } }
+  #dframe { background: #15161b; }
+  .termdock { background: #15161b; backdrop-filter: none; }
+</style>
+</head>
+<body class="s-starting">
+
+<header>
+  <div class="brand">%ASSISTANT%</div>
+  <div class="spacer"></div>
+  <button class="btn mini" id="b-display" hidden>Display</button>
+  <div class="clock"><b id="time">--:--:--</b></div>
+</header>
+
+<div id="mid">
+<section class="display" id="display">
+  <div class="termhead">
+    <h2>Display</h2><div class="tabs" id="tabs"></div><span class="spacer"></span>
+    <div class="dmenu" id="dmenu"><button class="btn mini" id="b-hist" title="Pages from the last week">History</button><ul id="histlist"></ul></div>
+    <button class="btn mini" id="b-dhide">Hide</button>
+  </div>
+  <iframe id="dframe" title="Display" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+</section>
+<main class="stage">
+  <div class="orb" id="orb" role="button" tabindex="0" aria-label="Listen now" title="Click to talk without the wake word">
+    <canvas id="orbc"></canvas>
+  </div>
+  
+  <div class="state" id="state">Starting</div>
+  <div class="hint" id="hint" style="display:none">Loading speech model…</div>
+  <div class="caps">
+    <div class="cap you"><span>You</span><p id="heard"></p></div>
+    <div class="cap status"><span>Now</span><p id="status"></p></div>
+    <div class="cap him"><span>%ASSISTANT%</span><p id="said"></p></div>
+  </div>
+</main>
+</div>
+
+<section class="termdock mini" id="termdock">
+  <div class="termhead">
+    <h2>Session</h2><span class="typehint">Start typing to write to %ASSISTANT%</span><span class="tag" id="mic"></span><span class="spacer"></span><span class="tag" id="model"></span>
+    <button class="btn mini" id="b-term">Expand</button>
+    <button class="btn mini" id="b-tfold">Open</button>
+  </div>
+  <div id="term"></div>
+  <div class="ended" id="ended"><div><p>Session ended</p><button class="btn" id="b-new">Start new session</button></div></div>
+</section>
+
+<script src="/xterm.js"></script>
+<script src="/addon-fit.js"></script>
+<script src="/orb-draw.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const token = new URLSearchParams(location.search).get('t');
+
+// ---------- terminal ----------
+const term = new Terminal({
+  fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono'),
+  fontSize: 14, lineHeight: 1.15, cursorBlink: true, allowTransparency: true, scrollback: 5000,
+  theme: {
+    background: 'rgba(0,0,0,0)', foreground: '#d5ecf5', cursor: '#4fd8ff', cursorAccent: '#04070c',
+    selectionBackground: 'rgba(79,216,255,.3)',
+    black: '#0b1620', red: '#ff5d6c', green: '#5dffb0', yellow: '#ffb547', blue: '#5aa8ff', magenta: '#a58bff', cyan: '#4fd8ff', white: '#cfeaf5',
+    brightBlack: '#5b7686', brightRed: '#ff8a95', brightGreen: '#8dffc8', brightYellow: '#ffd08a', brightBlue: '#8cc4ff', brightMagenta: '#c3b1ff', brightCyan: '#8ce6ff', brightWhite: '#ffffff',
+  },
+});
+const fit = new FitAddon.FitAddon();
+term.loadAddon(fit);
+term.open($('term'));
+
+let ws;
+const send = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+const folded = () => $('termdock').classList.contains('mini');
+// While the terminal is folded away its size is left alone (a hidden terminal would measure as tiny)
+const sendSize = () => { if (folded() && term.cols > 20) return; fit.fit(); send({ t: 'size', cols: term.cols, rows: term.rows }); };
+
+term.onData((d) => send({ t: 'in', d }));
+term.attachCustomKeyEventHandler((e) => {
+  if (e.type !== 'keydown') return true;
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey && k === 'v') return false;                               // let the browser paste
+  if (e.ctrlKey && k === 'c' && term.hasSelection()) { navigator.clipboard.writeText(term.getSelection()); term.clearSelection(); return false; }
+  if (e.shiftKey && k === 'enter') { send({ t: 'in', d: '\x1b\r' }); e.preventDefault(); return false; }   // newline, not send
+  if (k === 'f5' || (e.ctrlKey && k === 'r')) { e.preventDefault(); return k !== 'f5'; }                  // never reload the window
+  return true;
+});
+new ResizeObserver(() => sendSize()).observe($('term'));
+
+// ---------- state ----------
+const LABELS = {
+  starting: ['Starting', 'Loading speech model…'],
+  standby: ['Standby', 'Say “Hey %ASSISTANT%”'],
+  listening: ['Listening', 'Go ahead — I send after 2 s of silence'],
+  transcribing: ['Transcribing', ''],
+  speaking: ['Speaking', 'Say “Hey %ASSISTANT%” to interrupt'],
+  paused: ['Wake word off', 'Click the core to talk'],
+  offline: ['Mic offline', 'The listener stopped'],
+};
+let ear = 'starting', earReady = false, speaking = false, level = 0;
+function render() {
+  let s = ear;
+  if (!earReady && (ear === 'standby' || ear === 'paused')) s = 'starting';
+  if (speaking && (s === 'standby' || s === 'paused')) s = 'speaking';
+  document.body.className = 's-' + s;
+  $('state').textContent = LABELS[s][0];
+  $('hint').textContent = LABELS[s][1];
+}
+
+// ---------- voice core: big orb = Assistant, small orb = your microphone ----------
+const oc = $('orbc'), ox = oc.getContext('2d');
+let thinking = false, vlev = 0, vlevAt = 0, t0 = performance.now();
+function sizeCv(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.max(2, Math.round(r.width * d)); cv.height = Math.max(2, Math.round(r.height * d)); }
+const sizeAll = () => { sizeCv(oc); };
+new ResizeObserver(sizeAll).observe(oc); sizeAll();
+// The orb (orb-draw.js)
+const drawAssistant = AssistantOrb.create();
+let orbFlags = { muted: false, quiet: false, down: '', job: false }, vbands = [], mbands = [], fxNow = null, ampJ = 0, orbTools = [];
+const smoothB = new Array(8).fill(0);
+function frame(now) {
+  const t = (now - t0) / 1000, st = document.body.className.replace('s-', '');
+  const talking = speaking && performance.now() - vlevAt < 600;
+  let state = 'idle', tj = 0, src = [];
+  if (talking) { state = 'speaking'; tj = Math.min(1, .12 + vlev * 1.6); src = vbands; }
+  else if (st === 'listening') { state = 'listening'; tj = Math.min(1, .16 + level * 2.4); src = mbands; }
+  else if (thinking || st === 'transcribing') state = 'thinking';
+  else if (orbFlags.down || st === 'offline') state = 'down';
+  else if (orbFlags.muted) state = 'muted';
+  ampJ += (tj - ampJ) * .2;
+  for (let i = 0; i < 8; i++) smoothB[i] += ((src[i] || 0) - smoothB[i]) * .35;
+  const fx = fxNow && now - fxNow.at < 2000 ? { kind: fxNow.k, age: (now - fxNow.at) / 1000 } : null;
+  const tools = state === 'thinking' ? orbTools.map((x) => ({ k: x.k, age: (now - x.at) / 1000 })) : [];
+  drawAssistant(ox, oc.width, oc.height, { t, state, amp: ampJ, bands: smoothB, fx, job: orbFlags.job, tools });
+  requestAnimationFrame(frame);        // always animate: this is the main feature, not decoration
+}
+requestAnimationFrame(frame);
+
+// ---------- terminal dock ----------
+$('b-term').onclick = () => { const big = $('termdock').classList.toggle('big'); $('b-term').textContent = big ? 'Collapse' : 'Expand'; setTimeout(sendSize, 280); if (big) term.focus(); };
+// The terminal folds into a slim bar; it opens when you click it, press its button or simply start typing
+function fold(on) {
+  $('termdock').classList.toggle('mini', on);
+  if (on) $('termdock').classList.remove('big');
+  $('b-tfold').textContent = on ? 'Open' : 'Fold';
+  $('b-term').textContent = 'Expand';
+  setTimeout(() => { sendSize(); if (!on) term.focus(); }, 280);
+}
+$('b-tfold').onclick = (e) => { e.stopPropagation(); fold(!folded()); };
+$('termdock').addEventListener('click', () => { if (folded()) fold(false); });
+document.addEventListener('keydown', (e) => {
+  if (!folded() || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key.length !== 1 && e.key !== 'Enter') return;
+  if (e.target && /input|select|textarea/i.test(e.target.tagName) && !e.target.closest('#term')) return;
+  e.preventDefault();
+  fold(false);
+  if (e.key.length === 1) send({ t: 'in', d: e.key });      // the first key is not lost
+}, true);
+document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === '`') { e.preventDefault(); fold(!folded()); } });
+
+// ---------- display pane ----------
+// Pages are shown in a sandboxed frame with no access to this window, the terminal or the token.
+// The display kit (kit.css + kit.js) is inlined into every page: the frame is sandboxed with no origin of its own
+let KIT = { css: '', js: '' };
+Promise.all(['/kit.css', '/kit.js'].map((u) => fetch(u).then((r) => r.text()).catch(() => '')))
+  .then(([css, js]) => { KIT = { css, js }; dshown = null; paintDisplay(); });
+let dpages = [], dactive = null, dshown = null;
+// A page a worker wrote (mind/workers.js marks it) is shown, never run: a policy on its frame lets only the kit's own
+// script run (by a number made for this one painting), so no script, handler or javascript: address in the page
+// does anything, however it is spelled. 11 Dec 2026: taking such things out of the text by pattern was got round
+// three ways in one review. Such a page is always painted afresh, never swapped into a frame without the policy.
+const INERT = '<!--assistant-inert-->';
+const isInert = (h) => String(h || '').includes(INERT);
+const nonceNow = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+const policy = (n) => '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'nonce-' + n + '\'; style-src \'unsafe-inline\'; img-src data: https:; base-uri \'none\'; form-action \'none\'">';
+const wrapDoc = (html, n = isInert(html) ? nonceNow() : '') => !n && /^\s*(<!doctype|<html)/i.test(html) ? html
+  : '<!doctype html><html><head><meta charset="utf-8"><base target="_blank">' + (n ? policy(n) : '') + '<style>' + KIT.css + 'html{background:#15161b}</style></head><body>' + html
+    + '<script' + (n ? ' nonce="' + n + '"' : '') + '>' + KIT.js.replace(/<\/script/gi, '<\\/script') + '</' + 'script></body></html>';
+// Closing folds the display back into the orb (it shrinks towards it and fades) instead of just vanishing
+let foldTimer = null;
+const openDisplay = (on) => {
+  clearTimeout(foldTimer);
+  const d = document.querySelector('.display');
+  if (on) { d.classList.remove('folding'); document.body.dataset.display = '1'; return; }
+  if (!document.body.dataset.display) return;
+  d.classList.add('folding');
+  foldTimer = setTimeout(() => { delete document.body.dataset.display; d.classList.remove('folding'); }, 420);
+};
+function paintDisplay(show) {
+  $('b-display').hidden = !dpages.length;
+  if (!dpages.length) { openDisplay(false); dactive = dshown = null; $('tabs').innerHTML = ''; $('dframe').srcdoc = ''; return; }
+  if (show) { dactive = show; openDisplay(true); }
+  if (!dpages.some((p) => p.id === dactive)) dactive = dpages[dpages.length - 1].id;
+  if (dactive !== paintDisplay.sent) { paintDisplay.sent = dactive; send({ t: 'dactive', id: dactive }); }
+  $('tabs').innerHTML = '';
+  for (const p of dpages) {
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (p.id === dactive ? ' on' : '');
+    const name = document.createElement('b'); name.textContent = p.title;
+    const x = document.createElement('i'); x.textContent = '✕'; x.title = 'Close';
+    tab.append(name, x);
+    tab.onclick = () => { dactive = p.id; paintDisplay(); };
+    x.onclick = (e) => { e.stopPropagation(); send({ t: 'dhide', id: p.id }); };
+    $('tabs').appendChild(tab);
+    if (p.id === dactive) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  const page = dpages.find((p) => p.id === dactive);
+  const key = page.id + '\n' + page.html;
+  if (key !== dshown) {
+    // The same page updated (a live page refreshing): swap it in quietly and keep the scroll position
+    const same = dshown && dshown.split('\n')[0] === page.id, dshown0 = dshown;
+    dshown = key;
+    // In place when the page is a normal display page: changed numbers count to their new value and glow
+    if (same && frameReady && !/^\s*(<!doctype|<html)/i.test(page.html) && !isInert(page.html) && !isInert(dshown0)) { toFrame({ t: 'update', html: page.html }); return; }
+    frameReady = false;
+    if (!same) { const d = document.querySelector('.display'); if (d) { d.classList.remove('fresh'); void d.offsetWidth; d.classList.add('fresh'); } }
+    let doc = wrapDoc(page.html);
+    if (same) doc = doc.replace('</style>', 'body>*{animation:none!important}.k-draw{animation:none!important;stroke-dashoffset:0!important}.k-bar,.k-hbar,.k-fade{animation:none!important;opacity:1!important}</style>');
+    keepY = same ? frameY : 0;
+    $('dframe').srcdoc = doc;
+  }
+}
+// Talk to the page inside the frame (it has no access to this window): highlight, scroll
+let frameY = 0, keepY = 0, frameReady = false;
+const toFrame = (m) => { try { $('dframe').contentWindow.postMessage(m, '*'); } catch {} };
+addEventListener('message', (e) => {
+  if (e.source !== $('dframe').contentWindow) return;
+  const m = e.data || {};
+  if (m.t === 'scrollpos') frameY = m.y || 0;
+  else if (m.t === 'ready') { frameReady = true; if (keepY) toFrame({ t: 'scrollto', y: keepY }); }
+  else if (m.t === 'updatefailed') { dshown = null; frameReady = false; paintDisplay(); }    // fall back to a full reload
+});
+$('b-display').onclick = () => { openDisplay(!document.body.dataset.display); term.focus(); };
+$('b-dhide').onclick = () => { openDisplay(false); term.focus(); };
+// History: pages from the last week, reopened with a click (or by voice: "show me the budget page")
+let dhistory = [];
+const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };
+$('b-hist').onclick = (e) => {
+  e.stopPropagation();
+  const ul = $('histlist'); ul.innerHTML = '';
+  if (!dhistory.length) { const li = document.createElement('li'); li.textContent = 'Nothing yet'; ul.append(li); }
+  for (const p of dhistory) {
+    const li = document.createElement('li'); const b = document.createElement('span'); b.textContent = p.title; const s = document.createElement('small'); s.textContent = ago(p.at);
+    li.append(b, s); li.onclick = () => { send({ t: 'dopen', id: p.id }); $('dmenu').classList.remove('open'); };
+    ul.append(li);
+  }
+  $('dmenu').classList.toggle('open');
+};
+document.addEventListener('click', () => $('dmenu').classList.remove('open'));
+// Spoken display commands from the server: next/previous page, scroll, close
+function displayCommand(m) {
+  if (m.cmd === 'next' || m.cmd === 'prev') {
+    if (!dpages.length) return;
+    let i = dpages.findIndex((p) => p.id === dactive); i = (i + (m.cmd === 'next' ? 1 : -1) + dpages.length) % dpages.length;
+    paintDisplay(dpages[i].id);
+  } else if (m.cmd === 'scroll') toFrame({ t: 'scroll', dir: m.dir });
+  else if (m.cmd === 'hide') openDisplay(false);
+  else if (m.cmd === 'show') { if (dpages.length) paintDisplay(m.id || dactive || dpages[dpages.length - 1].id); }
+  else if (m.cmd === 'closewin') { openDisplay(false); setTimeout(() => window.close(), document.body.dataset.display ? 450 : 0); }
+}
+
+// ---------- controls ----------
+const restart = () => { $('ended').classList.remove('show'); term.reset(); send({ t: 'restart', cols: term.cols, rows: term.rows }); term.focus(); };
+$('b-new').onclick = restart;
+const orbAction = () => { send({ t: ear === 'listening' ? 'cancel' : 'listen' }); term.focus(); };
+$('orb').onclick = orbAction;
+$('orb').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); orbAction(); } };
+
+let silence = 2;      // seconds of quiet that end a request: the app says it as the window connects (engine/run/main.js)
+
+// ---------- clock ----------
+setInterval(() => {
+  const d = new Date();
+  $('time').textContent = d.toLocaleTimeString('en-GB');
+  if ($('date')) $('date').textContent = d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+}, 500);
+
+// ---------- connection ----------
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/?t=${token}`);
+  ws.onopen = () => { sendSize(); term.focus(); };
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'out') term.write(m.d);
+    else if (m.t === 'exit') $('ended').classList.add('show');
+    else if (m.t === 'hello') { silence = m.silence; ear = m.earState; earReady = m.earReady; render(); }
+    else if (m.t === 'voice') {
+      if (m.speaking !== speaking) { speaking = m.speaking; render(); }
+      if ($('said').textContent !== m.said) $('said').textContent = m.said;
+    }
+    else if (m.t === 'sys') $('model').textContent = m.model;
+    else if (m.t === 'display') { dpages = m.pages || []; if (m.history) dhistory = m.history; paintDisplay(m.show); }
+    else if (m.t === 'dcmd') displayCommand(m);
+    else if (m.t === 'spot') toFrame({ t: 'spot', text: m.text });
+    else if (m.t === 'cap') { if (m.you != null) $('heard').textContent = m.you; if ($('status').textContent !== (m.status || '')) $('status').textContent = m.status || ''; }
+    else if (m.t === 'think') { thinking = m.on; }
+    else if (m.t === 'vlevel') { vlev = m.v; vbands = m.b || []; vlevAt = performance.now(); }
+    else if (m.t === 'orb') { orbFlags = m; }
+    else if (m.t === 'fx') fxNow = { k: m.k, at: performance.now() };
+    else if (m.t === 'popupstep' && m.id === dactive) toFrame({ t: 'step', i: m.step });
+    else if (m.t === 'tools') { const now = performance.now(); orbTools = (m.tools || []).map((x) => ({ k: x.k, at: now - (x.age || 0) * 1000 })); }
+    else if (m.t === 'ear') {
+      if (m.e === 'state') { ear = m.s; render(); }
+      else if (m.e === 'ready') { earReady = true; render(); }
+      else if (m.e === 'mic') $('mic').textContent = 'Mic · ' + m.name;
+      else if (m.e === 'text') $('heard').textContent = m.text;
+      else if (m.e === 'error') $('hint').textContent = m.message;
+      else if (m.e === 'level') {
+        level = m.v; if (m.b) mbands = m.b;
+                if (m.rec && m.quiet >= 1) $('hint').textContent = `Sending in ${Math.max(0, silence - m.quiet).toFixed(0)}…`;
+        else if (m.rec) $('hint').textContent = `Go ahead — I send after ${(+silence).toFixed(1)} s of silence`;
+      }
+    }
+  };
+  ws.onclose = () => { ear = 'offline'; render(); $('hint').textContent = 'Disconnected — close this window and relaunch %ASSISTANT%'; };
+}
+connect();
+</script>
+</body>
+</html>

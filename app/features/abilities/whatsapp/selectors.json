@@ -1,0 +1,14 @@
+{
+ "search": [
+  {
+   "title": "Search or start a new chat",
+   "control_type": "Edit",
+   "found_index": 0
+  },
+  {
+   "title_re": "^Search",
+   "control_type": "Edit",
+   "found_index": 0
+  }
+ ]
+}

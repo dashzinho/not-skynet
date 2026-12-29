@@ -1,0 +1,146 @@
+// "Tell me when...": watches (features/presence/watch.py). The app repeats each watch's cheap check (a file, a program, a window
+// title, the output of a command) and says so, once, when it comes true: no model, nothing while nothing happens.
+// (1 Dec 2026: "I want to go beyond clicks": he should not have to keep looking at a download, a build or a price.)
+// Said at once when it can be (not muted, not quiet mode, not while he is talking or being answered, and at night
+// only if he was talking to Assistant in the last half hour); otherwise kept and said as soon as it can be. It is never put
+// beside a request of his (26 Dec 2026): what only ran out or was dropped waits in the queue for a pause (mind/tray.js).
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { execFile } = require('child_process');
+const { unheard } = require('../../core/mind/replies');
+const { every } = require('../../core/engine/run/clock');
+
+module.exports = function watch(J) {
+  const FILE = J.P.data('watches.json');
+  const TOOL = path.join(J.P.PRESENCE, 'watch.py');
+  const pending = [];                                        // came true, not yet said
+  const tell = [];                                           // not reached him yet, whichever way it is said
+  let running = false;
+  // what came true and has not reached him yet is kept on disk: the watch itself is gone once it fires, so a restart
+  // in between would lose it for good (review, 1 Dec 2026)
+  const KEPT = J.P.data('watch-untold.json');
+  const since = new Map();                                   // when each pending line came true
+  const kindOf = new Map();                                  // line -> what it tells of, when only its latest state counts
+  const keep = () => { try { fs.writeFileSync(KEPT, JSON.stringify({ pending, tell, at: Object.fromEntries(since), kinds: Object.fromEntries(kindOf) })); } catch {} };
+  try { const k = JSON.parse(fs.readFileSync(KEPT, 'utf8')); for (const l of k.pending || []) pending.push(String(l)); for (const l of k.tell || []) tell.push(String(l)); for (const l of pending) { since.set(l, Number((k.at || {})[l]) || Date.now()); if ((k.kinds || {})[l]) kindOf.set(l, String(k.kinds[l])); } } catch {}
+  // (26 Dec 2026: three notes that memory was full, from three hours of a muted afternoon, were all kept to be said in
+  // a row. Of what tells how something stands now, the newest takes the place of the one before it; and what waited
+  // is said with its time.)
+  const OLD = 10 * 60e3;
+  function arrive(line, kind) {
+    for (const p of kind ? pending.slice() : []) {
+      if (p === line || kindOf.get(p) !== kind) continue;
+      gone(p); const i = tell.indexOf(p); if (i >= 0) tell.splice(i, 1);
+      J.log(`watch: replaced by a newer one: ${p}`);
+    }
+    if (!pending.includes(line)) pending.push(line);
+    if (!tell.includes(line)) tell.push(line);
+    if (kind) kindOf.set(line, kind);
+    since.set(line, Date.now());
+  }
+  function gone(line) { const i = pending.indexOf(line); if (i >= 0) pending.splice(i, 1); kindOf.delete(line); since.delete(line); }
+  const dated = (line) => {
+    const at = since.get(line); if (!at || Date.now() - at < OLD) return line;
+    const d = new Date(at), day = d.toDateString() === new Date().toDateString() ? '' : ` on ${d.toLocaleDateString('en-GB', { weekday: 'long' })}`;
+    return `At ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}${day}: ${line}`;
+  };
+  let keptSig = JSON.stringify({ pending, tell });
+  setInterval(() => { const s = JSON.stringify({ pending, tell }); if (s !== keptSig) { keptSig = s; keep(); } }, 3000);
+  const any = () => { try { return fs.statSync(FILE).size > 4; } catch { return false; } };
+  // (15 Dec 2026: and not into an empty room. It was said whether he was there or not, and taken out of what the
+  // mind tells with his next request because it "had been said". The one rule for that: mind/replies.js, unheard.
+  // Away, it stays kept: on his phone after a minute, as before, or said when he is back.)
+  const free = () => { const why = unheard(J, { late: true }); return (!why || why === 'muted') && !J.isSpeaking() && !J.s.thinking && !J.s.turnOpen
+    && J.s.earState === 'standby' && !(J.dictation && J.dictation.on()); };
+  const canSay = () => free() && !J.isMuted();
+  // came true and still unsaid after a minute, with him away from the PC, muted or in quiet mode: his phone
+  const firedAt = new Map(), phoned = new Set();
+  const pcOnly = new Set();                                  // lines that are never worth a phone push (a finished download)
+  function toPhone() {
+    if (!J.notifyPhone || !J.phoneAvailable || !J.phoneAvailable()) return;
+    const away = (J.present && !J.present()) || J.isMuted() || J.L.isQuiet();
+    for (const line of pending.slice()) {
+      if (pcOnly.has(line)) continue;
+      if (!firedAt.has(line)) firedAt.set(line, Date.now());
+      if (!away || phoned.has(line) || Date.now() - firedAt.get(line) < 60e3) continue;
+      phoned.add(line);
+      J.notifyPhone(line, { again: true }).then((ok) => {       // (a watch that fires again is news again)
+        setTimeout(() => phoned.delete(line), ok ? 0 : 10 * 60e3);
+        if (!ok) return;
+        gone(line);
+        const i = tell.indexOf(line); if (i >= 0) tell.splice(i, 1);
+        firedAt.delete(line);
+      });
+    }
+  }
+  function flush() {
+    toPhone();
+    // muted: he does not speak, so it is put on screen as a line of his (the caption), and is said once he may speak
+    // (1 Dec 2026: the first live watch came true into silence, he was muted)
+    const shown = flush.shown || (flush.shown = new Set());
+    for (const line of pending) {
+      if (!(free() && J.isMuted()) || shown.has(line)) continue;
+      shown.add(line);
+      J.emit('reply:final'); J.emit('reply', { text: line, final: true });
+      J.log(`watch: shown, not said (muted): ${line}`);
+    }
+    while (pending.length && canSay()) {
+      const line = pending[0];
+      if (J.say(dated(line), { interrupt: false }) === false) break;
+      gone(line);
+      const i = tell.indexOf(line); if (i >= 0) tell.splice(i, 1);          // said aloud: the mind need not repeat it
+      J.log(`watch: said: ${line}`);
+    }
+  }
+  function tick() {
+    flush();
+    if (running || !any()) return;
+    running = true;
+    execFile(J.P.PY, [TOOL, 'tick'], { timeout: 120000, windowsHide: true, maxBuffer: 2e6 }, (err, out) => {
+      running = false;
+      if (err) { J.log(`watch: check failed: ${String(err.message).slice(0, 160)}`); return; }
+      for (const ln of String(out || '').split(/\r?\n/)) {
+        let o = null;
+        try { o = JSON.parse(ln); } catch { continue; }
+        if (o.say) {
+          J.log(`watch: came true: ${o.name} (${o.kind})`);
+          arrive(o.say);
+          if (J.fx) J.fx('heard');
+        } else if (o.expired) {
+          J.log(`watch: ran out without happening: ${o.expired}`);
+          tell.push(`I stopped watching for ${o.expired}: it did not happen in the time set.`);
+        } else if (o.refused) {
+          // (14 Dec 2026: its command is read by the safety guard each time it is due, features/presence/watch.py allowed)
+          J.log(`watch: its command is not one that only reads, dropped: ${o.refused} (${o.why})`);
+          if (J.healer) J.healer.incident('watch', `the command of the watch on ${o.refused} ${o.why}`, 'dropped');
+          tell.push(`I stopped watching ${o.refused}: its command ${o.why}, and a watch may only read.`);
+        } else if (o.broken) {
+          J.log(`watch: could not be checked, dropped: ${o.broken} (${o.why})`);
+          if (J.healer) J.healer.incident('watch', `the watch on ${o.broken} could not be checked (${o.why})`, 'dropped');
+          tell.push(`I had to stop watching ${o.broken}: its check kept failing.`);
+        }
+      }
+      flush();
+    });
+  }
+  every(J, 'watch', 10, tick);
+  // for the queue: what is not going to be said from here
+  const left = () => tell.filter((l) => !pending.includes(l));
+  // (all: they asked what there is, so also what waits here to be said, muted or in the middle of something)
+  const take = (all) => {
+    const l = all ? [...new Set([...tell, ...pending])] : left(), out = l.map(dated);
+    for (const x of l) { const i = tell.indexOf(x); if (i >= 0) tell.splice(i, 1); gone(x); }
+    return out;
+  };
+  J.watch = { tick, take, left, pending: () => pending.slice() };
+  // anything else noticed for him (features/presence/sentinel.js) reaches him the same way
+  // opts.phone === false: said or shown at the PC only, never pushed to the phone (Dec 2026: a note per finished
+  // download in his own chat while he was away was of no use to him)
+  // (features/presence/sentinel.py: how the PC stands, whichever program it names, and each drive by itself. A download or a
+  // watch that came true is an event: none takes another's place)
+  const stateOf = (why, line) => (why === 'memory' || why === 'battery' ? why : why === 'disk' ? line.replace(/\d+/g, '#') : '');
+  J.announce = (line, why, opts = {}) => { const t = String(line || '').trim(); if (!t || pending.includes(t)) return;
+    if (opts.phone === false) { pcOnly.add(t); if (pcOnly.size > 200) pcOnly.delete(pcOnly.values().next().value); }
+    arrive(t, stateOf(why, t)); if (J.fx) J.fx('heard'); flush(); };
+};

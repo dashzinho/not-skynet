@@ -1,0 +1,21 @@
+# the instance (each person's Assistant) lives in ~/.notskynet, outside the product; an older install's data/ is kept as
+# data.migrated after the move
+data/
+data.migrated/
+
+# installed or downloaded
+venv/
+downloads/
+model/
+node_modules/
+__pycache__/
+
+# backups and logs anywhere
+*.bak*
+*.log
+
+# keys and secrets never belong here (they live in ~/.notskynet/config)
+.env
+.env.*
+*.env
+setup/out/

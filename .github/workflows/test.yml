@@ -1,0 +1,110 @@
+name: self-test
+
+# Every behaviour that was ever fixed, on a clean Windows machine with the Python the README asks for: what a new
+# user's install would run. No microphone, no speakers, no model session, no downloaded models.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: His own Python environment, as the installer makes it
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check --quiet uv
+          $env:UV_PROJECT_ENVIRONMENT = 'venv'
+          uv sync --frozen --python 3.12
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: App packages
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      - name: A harness (installed, not signed in)
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Self-test
+        shell: pwsh
+        env:          # (two cores on a private repository: one case at a time there, though most of them only wait. 29 Dec 2026: cut off at 30 minutes, 38 cases short)
+          NOTSKYNET_SELFTEST_JOBS: '3'
+        run: venv\Scripts\python.exe tests\selftest.py
+      # The setup program (setup/Setup.cs), built here where Windows' compiler is and handed to the release job,
+      # the one job that may write: it hangs it on the version's release as NotSkynetSetup.exe. (20 Dec 2026)
+      - name: Build NotSkynetSetup.exe
+        shell: cmd
+        run: setup\build.cmd "%RUNNER_TEMP%\setup"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: ${{ runner.temp }}/setup/NotSkynetSetup.exe
+          if-no-files-found: error
+
+  # What a new user does, on a machine that has never seen it (install.yml), for every push to main: it is one of
+  # the three things a release waits for.
+  install:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/install.yml
+
+  # A release: when the self-test, the lint and the fresh install all passed for a push to main, the `stable` branch
+  # is moved to that commit and, when VERSION says a version that has no tag yet, the tag is made. get.ps1 and the
+  # README's one line install `stable`, so nobody installs a commit that was not tested. 19 Dec 2026: they installed
+  # `main`, whatever was pushed last. Fast-forward only: if main's history was rewritten this fails, and says so.
+  release:
+    needs: [selftest, lint-js, install]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: stable moves to this commit, and its version gets a tag
+        run: |
+          git push origin "$GITHUB_SHA:refs/heads/stable"
+          v="v$(tr -d '[:space:]' < VERSION)"
+          case "$v" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "VERSION does not hold a version: $v"; exit 1 ;; esac
+          if git ls-remote --exit-code --tags origin "refs/tags/$v" > /dev/null; then echo "$v is tagged already"; else git tag "$v" "$GITHUB_SHA" && git push origin "refs/tags/$v"; fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: setup-out
+      - name: the setup program is hung on this version's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="v$(tr -d '[:space:]' < VERSION)"
+          if gh release view "$v" > /dev/null 2>&1; then gh release upload "$v" setup-out/NotSkynetSetup.exe --clobber
+          else gh release create "$v" setup-out/NotSkynetSetup.exe --verify-tag --latest --title "Not Skynet $v" --notes "Download NotSkynetSetup.exe and double-click it. What changed: docs/CHANGELOG.md"; fi
+
+
+  lint-js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Names that are never defined (app modules)
+        run: npx --yes eslint@9 --config tests/eslint.config.mjs app

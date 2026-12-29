@@ -1,0 +1,13 @@
+{
+  "name": "apps",
+  "description": "Learning desktop apps: the first time they ask you to use an app, write it a small CLI of its own (an ability), and keep it working.",
+  "tools": [
+    "onboard.py"
+  ],
+  "usage": [
+    "- An app with no ability yet (they ask you to use or change something in it): do it the quickest way, then learn the app with the onboard-app skill (PY {DIR}/onboard.py: find, probe, scaffold, check), so next time it is one call instead of screenshots. An app's CLI answering ok:false: repair it with the same skill. PY {DIR}/onboard.py list: the apps you can drive, and the abilities that are off."
+  ],
+  "skill": "SKILL.md",
+  "skillName": "onboard-app",
+  "default": true
+}

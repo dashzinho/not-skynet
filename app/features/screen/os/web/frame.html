@@ -1,0 +1,13 @@
+<!doctype html>
+<title>A page</title>
+<script>
+// A page the assistant made is written here, in a frame of its own that can reach nothing of the screen (server.py: sandbox).
+{                        // (in a block: a name left here would be taken for the page's own scripts)
+const n = location.search.slice(1);                       // which painting this is for
+addEventListener('message', function first(e) {
+  if (e.source !== parent || !e.data || e.data.t !== 'page' || e.data.n !== n) return;
+  removeEventListener('message', first); document.open(); document.write(e.data.html); document.close();
+});
+parent.postMessage({ t: 'frame', n }, '*');
+}
+</script>

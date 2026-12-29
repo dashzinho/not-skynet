@@ -1,0 +1,25 @@
+{
+  "_": "One table of settings and what each means, asked of both sides: engine/plugs/engines.py (hearing, voice) and mind/helpermodel.js (chat). ok: the fields that must come out; error: it must be refused. hosts: is this host this PC or the home network?",
+  "settings": [
+    { "part": "hearing", "value": "openai:whisper-1", "ok": { "kind": "openai", "base": "https://api.openai.com/v1", "model": "whisper-1" } },
+    { "part": "voice", "value": "openai:tts-1@alloy", "ok": { "kind": "openai", "base": "https://api.openai.com/v1", "model": "tts-1", "voice": "alloy" } },
+    { "part": "hearing", "value": "elevenlabs", "ok": { "kind": "elevenlabs", "base": "https://api.elevenlabs.io/v1", "model": "" } },
+    { "part": "voice", "value": "elevenlabs:abc123#eleven_flash_v2_5", "ok": { "kind": "elevenlabs", "voice": "abc123", "model": "eleven_flash_v2_5" } },
+    { "part": "voice", "value": "elevenlabs", "error": true },
+    { "part": "hearing", "value": "openrouter:x/y", "error": true },
+    { "part": "voice", "value": "local:llama3", "error": true },
+    { "part": "hearing", "value": "server:http://127.0.0.1:8000#whisper-1", "ok": { "kind": "server", "base": "http://127.0.0.1:8000/v1", "model": "whisper-1", "local": true } },
+    { "part": "voice", "value": "server:https://tts.example.com/v1#m@v", "ok": { "kind": "server", "base": "https://tts.example.com/v1", "model": "m", "voice": "v", "local": false } },
+    { "part": "voice", "value": "server:http://tts.example.com#m@v", "error": true },
+    { "part": "hearing", "value": "server:http://user:pw@127.0.0.1:8000#m", "error": true },
+    { "part": "chat", "value": "openai:gpt-4o-mini", "ok": { "kind": "openai", "base": "https://api.openai.com/v1", "model": "gpt-4o-mini" } },
+    { "part": "chat", "value": "openrouter:meta/llama-3", "ok": { "kind": "openrouter", "base": "https://openrouter.ai/api/v1", "model": "meta/llama-3" } },
+    { "part": "chat", "value": "local:qwen3", "ok": { "kind": "local", "base": "http://127.0.0.1:11434/v1", "model": "qwen3", "local": true } },
+    { "part": "chat", "value": "server:http://192.168.1.20:1234#phi", "ok": { "kind": "server", "base": "http://192.168.1.20:1234/v1", "model": "phi", "local": true } },
+    { "part": "chat", "value": "server:http://example.com#phi", "error": true },
+    { "part": "chat", "value": "server:http://user:pw@127.0.0.1:1#phi", "error": true },
+    { "part": "chat", "value": "openai:", "error": true },
+    { "part": "chat", "value": "elevenlabs:x", "error": true }
+  ],
+  "hosts": { "localhost": true, "127.0.0.1": true, "10.1.2.3": true, "192.168.0.9": true, "172.16.0.1": true, "172.32.0.1": false, "169.254.1.1": true, "8.8.8.8": false, "example.com": false, "printer.local": true, "::1": true, "fd00::1": true, "2001:db8::1": false, "203.0.113.5": false, "100.64.0.1": false, "fe80::1": true, "0.0.0.0": false }
+}
