@@ -110,6 +110,6 @@ def run(check):
     check("a report too long to be said is whole on the page", o["huge"][0] <= 47 and o["huge"][1:] == [True, False], str(o["huge"]))
     # the real answer to "would it be seen", taken from the display as it is written
     line = next((l for l in open(os.path.join(ROOT, "app", "features", "screen", "display.js"), encoding="utf-8") if "screenSeen:" in l), "")
-    js = "const at = (here, busy, main, pops) => { const J = { present: () => here, L: { busyNow: () => busy }, hasMain: () => main }, popupsOn = () => pops; return ({ %s }).screenSeen(); };" % line.strip()
+    js = "const at = (here, busy, main, pops) => { const J = { s: {}, present: () => here, L: { busyNow: () => busy }, hasMain: () => main }, popupsOn = () => pops; return ({ %s }).screenSeen(); };" % line.strip()
     r = subprocess.run(["node", "-e", js + "console.log(JSON.stringify([at(true, '', false, true), at(true, '', true, false), at(false, '', true, true), at(true, 'full screen in a game', true, true), at(true, '', false, false)]))"], capture_output=True, text=True, timeout=30)
     check("the screen is seen with somebody there, nothing over it and a place for the page", r.stdout.strip() == "[true,true,false,false,false]", r.stdout + r.stderr[-300:])

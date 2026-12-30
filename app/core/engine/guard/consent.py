@@ -362,6 +362,12 @@ def asked_then_yes(about, raw_dir=None, now=None, within=180, names=(), also=Non
     rx = ABOUT.get(about, about)
     if not re.search(rx, " ".join(parts[-3:]), re.I) or (re.search(r"\b(?:close|open|show|hide|read|check|look)\b", parts[-1], re.I) and not re.search(rx, parts[-1], re.I)):
         return False, asked, words
+    # (nor one about what has been: "You got a mail from Robin that they were collected. Was that you?" asks for nothing to be done)
+    last = re.split(r"(?<=[.!?])\s+", asked)[-1]
+    if about in ("send", "reply") and CHECKS.search(last) and CAME.search(asked) and not re.search(r"(?i)\b(?:draft|(?:to|i'?ll|i will|shall i|i can) (?:send|reply|answer))\b", asked):
+        return False, asked, words
+    if not OFFER.search(last) and (BEEN.match(last) or (WAS.search(last) and not re.search(rx, last, re.I))):
+        return False, asked, words
     low = asked.lower()
     if any(n and str(n).lower() not in low for n in names):
         return False, asked, words
@@ -373,6 +379,12 @@ def asked_then_yes(about, raw_dir=None, now=None, within=180, names=(), also=Non
     return True, asked, words
 
 
+WAS = re.compile(r"(?i)\b(?:was|were|did|had|have you|has (?:he|she|it|that))\b")
+BEEN = re.compile(r"(?i)\W*(?:was|were|did|had|have you|has)\b")
+OFFER = re.compile(r"(?i)\b(?:shall|should|want me|do i|may i|can i|had in mind)\b")
+# "Robin's mail says they were collected. Is that right?", "Did I get that right?", "Shall I tick it off?": nothing is offered to be sent
+CAME = re.compile(r"(?i)\b(?:got|received|sent you|wrote|mailed|mail (?:from|says|said)|message from|says)\b")
+CHECKS = re.compile(r"(?i)\b(?:is|was|does|did) (?:that|this|it|i) .{0,12}\b(?:right|correct|so|you|done|settled)\W*$|\bdo you know\b|\b(?:shall|should|can|may) (?:i|we) (?:tick|mark|take|cross|go on|move on|drop)\b")
 ORDER = re.compile(r"\b(?:send|sends|text|message|tell|write|reply|answer|whatsapp|envoie|envoyer|envoies|dis|écris|ecris|manda|mandar|envia|enviar|diz|escreve|schick|schreib|sag)\b", re.I)
 ORDER_NOT = re.compile(r"\b(?:don'?t|do not|not|never|wait|stop|cancel|should i|shall i|would you|what if|draft|prepare|show me|later|tomorrow|tonight|at \d|in the morning|"
                        r"ne\b|pas|não|nao|nicht|demain|amanhã|morgen)\b", re.I)

@@ -26,6 +26,7 @@ module.exports = function colleague(J) {
     if (/^\s*\[/.test(t)) {
       // the homecoming or the briefing is being said, with its facts: what it carries has been brought up
       if (!req.quiet && /^ALSO: /m.test(t)) raised(idIn(t));
+      if (/^\s*\[They have just (?:come back|called you)/.test(t)) lastRequestAt = Date.now();      // (what they answer to it is no new sitting)
       return;
     }
     if (req.quiet) return;

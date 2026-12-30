@@ -120,6 +120,7 @@
   "plugged.json": "state/marks/plugged.json",
   "health-told.json": "state/marks/health-told.json",
   "groups-told.json": "state/marks/groups-told.json",
+  "caught-up.json": "state/marks/caught-up.json",
   "watches.json": "brain/tracking/watches.json",
   "tracking": "brain/tracking",
   "upkeep": "brain/upkeep"

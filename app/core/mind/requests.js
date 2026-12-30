@@ -472,13 +472,13 @@ module.exports = function requests(J) {
       if (toolNow && noFirstWord()) { ackNow(); return; }
       slowTimer = setTimeout(() => ackEarly(left - 250), Math.min(250, left));
     };
-    if (!opts.quiet) slowTimer = setTimeout(() => ackEarly(ackAfter - EARLY_ACK), Math.min(EARLY_ACK, ackAfter));
+    if (!opts.quiet && !opts.noWait) slowTimer = setTimeout(() => ackEarly(ackAfter - EARLY_ACK), Math.min(EARLY_ACK, ackAfter));
     // A tool at work and not a word (14 Dec 2026: between the first word and the answer, silence of 0.6 s to 16 s
     // while a slow tool ran; the lines above come sixteen seconds after the first word at the earliest). When a tool
     // of this session has been at work for more than five seconds, nothing has been said since the first word, and
     // five seconds have passed since any speech: one short line, about six seconds in. Once for the request; never
     // while he speaks, in quiet mode or muted; never for a turn with no tool at work, which is about to answer.
-    if (!opts.quiet) gapTimer = setInterval(() => {
+    if (!opts.quiet && !opts.noWait) gapTimer = setInterval(() => {
       const now = Date.now();
       // (over: the turn ended, the answer began, something else was said, or the long wait's own lines have taken over)
       // (J.s.thinking is the orb's state and is off while he speaks, the first word too: the open turn says it is at work)

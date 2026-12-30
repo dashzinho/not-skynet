@@ -71,7 +71,7 @@ console.log(JSON.stringify([n(L.shorten(long, 'what should I do about the parcel
     check("he is told: one thing at a time, their request first and alone, a helper's report in one sentence, never the same point twice",
           "One thing at a time." in ins and "Never two full answers back to back" in ins and "Go the extra mile" not in ins, "")
     check("what comes by itself while he is mid-conversation (a helper's report, the briefing it built) waits for a pause, whole, and is then said short",
-          "held until a pause (he is mid-conversation)" in rp and "const MID_TALK = 25e3" in rp and "said now (the pause came)" in rp and "(unasked || !!ev._unasked)" in rp, "")
+          "held until a pause (he is mid-conversation)" in rp and "const MID_TALK = 25e3" in rp and "said now (the pause came)" in rp and "(unasked || !!ev._unasked || catching)" in rp, "")
     sp = open(os.path.join(ROOT, "app", "features", "voice", "speech.js"), encoding="utf-8").read()
     check("a line that was waiting while he talked is not said after his sentence and before its answer: the mind gets it with his request (a question waiting for his yes is still said)",
           "not said (he spoke first), given to the mind instead" in sp and "they did NOT hear it" in sp and "(J.pendingAsk && J.pendingAsk())) return;" in sp

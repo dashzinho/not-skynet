@@ -42,7 +42,7 @@ st.heard = 0;
 out.heardStays = [H({ ...fact, key: key2 }), said.length];
 out.next = [H({ line: 'The account has had a billing problem since 17:50.', key: key2 + 1200, kind: 'billing' }), said[said.length - 1]];
 const src = fs.readFileSync(path.join(root, 'app/features/presence/presence.js'), 'utf8');
-out.wired = /gather\(\['health'\]\)\.then\(\(hl\) => \{ if \(!sayHealth\(hl\)\) plainArrival/.test(src) && /if \(sayHealth\(b && b\.health\)\) return;/.test(src);
+out.wired = /gather\(\['health'\]\)\.then\(\(hl\) => \{ if \(!sayHealth\(hl\)\) greet\(\)/.test(src) && /J\.homecoming\.sayHealth\(f\.health\)\) return;/.test(fs.readFileSync(path.join(root, 'app/features/presence/catchup.js'), 'utf8'));
 console.log(JSON.stringify(out));
 process.exit(0);
 """

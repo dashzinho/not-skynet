@@ -7,5 +7,13 @@
   "usage": [
     "- News on a company, stock or topic: PY {DIR}/news.py \"nvidia\" [--days 3]. Read the headlines and say what matters; never read the list out."
   ],
+  "catchup": [
+    {
+      "run": [
+        "news.py",
+        "--top"
+      ]
+    }
+  ],
   "default": true
 }

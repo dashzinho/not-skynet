@@ -195,6 +195,6 @@ def run(check):
     check("a notice that says the limit is reached sets it, with its reset time, without a word", o["rejected"] == {"out": True, "until": True, "said": 0}, str(o["rejected"]))
     check("a turn that works ends it, and the same notice is not believed again over a session that works", o["worked"] is False and o["disproved"] is False, str(o["worked"]) + str(o["disproved"]))
     src = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
-    check("getting ready, the briefing and the welcome do not start by themselves at the limit either",
-          "if (J.usage && J.usage.out()) return;" in src("app", "core", "engine", "run", "ready.js") and src("app", "features", "presence", "presence.js").count("J.usage && J.usage.out()") == 2, "")
+    check("getting ready and the catch-up do not start by themselves at the limit either",
+          "if (J.usage && J.usage.out()) return;" in src("app", "core", "engine", "run", "ready.js") and src("app", "features", "presence", "catchup.js").count("J.usage && J.usage.out()") == 1, "")
     check("the state is one of the app's parts", "'../../../features/models/usage'," in src("app", "core", "engine", "run", "main.js"), "")

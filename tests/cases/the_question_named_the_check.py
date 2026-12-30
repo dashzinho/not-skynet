@@ -21,7 +21,7 @@ def run(check):
     check("the old marker opens nothing, and he is told so", "The old marker # assistant-confirmed does nothing" in safety and "run it again with the marker" not in safety, "")
     check("findings in code, git and files go on a page, with a verdict of two sentences said",
           "What you found in code, git or files" in t and "two sentences" in t[t.index("What you found in code, git or files"):][:400], "")
-    check("the limit they asked for stays: seventy-five words", "the app cuts what goes beyond seventy-five" in t, "")
+    check("he knows the limits: forty words, seventy-five when they cannot see the screen", "the app cuts what goes beyond forty (seventy-five when they cannot see your screen)" in t, "")
     # (the instructions of an instance nobody edited follow the product: starter/manifest.json knows this version)
     man = json.load(open(os.path.join(ROOT, "starter", "manifest.json"), encoding="utf-8"))
     h = hashlib.sha256(t.replace("\r\n", "\n").encode("utf-8")).hexdigest()

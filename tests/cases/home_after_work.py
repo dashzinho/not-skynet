@@ -234,8 +234,8 @@ def run(check):
     check("undoing the groups takes back what was told last, also as an older version noted it; what was told days ago is not",
           r.stdout.strip() == json.dumps(["undo --groups a..b --as app"] * 2 + ["undo --groups --as app"], separators=(",", ":")), (r.stdout + r.stderr)[-400:])
     check("\"plan my evening\" carries their evening: what cannot wait and the goal that has waited longest", "[Their evening" in o["evening"] and "Learn Spanish" in o["evening"], o["evening"][:300])
-    check("the welcome after hours away is asked of the mind with the facts and its limits: three sentences, what needs them first, nothing looked up",
-          "about 10 hours away" in o["note"] and "look nothing up" in o["note"] and "At most three sentences" in o["note"] and o["note"].rstrip().endswith("FACTS"), o["note"][:200])
+    check("the welcome after hours away is asked of the mind with the facts and its limits: one thing a turn, what needs them first, nothing looked up",
+          "about 10 hours away" in o["note"] and "look nothing up" in o["note"] and "ONE thing now" in o["note"] and "First what cannot wait" in o["note"] and o["note"].rstrip().endswith("FACTS"), o["note"][:200])
     check("\"what bills are due?\", \"my bills\", \"is anything expiring soon?\" are answered at once from the paperwork; a request to pay goes to his mind, and a general \"what's due?\" or \"what's coming up?\" is never answered with bills alone",
           o["intents"][:6] == ["admin.py list"] * 4 + [None, None] and all(x != "admin.py list" for x in o["intents"][6:]), str(o["intents"]))
     check("a skill the product gains reaches an instance that already exists, once: theirs is never overwritten, and one they removed is not put back",
@@ -244,10 +244,10 @@ def run(check):
           "THEIR PAPERWORK" in o["promptNone"] and "None is kept yet" in o["promptNone"] and "You keep the days of 2 things" in o["promptSome"] and "Car insurance (CHF 640) on 2027-01-14" in o["promptSome"], "")
     pj = open(os.path.join(ROOT, "app", "features", "presence", "presence.js"), encoding="utf-8").read()
     rj0 = open(os.path.join(ROOT, "app", "core", "mind", "replies.js"), encoding="utf-8").read()
-    check("back after hours away the briefing or the homecoming speaks, never both, and what was kept for their next request is told there, not twice; with nothing to tell, a greeting and no model; the close is offered once, in a pause, never over a film, a game or a call",
-          "if (briefingStarts(firstToday)) { arrivalFacts = text; plainArrival(awayMin, firstToday); return; }" in pj and "if (arrivalFacts && J.keptTold) J.keptTold(arrivalFacts);" in pj and "if (J.keptTold) J.keptTold(text);" in pj
-          and "J.s.earState === 'standby' && Date.now() - (J.s.lastSubmit || 0) > 120e3 && !(J.helpers && J.helpers.active().length)" in pj and "J.keptTold = (facts) =>" in rj0
-          and "if (!b || !b.worth || !calm ||" in pj and "if (st.closed || st.offered) return;" in pj and "L.busyNow() || L.isQuiet() || J.isMuted()" in pj and "J.settings.closeDay === false" in pj and "J.settings.homecoming !== false" in pj, "")
+    cu = open(os.path.join(ROOT, "app", "features", "presence", "catchup.js"), encoding="utf-8").read()
+    check("back after hours away the catch-up speaks, or a greeting, never both, and what was kept for their next request is told there, not twice; the close is offered once, in a pause, never over a film, a game or a call, and both can be switched off",
+          "if (J.catchUp && J.catchUp('back', awayMin, firstToday)) return;" in pj and "if (J.keptTold) J.keptTold(f.facts.join" in cu and "J.keptTold = (facts) =>" in rj0
+          and "if (st.closed || st.offered) return;" in pj and "L.busyNow() || L.isQuiet() || J.isMuted()" in pj and "J.settings.closeDay === false" in pj and "J.settings.homecoming === false" in cu, "")
     rj = open(os.path.join(ROOT, "app", "core", "mind", "replies.js"), encoding="utf-8").read()
     check("how each thing he ran by himself turned out is kept: nothing for them, said, kept for their next request, or on their phone",
           "/\\[Scheduled task \"([^\"]+)\"/.exec(String((r && (r.raw || r.text)) || ''))" in rj and "ledger(t, 'quiet')" in rj and "ledger(line, 'said')" in rj and "ledger(line, 'kept')" in rj and "ledger(line, 'phone')" in rj and "unattended.jsonl" in rj, "")

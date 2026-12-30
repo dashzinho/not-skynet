@@ -115,6 +115,12 @@ function nudges() {
   return out;
 }
 
+// what enabled abilities have for the moment he brings them up to date (features/presence/catchup.js): "catchup": [{ "run":
+// ["tool.py", "--catchup"] }]. The tool prints a line for each thing, or for each a line of JSON
+function catchup() {
+  return enabled().flatMap((a) => (a.manifest.catchup || []).map((c) => { const run = ((c || {}).run || []).map(String), f = run.length && tool(run[0]); return f && { ability: a.name, run: [f, ...run.slice(1)] }; }).filter(Boolean));
+}
+
 // a way to put a short note on his phone, offered by an enabled ability ("notify": ["tool.py", "arg"]): the tool's
 // path and arguments, the text to follow. null when none offers one. (What the tool answers: features/presence/notify.js.)
 function notifier() {
@@ -140,4 +146,4 @@ function allSkills() {
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-module.exports = { list, enabled, get, dir, tool, promptBlock, skills, allSkills, nudges, notifier };
+module.exports = { list, enabled, get, dir, tool, promptBlock, skills, allSkills, nudges, catchup, notifier };

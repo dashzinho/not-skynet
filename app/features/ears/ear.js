@@ -168,7 +168,7 @@ module.exports = function ear(J) {
     if (m.e === 'idle') { E.rest = m.on ? (m.rests ? 'off' : '') : (m.loads ? 'back' : ''); E.restAt = Date.now(); }
     if (m.e === 'back') E.rest = '';
     // called by name, and nothing more: he answers (not while something waits for a yes: his own must not be near it)
-    if (m.e === 'called' && !(J.pendingAsk && J.pendingAsk())) J.say(m.woken ? AWAKE.now : CALLED[called++ % CALLED.length], { now: true, part: true });
+    if (m.e === 'called' && !(J.pendingAsk && J.pendingAsk()) && !(J.catchUp && J.catchUp('called'))) J.say(m.woken ? AWAKE.now : CALLED[called++ % CALLED.length], { now: true, part: true });
     if (['mic', 'model', 'ready', 'error', 'gamemode', 'idle'].includes(m.e)) J.emit('ear:event', m);   // engine/run/running.js
     if (m.e === 'mic') { E.mic = m.name; E.lost = false; if (Array.isArray(m.all)) E.mics = [...new Set(m.all.map(String))]; J.emit('mic:changed'); }
     if (m.e === 'error') { E.error = m.message; if (/^microphone (unavailable|stopped)/.test(m.message)) E.lost = true; J.healer.note('hearing', m.message); }

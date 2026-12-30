@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.55.0
+
+- **Call him and he tells you what is new.** After an hour or more without him, his name or "wake up" gets a hello at once and then what came in since he last told
+  you: mail, to-dos, what waits for you, today's matches, the news. One thing at a time, like a conversation: he says it, you answer, then "by the
+  way" the next. All of it stands on one page meanwhile, the news with pictures. Back at the PC after hours he does the same by himself.
+- **He remembers what he told you**, over days and restarts. Nothing new: you get the hello and not a word about having looked. A request of
+  yours always goes first, and in a game, a film or a call he waits until it is over.
+- **"Collected" settles "ready to collect".** When a mail shows that a to-do in your calendar is done, he asks once and ticks it off on your yes.
+- **Said short, shown in full.** He says the first lines and his question; the whole answer goes on your screen by itself, every time, not only when he
+  thinks of making a page. When you cannot see the screen he says more, as before. "In full" is still said in full.
+- **Abilities can add to what he tells you**: `"catchup"` in `ability.json` names a tool that prints a line for each thing.
+- The daily briefing is no longer offered or started by itself: ask for it when you want the whole of it. The setting is now "Begins by itself on a
+  new day".
+- A "yes, that was me" to a question about what has been is never taken as a yes to send something.
+
 ## 0.54.0
 
 - **"Go to sleep" and "mute yourself" work however you say them**, also both in one breath, after a "yes", or heard a little wrong; and when

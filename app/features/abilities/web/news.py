@@ -1,6 +1,7 @@
 """Latest news on a company, stock, index or topic, in one call (Google News search, no key). Prints the headlines to
-speak from and writes a display card. Usage: news.py "nvidia" [more words] [--n 6] [--days 3] [--page name.html]"""
-import datetime as dt, email.utils, html, os, re, sys, urllib.parse, urllib.request
+speak from and writes a display card. Usage: news.py "nvidia" [more words] [--n 6] [--days 3] [--page name.html]
+news.py --top: the day's first stories with their pictures, a line of JSON each (for the catch-up, features/presence/catchup.js)."""
+import datetime as dt, email.utils, html, json, os, re, sys, urllib.parse, urllib.request
 import notskynet_paths as P  # noqa: E402  (app/core: found through notskynet.pth or PYTHONPATH)
 import xml.etree.ElementTree as ET
 
@@ -10,6 +11,33 @@ def opt(name, default):
     if name in args:
         i = args.index(name); v = args[i + 1] if i + 1 < len(args) else default; del args[i:i + 2]; return v
     return default
+TOP, PICTURES = "https://feeds.bbci.co.uk/news/world/rss.xml", re.compile(r"https://ichef\.bbci\.co\.uk/[\w./-]+")
+def top(most=4):
+    """(a feed is what others wrote: no more of it than this, and a picture only from its own house)"""
+    try:
+        raw = P.fetch(TOP, timeout=5, raw=True, max_bytes=500000)
+        if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+            return
+        items = ET.fromstring(raw).findall("./channel/item")
+    except Exception:
+        return                                  # (no network: nothing is said of it)
+    day, shown = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=30), 0
+    for it in items:
+        title, link = (it.findtext("title") or "").strip(), (it.findtext("link") or "").split("?")[0]
+        try:
+            fresh = email.utils.parsedate_to_datetime(it.findtext("pubDate")) > day
+        except Exception:
+            fresh = False
+        if not title or not fresh or not re.match(r"https://www\.bbc\.(?:co\.uk|com)/news/", link) or re.match(r"(?i)watch:|listen:|quiz|in pictures", title):
+            continue
+        pic = next((e.get("url") or "" for e in it.iter() if e.tag.endswith("}thumbnail")), "")
+        print(json.dumps({"id": link, "kind": "NEWS", "text": title, "more": (it.findtext("description") or "").strip()[:240], "link": link,
+                          "image": pic.replace("/240/", "/480/") if PICTURES.fullmatch(pic) else "", "minor": True}, ensure_ascii=False))
+        shown += 1
+        if shown == most:
+            return
+if "--top" in args:
+    top(); sys.exit(0)
 n, days, page = int(opt("--n", 6)), int(opt("--days", 3)), opt("--page", None)
 q = " ".join(args).strip()
 if not q:

@@ -317,6 +317,12 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   and the daily round carry its lines, and the trip-prep skill turns each into an errand. `timeledger.py --nudge`
   names one takeover when asked and reports a week later (`self/tracking/takeovers.json`). `app/features/presence/lastlook.py` answers
   "any new mail that needs me?" from the last run of a routine (`state/logs/unattended.jsonl`) when it is recent.
+- **What is new since he last told you.** `app/features/presence/catchup.js`: called by name or told to wake up after an hour or more
+  without him, or when you come back after `homecomingAfter` minutes, he says hello and the app reads by code, side by side, in some five seconds, the mail of the last
+  three days (sender, subject, first words; of what looks private only that it is there, codes not at all), the calendar with its `TODO:`
+  entries, his own records and what abilities hand over (`"catchup": [{ "run": ["tool.py", "--catchup"] }]`: a line each, or a line of JSON with
+  `id`, `kind`, `text`, `more`, `image`, `minor`, or `home`, `away`, `time` for a match). What was told is kept as keys in `state/marks/caught-up.json`,
+  never the text of a mail, and only once it was really handed over. The mind gets one note and tells one thing a turn.
 - **Coming home to him.** Three moments are prepared from his own records, with no model and nothing looked up
   (`app/features/presence/homecoming.py`), so that the mind only has to say them well. Back after three hours or more: what
   his routines found and whether you were told, what is waiting for you (mail with a reply drafted, a question, a
@@ -807,7 +813,7 @@ In the file (quit him first: he writes it himself while he runs). Some of these 
 | `workers` | `true` | Long work in a run of its own beside the conversation. `false` turns it off |
 | `dailyBudget` | one and a half times the median of the last seven days, once four are known | Dollars a day for unasked work; over it, scheduled requests not marked essential wait for tomorrow. `0`: no limit |
 | `phoneNotes` | `true` | While you are away, what you asked for goes to your phone, and at most three other things a day (between 8 and 22). `false`: never |
-| `autoBriefing` | not set | `true`: the arrival briefing starts by itself the first time you sit down each day. Not set: he offers it, before noon only. `false`: he offers it at any hour |
+| `autoBriefing` | not set | `true`: the first time you sit down each day he begins by himself to tell you what is new. Not set, or `false`: on a new day he waits until you call him |
 | `getReady` | `true` | A block or a calendar event is got ready about twenty minutes before. `false` turns it off |
 | `wakeScreen` | `true` | The *Waking up* page at the first request after a start, when there is something to see. `false`: never |
 | `workFloater` | `false` | `true`: a floater with his steps while he works (the orb's captions show them otherwise) |

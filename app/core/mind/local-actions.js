@@ -103,6 +103,7 @@ module.exports = function localActions(J) {
       // a part that is still loading is what he should hear ("my mind is still starting"), not "I'm here"; his voice
       // alone is no reason not to be there: the lighter one is speaking
       const w = J.running && J.running.waitingOn && J.running.waitingOn();
+      if ((!w || w.part === 'voice') && li.presence === 'here' && J.catchUp && J.catchUp('called')) { J.log('local answer (is he there): hello, and what is new'); return; }
       const line = w && w.part === 'voice' ? require('../../features/voice/phrasing').AWAKE.voice : (J.running && J.running.say()) || L.ack(li.presence);
       J.log(`local answer (is he there): ${line}`); J.say(line, { interrupt: true });
       return;

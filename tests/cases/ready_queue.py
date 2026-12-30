@@ -321,7 +321,7 @@ def run(check):
     check("with no question open, another thing that shares a word with a queued one is not taken for it", o["sQuiet"] == [False] * 6, str(o["sQuiet"]))
     check("the natural ways of saying yes, no and \"what's waiting\" are understood", o["sYes"] == [] and o["sNo"] == [] and o["sList"] == [], str([o["sYes"], o["sNo"], o["sList"]]))
     check("after one of several is chosen, a bare okay is not a yes to the next", o["sNext"] == [False, 2], str(o["sNext"]))
-    check("a report they said yes to is said in full, as an answer they asked for", o["sWhole"] is True and "ev._asked ? 'explain it in full' : J.s.lastUserText, ev._asked ? QUEUE_CHARS : settings.maxChars" in src("app", "core", "mind", "replies.js"), str(o["sWhole"]))
+    check("a report they said yes to is said in full, as an answer they asked for", o["sWhole"] is True and "ev._asked ? 'explain it in full' : asked(), ev._asked ? QUEUE_CHARS : settings.maxChars" in src("app", "core", "mind", "replies.js"), str(o["sWhole"]))
     check("muted, it cannot be said: it stays in the queue", o["sMuted"] == [False, 3], str(o["sMuted"]))
     check("names are said as things (\"the evening briefing\", \"the API status check\"), never \"the your\" or \"the build\"",
           "the evening briefing" in o["sNames"] and "the API status check" in o["sNames"] and "the server check" in o["sNames"] and "the the" not in o["sNames"], str(o["sNames"]))

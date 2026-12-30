@@ -118,7 +118,7 @@ def run(check):
     sch = src("app", "core", "engine", "run", "schedule.js")
     check("the schedule sends its requests as quiet ones, telling the mind about TELL:", "{ quiet: true }" in sch and "begins with TELL:" in sch, "")
     req = src("app", "core", "mind", "requests.js")
-    check("a quiet request says no \"working on it\" lines", "if (!opts.quiet) slowTimer" in req and "quiet: !!req.quiet" in req, "")
+    check("a quiet request says no \"working on it\" lines", "if (!opts.quiet && !opts.noWait) slowTimer" in req and "quiet: !!req.quiet" in req, "")
 
     it, err = node(INTENTS)
     if not it:

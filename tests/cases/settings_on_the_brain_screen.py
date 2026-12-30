@@ -113,7 +113,7 @@ out.aboutHow = [await click('How to change'), text(part()).includes('settings.js
 await push({}, made({ idleAfter: 0 })); const idle = lineOf('Goes idle after', 'measure'); out.zero = [text(idle), button('\u2212', idle.all()).disabled, button('+', idle.all()).disabled]; await more('Goes idle after');
 await push({}, made({ idleAfter: 240 })); const far = lineOf('Goes idle after', 'measure'); out.far = [button('+', far.all()).disabled, button('\u2212', far.all()).disabled]; await less('Goes idle after');
 await click('By itself'); await push({}, made({ dailyBudget: 0, autoBriefing: false })); const cost = lineOf('Unasked work', 'measure');
-out.zero.push(text(cost), button('\u2212', cost.all()).disabled, text(lineOf('Briefing by itself', 'plain')), ticks().some((t) => t[0].startsWith('Briefing by itself')));
+out.zero.push(text(cost), button('\u2212', cost.all()).disabled, text(lineOf('Begins by itself', 'plain')), ticks().some((t) => t[0].startsWith('Begins by itself')));
 await click('Routines'); out.daily = text(part()); out.unasked = text(part()).includes('Erase'); out.runs = [await click('Morning news'), await click('Change') && await click('Erase'), text(part()).includes('Yes, erase'), await click('Yes, erase'), text(part()).includes('Yes, erase'), await click('Change'), text(part()).includes('Less oftenMore oftenLaterErase'), await click('Less often')]; await push({}, made({}, { runsOff: true })); out.alloff = text(part()); await push();
 // how hard it thinks: only where it is read
 await click('Thinking'); await push({}, made({}, { effort: false })); out.noEffort = [text(part()).includes('How hard it thinks'), ticks().map((t) => t[0])]; await push();
@@ -213,7 +213,7 @@ def run(check):
           ac["ticks"] == [["PostboxFor talks and routines \u00b7 the brain reads it every night", "checkbox", "true"]] and "DaybookNothing reads it, the brain neither.off" in ac["text"] and "The browserIt needs this to use the browser for you.always on" in ac["text"]
           and "Mailevery night" not in ac["text"] and "Browser historyevery night" in ac["text"] and ac["how"] is True and len(th["ticks"]) == 3, str(ac))
     it = o["itself"]
-    check("by itself: what it may say unasked, quiet, what this PC tells them", all(x in it["ticks"] for x in ("Offers help:true", "Remarks like a colleagueOne loose end or a view of its own, now and then:true", "Briefing by itself when you arriveOff: it offers one:false",
+    check("by itself: what it may say unasked, quiet, what this PC tells them", all(x in it["ticks"] for x in ("Offers help:true", "Remarks like a colleagueOne loose end or a view of its own, now and then:true", "Begins by itself on a new dayOff: it waits until you call it:false",
           "Off:true", "30 min:false", "Until I say:false", "Downloads:true", "Disk:false", "Battery:true", "Looks for new messages:true"))
           and all(x in it["text"] for x in ("May bring upYour own reminders are never counted3 things a day", "Unasked workPast this, what can wait is done tomorrowworked out by itself", "Looks every40 min")), str(it))
     check("looking for new messages is shown only while an app that watches for them is on", it["unwatched"] is False, str(it["unwatched"]))
@@ -244,7 +244,7 @@ def run(check):
     check("a number the file holds outside the window's limits is said as what it is: never idle, no limit; and \"less\" cannot raise it",
           z[:5] == ["Goes idle afterNearly off until you call itnever\u2212+", True, False, "Unasked workPast this, what can wait is done tomorrowno limit\u2212+", True], str(z))
     check("...nor can \"more\" lower one that is over its limit", o["far"] == [True, False], str(o["far"]))
-    check("the briefing set to any hour in the file is a plain line that says so, and no light", z[5] == "Briefing by itself when you arriveIt offers one whenever you arrive. Set by your own hand, in the file.at any hour" and z[6] is False, str(z[5:]))
+    check("switched off by their own hand in the file, it is a plain line that says so, and no light", z[5] == "Begins by itself on a new daySet by your own hand, in the file.off" and z[6] is False, str(z[5:]))
     check("the routines: what runs, when, what became of it, on or off, and Erase only where it can be", all(t in o["daily"] for t in ("2 on, 1 off.", "Morning newsMonday to Friday at 07:30", "Every day at 22:00 \u00b7 missed today", "Tide checkEvery hour \u00b7 switched off")) and o["daily"].count("Change") == 2 and o["unasked"] is False, o["daily"][-500:])
     check("...Erase asks once more", o["runs"][2] is True and o["runs"][4] is False, str(o["runs"]))
     check("...Change opens what can be changed: its time, and Erase", o["runs"][6] is True, str(o["runs"]))

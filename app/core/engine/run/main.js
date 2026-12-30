@@ -107,6 +107,7 @@ const MODULES = [
   '../../../features/presence/notify',
   './meter',
   '../../../features/presence/presence',
+  '../../../features/presence/catchup',
   '../../../features/presence/together',
   '../../../features/presence/colleague',
   '../../../features/presence/focus',

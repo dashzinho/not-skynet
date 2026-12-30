@@ -55,8 +55,8 @@ def run(check):
     check("a docked app is looked at, not assumed: one still covered is brought over his screen, or said to be covered",
           "def on_top(e):" in dk and "covered = raise_all(items)" in dk and "something is still covering" in dk and "wintypes.HWND(-1)" in st, "")
     pr = open(os.path.join(ROOT, "app", "features", "presence", "presence.js"), encoding="utf-8").read()
-    check("with \"autoBriefing\" the briefing starts by itself when they first sit down, once a day; without it he only offers",
-          "J.settings.autoBriefing === true" in pr and "briefing-offered.txt" in pr and "started by itself" in pr, "")
+    check("with \"autoBriefing\" he begins by himself on a new day; without it he waits until he is called",
+          "return how === 'back' ? J.settings.autoBriefing === true :" in open(os.path.join(ROOT, "app", "features", "presence", "catchup.js"), encoding="utf-8").read() and "arrival-briefing" not in pr, "")
     ins = open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read()
     check("he is told to take recurring things on himself with a check that runs by itself, and can list what he keeps an eye on",
           "Be their assistant, not a tool that waits" in ins and os.path.exists(os.path.join(ROOT, "app", "features", "presence", "lookouts.py")), "")

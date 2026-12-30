@@ -3,8 +3,9 @@
 // person, the tools orbiting the orb, and nothing at all when he cut in or for housekeeping requests.
 // Offers J.turn: { reset(), dropped(), takeCutOff(), currentTool(), silence(on) }, J.unsaid(text), J.toolsNow().
 'use strict';
-const { cleanForSpeech, sameSentence, spokenPart, noTags } = require('../engine/settings/text');
+const { cleanForSpeech, sameSentence, spokenPart, noTags, hasTags } = require('../engine/settings/text');
 const SIDE = require('./side');
+const ANSWER = require('../../features/screen/answerpage');
 
 // Is there anybody to say it to? '' when there is, otherwise why not: night | quiet | busy | away | muted | talking.
 // (15 Dec 2026, a week of logs: what a routine found, a watch that came true, "I missed ..." and "my login has
@@ -43,6 +44,25 @@ module.exports = function replies(J) {
   const SCREEN_RE = /^(?:the )?(?:rest|details?|full (?:list|details|answer)|everything else) (?:is|are) on (?:the )?(?:screen|display|terminal)[.!]?$/i;
   const stallSaid = new Map();   // stall phrase -> last time said: the same stock stall never twice in an hour
   let said = [], tool = null, shown = false, nudge = false, drop = false, cutOff = '', resumed = '', silent = false, lastRetryAt = 0, tools = [];
+  // Said short, shown in full (30 Dec 2026): what he writes after his first lines is not said but put on their screen by the
+  // app, when they can see it (features/screen/answerpage.js). up: a page came up with this very answer; carry: a list or a
+  // table he wrote before a tool call, which would otherwise be neither said nor shown.
+  let up = false, carry = [];
+  const sees = () => !!(J.showNow && J.screenSeen && J.screenSeen());
+  J.on('display:shown', () => { up = true; });
+  // catching: they are being brought up to date (features/presence/catchup.js): a thing at a time, whatever they asked for hours
+  // ago, beside the page that is up already
+  let catching = false;
+  const asked = () => (catching ? '' : J.s.lastUserText);
+  // (their short answers while he goes through it belong to it; a question or a request of theirs ends it)
+  const BACK = /^\W*(?:yes|yeah|yep|yup|no|nope|ok|okay|sure|right|thanks|thank you|cool|nice|great|good|perfect|oh|ah|next|go on|go ahead|done|not now|later|cancel it|keep it|leave it|do it|i did|i have|it was|that was|sim|oui|ja|não|non|nein)\b/i;
+  let catchAt = 0;
+  J.on('request', (r) => {
+    const t = String((r && (r.raw || r.text)) || '');
+    if (!(J.s.turnOpen && unasked)) carry = [];               // (a report still being written keeps its list)
+    catching = /^\[They have just (?:come back|called you)/.test(t) || (catching && Date.now() - catchAt < 5 * 60e3 && L.wordsOf(t) <= 6 && BACK.test(t) && !/\?|\b(?:in full|in detail|read|show|open|play|find|compare)\b/i.test(t));
+    if (catching) catchAt = Date.now();
+  });
   // The words said so far in this reply, whatever block they came in: they count against the length its answer may
   // have (voice/phrasing.js, budget; 15 Dec 2026: the limit was each block's, so narration was never counted).
   // cutTold: the answer was cut for length, and the mind has not been told yet; cutHeard: what he had heard when
@@ -444,6 +464,7 @@ module.exports = function replies(J) {
       const fp = String((ev.input || {}).file_path || ''), cmd = String((ev.input || {}).command || '');
       if (/^(Write|Edit|MultiEdit)$/.test(ev.name) && J.isDisplayPath(fp)) shown = true;
       if (/^Bash$/.test(ev.name) && /tools[\\/](?:quotes|weather|fpl|budget|matches|ambient|cartwatch)\.py/i.test(cmd)) shown = true;
+      if (/pages\.py["']?\s+(?:show|find|big|more)\b/i.test(cmd)) shown = true;         // (a page he brings up again is the page of this answer)
       tool = { name: ev.name, input: ev.input, at: Date.now() };
       if (!silent) { const st = L.statusOf(ev.name, ev.input); J.setStatus(st); noteTool(L.toolKind(ev.name, ev.input)); if (st) J.emit('work:step', st); }
       return;
@@ -453,6 +474,7 @@ module.exports = function replies(J) {
       drop = false; held = false; live = false; begun = false;      // a stop, a cut-in or a "wait" silenced that turn only
       tool = null; J.s.turnOpen = false; J.setThinking(false); J.setStatus(''); tools = []; sendTools();
       J.emit('turn:end');
+      shown = false; up = false; carry = [];             // (what comes by itself after it has its own page)
       stirred = false;
       // (a scheduled request's silence ends with its own turn: a helper's report after it is said or queued like any
       // other. It used to last until their next request, and every report in between was swallowed.)
@@ -551,6 +573,7 @@ module.exports = function replies(J) {
       return;
     }
     refused = false;
+    up = false;
     if (ev.final && !(ev._asked && ev._nopage)) { lateNow = !!ev._late; try { J.emit('reply:final'); } finally { lateNow = false; } }   // the page held back while he worked appears now
     const st = takeStream(ev.id);                 // what was already said of this block while it was being written
     const record = (rest) => { if (st && (st.said.length || rest)) J.emit('said', { text: [...st.said, rest].filter(Boolean).join(' ') }); };
@@ -564,12 +587,19 @@ module.exports = function replies(J) {
       return;
     }
     // (a narration whose first paragraph was said as it came: that paragraph, whole; otherwise the usual rule)
-    let t = cleanForSpeech(st && st.n && !ev.final ? spokenPart(String(ev.text).split(PARA_RX)[0], true) : spokenPart(ev.text, ev.final));
-    if (!worded(t)) { record(''); return; }
+    const cut = st ? st.seen : sees(), src = cut ? ANSWER.bare(ev.text) : String(ev.text), drawnLater = !ev.final && ANSWER.rich(ev.text) && sees();
+    let t = cleanForSpeech(!ev.final && ((st && st.n) || drawnLater) ? spokenPart(src.split(cut ? ANSWER.LEAD : PARA_RX)[0], !!(st && st.n)) : spokenPart(src, ev.final));
+    // (the stream took the line before a list for a sentence of its own: here too, or the list's first item is lost)
+    if (st && st.n && cut && ev.final) {
+      const p = cleanForSpeech(spokenPart(src.split(ANSWER.LEAD)[0], true)).replace(/[.!?:;,]+$/, '');
+      if (p && t.startsWith(p) && !/^[.!?]/.test(t.slice(p.length))) t = `${p}. ${t.slice(p.length).replace(/^[:;,\s]+/, '')}`.trim();
+    }
+    if (drawnLater) carry.push(String(ev.text));
+    if (!worded(t)) { record(''); if (ev.final && carry.length + ANSWER.rich(ev.text) && !shown && !up && sees()) putUp(ev); return; }
     // an overview just started: he says its headline and asks where to dig in; the rest waits for its topic
     const head = ev.final && J.explore ? J.explore.claim(t) : null;
     if (head) t = head;
-    else if (ev.final && J.explore) J.explore.follow(t);           // he talks about one of its topics: it opens
+    const followed = !head && ev.final && J.explore ? J.explore.follow(t) : false;           // he talks about one of its topics: it opens
     // (review, 1 Dec 2026: this was an "else" after the line above, which is always taken: no finished answer was
     // ever cut to its length, only the sentences said while it was being written)
     // (15 Dec 2026: less what this reply has already said before this block, never less than the answer's floor; and
@@ -581,11 +611,20 @@ module.exports = function replies(J) {
     // (mind/requests.js, askSpoken), would have been a yes to a question nobody heard. Read now: the held command
     // is otherwise seen at the next second, engine/guard/asks.js.)
     const written = t;
-    if (!head && ev.final && !J.walkthroughActive()) t = L.shorten(t, ev._asked ? 'explain it in full' : J.s.lastUserText, ev._asked ? QUEUE_CHARS : settings.maxChars, ev._asked ? { info } : { page: shown, unasked: (unasked || !!ev._unasked), used: before, info });   // a walkthrough is narrated in full
+    // (never over an overview he is going through, a walkthrough, or a report they asked the queue for: those have their page)
+    const seen = !head && ev.final && !ev._asked && !followed && !J.walkthroughActive() && !(J.explore && J.explore.active && J.explore.active()) && (st ? st.seen : sees());
+    const tldr = seen && !L.wantsAll(asked()) ? ANSWER.lead(src, (x) => cleanForSpeech(spokenPart(x, true))) : null;
+    if (tldr) t = tldr;
+    if (!head && ev.final && !J.walkthroughActive()) t = L.shorten(t, ev._asked ? 'explain it in full' : asked(), ev._asked ? QUEUE_CHARS : settings.maxChars, ev._asked ? { info } : { page: st ? st.page : shown, unasked: (unasked || !!ev._unasked || catching), used: before, seen, info });   // a walkthrough is narrated in full
+    // (the closing question comes after what was left out: heard up to the line before it, and the question)
+    if (tldr && !info.cut) { const ss = L.sentences(t), q = ss.length > 1 && /\?["')\]]?$/.test(ss[ss.length - 1]); Object.assign(info, { cut: true, from: L.wordsOf(written), to: L.wordsOf(t), asked: q, upTo: ss[ss.length - (q ? 2 : 1)] || '' }); }
     if (info.cut && waitingAsk(J)) { info.cut = false; t = written; J.log(`not shortened (a question waits for his yes): ${info.from} words said, where ${info.to} would have been`); }
+    // (also what is never said: a table, code, the heading he gave it)
+    if (!info.cut && (carry.length || ANSWER.mute(ev.text) || /^\s{0,3}#{1,4}\s/.test(ev.text)) && seen && !catching && !shown && !up) putUp(ev);
     if (info.cut) {
       J.log(`shortened ${info.from} to ${info.to} words${before && !ev._asked ? ` (${before} said before it in this reply)` : ''}${info.cautions ? `; ${info.cautions} caution-shaped sentence${info.cautions === 1 ? '' : 's'} among what was not said` : ''}`);
-      if (!ev._asked) cutTold = { upTo: String(info.upTo || ''), asked: !!info.asked, at: Date.now() };
+      const drawn = seen && !catching && !shown && !up && putUp(ev);
+      if (!ev._asked) cutTold = { upTo: noTags(info.upTo || ''), asked: !!info.asked, at: Date.now(), drawn };
     }
     const whole = ev.final && !info.cut;           // (said whole: the note of an earlier cut is no longer of "your last reply")
     // he read out a pile of facts without showing them: the next request is reminded
@@ -620,6 +659,15 @@ module.exports = function replies(J) {
     spoke(t);
     J.say(t, { interrupt: false, mind: true });
   });
+  // the whole of an answer on their screen. (A page he wrote for it himself is the better one, and stays.)
+  function putUp(ev) {
+    const theirs = !(unasked || ev._late || ev._unasked), all = [...carry, ev.text].join('\n\n').split('\n').map((l) => (hasTags(l) ? l.match(/^\s*/)[0] + noTags(l) : l)).join('\n'); carry = [];         // (his sounds are heard, not read)
+    // (it may hold what others wrote, when he read some of that for it: then no word of it is taken for his own)
+    let read = false; try { read = JSON.parse(require('fs').readFileSync(require('path').join(J.P.STATE, 'outside.json'), 'utf8')).some((x) => x.at * 1000 >= askedAt); } catch {}
+    try { J.showNow('answer.html', (read ? '<!--assistant-inert-->' : '') + ANSWER.page(all, theirs ? J.s.lastUserText : '')); } catch (e) { J.log(`answer page: ${e.message}`); return false; }
+    shown = true; J.log('the whole answer is on the screen');
+    return true;
+  }
   // ---- a text block still being written (a streaming harness, claude-code/stream.js): each sentence of its first
   // paragraph is said the moment it is complete, so he starts talking while the rest of the answer is still being
   // written. He says exactly what he would have said of the finished block, only sooner: the same sentences, the same
@@ -636,10 +684,12 @@ module.exports = function replies(J) {
     if (finished.has(ev.id) || drop || quiet || settings.stream === false || L.isQuiet()) return;
     if (/^\s*API Error\b/i.test(ev.text)) return;                 // an error is said like a person, when it is whole
     if ((J.heldOverview && J.heldOverview()) || (J.walkthroughActive && J.walkthroughActive())) return;
-    const paras = String(ev.text).split(PARA_RX), first = paras[0];
-    if (halfWritten(first)) return;
     let st = streams.get(ev.id);
-    if (!st) { st = { n: 0, said: [], base: said.slice(), used: usedWords }; streams.set(ev.id, st); }   // (used: the words of this reply before this block)
+    const seen = st ? st.seen : sees(), src = seen ? ANSWER.bare(ev.text) : String(ev.text);
+    if (seen && /^\s{0,3}#{1,4}(?:\s|$)/.test(src)) return;         // (only its heading so far)
+    const paras = src.split(seen ? ANSWER.LEAD : PARA_RX), first = paras[0];
+    if (halfWritten(first)) return;
+    if (!st) { st = { n: 0, said: [], base: said.slice(), used: usedWords, page: shown, seen }; streams.set(ev.id, st); }   // (used: the words of this reply before this block)
     const all = L.sentences(cleanForSpeech(spokenPart(first, true)));
     // The last one may still be growing, unless the block is over (ev.whole, claude-code/stream.js). 15 Dec 2026: a
     // sentence written before a tool call ("Let me look at the disk.") was held back as "still growing" until the
@@ -649,7 +699,7 @@ module.exports = function replies(J) {
     // the block's event knows whether it is narration), and a narration too long to be said at all.
     const lastNow = !!ev.whole && paras.length === 1 && all.length > 0 && (st.n > 0 || !!spokenPart(first, false));
     const done = paras.length > 1 || lastNow ? all : all.slice(0, -1);
-    const upTo = Math.min(done.length, L.fits(all, J.s.lastUserText, settings.maxChars, { page: shown, unasked, used: st.used }));
+    const upTo = Math.min(done.length, L.fits(all, asked(), settings.maxChars, { page: st.page, unasked: unasked || catching, used: st.used, seen: st.seen }));
     for (; st.n < upTo; st.n++) {
       const late = lastNow && st.n === all.length - 1;
       if (late && st.n === 0 && J.front && J.front.covers(done[st.n], true)) break;     // (left to the block's own event, which knows)
@@ -697,7 +747,8 @@ module.exports = function replies(J) {
     if (cutTold && !req.quiet && own) {
       const c = cutTold; cutTold = null;
       const upTo = c.upTo.replace(/[\[\]"]/g, '').replace(/\s+/g, ' ').trim().slice(-80);
-      if (upTo && Date.now() - c.at < 30 * 60e3) req.prefix.push(`[Your last reply was cut for length: they heard it up to "${upTo}"${c.asked ? ' and then its closing question' : ''}, NOT what came after that.]`);
+      if (c.drawn) { if (upTo && Date.now() - c.at < 30 * 60e3) req.prefix.push(`[Of your last reply they heard up to "${upTo}"; the whole of it is on their screen. Do not say it again.]`); }
+      else if (upTo && Date.now() - c.at < 30 * 60e3) req.prefix.push(`[Your last reply was cut for length: they heard it up to "${upTo}"${c.asked ? ' and then its closing question' : ''}, NOT what came after that.]`);
     }
     if (nudge) { nudge = false; req.prefix.push(`[Note: your last reply read out several figures with nothing on screen. ${J.P.person().He} prefer${J.P.person().s} to see facts: when this answer has numbers, a list or a comparison, put them on a display page and speak only the verdict.]`); }
   });

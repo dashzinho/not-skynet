@@ -5,6 +5,7 @@ themselves are asked for: so no newsletter, code or advertisement is among them.
 module, never what a mail says or an address, nor one that looks private. Nothing is sent, changed or marked as read."""
 import calendar
 import hashlib
+import html
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -57,6 +58,39 @@ def raw():
         if not more:
             break
     return out, bool(more)
+
+
+# A code to get in with is left out altogether; what only may be one (or is about a password) is there without its words. What
+# shops and post offices call a code is none of either.
+PLAIN = re.compile(r"(?i)\b(?:qr|zip|post|postal|promo|discount|voucher|coupon|dress|tracking|pick-?up|booking|bar|error|country|area)[- ]?code\w*")
+_WORD = r"(?:\w*code|c[oó]digo|codice|otp|pin)"
+CODE = re.compile(r"(?i:\b(?:one[- ]time|verification|security|login|sign[- ]?in|confirmation|access) (?:code|pin|password)\b"
+                  r"|\b" + _WORD + r"\b.{0,25}?[\s:]\d{3}[ -]?\d{1,5}\b(?! ?(?:franc|chf|eur|usd))|\b\d{3}[ -]?\d{1,5}\b (?:is|ist|est|é|es)\b.{0,30}\b" + _WORD + r"\b"
+                  r"|\b(?:use|enter)\b.{0,30}\b\d{4,8}\b.{0,20}\b(?:sign|log)|\benter\b.{0,40}\b(?:sign|log)[- ]?in\W+\d{4,8}\b)"
+                  r"|(?i:\bcode(?:\s+is|\s*:)\s*:?\s*)(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,8}\b")
+MAYBE = re.compile(r"(?i)\b(?:reset|change) your password\b|\bpasswor[dt]\b|\b2fa\b|\bcode\b.{0,20}\b\d{4,8}\b|\b\d{4,8}\b.{0,20}\bcode\b")
+
+
+def inbox(days=3):
+    """What came in lately, for the assistant's catch-up and nobody else: who from, the subject, its first words. Of what looks
+    private only that it is there; codes and passwords not at all; nothing of what they wrote themselves."""
+    said, out = worker.connector(THREADS, {"query": f"in:inbox newer_than:{days}d -category:promotions -category:social -category:forums", "pageSize": 25, "view": "THREAD_VIEW_SUMMARY"}), []
+    for t in said.get("threads") or []:
+        try:
+            m = (t.get("messages") or [{}])[-1]
+            subject, first = (documents.told(html.unescape(str(m.get(k) or ""))) for k in ("subject", "snippet"))
+            labels = [str(x).upper() for x in m.get("labelIds") or ()]
+            if not m.get("id") or not m.get("date") or "SENT" in labels or CODE.search(PLAIN.sub(" ", f"{subject} {first}")):
+                continue
+            address = str(m.get("sender") or "").lower()
+            names = {str(n.get("emailAddress")).lower(): str(n.get("displayName") or "") for n in m.get("addressDisplayNames") or ()}
+            name, firm = documents.told(names.get(address, "")), address.partition("@")[2]
+            hold = bool(MAYBE.search(PLAIN.sub(" ", f"{subject} {first}"))) or any(documents.private(x) or appointments.PRIVATE.search(intake._bare(x)) for x in (subject, name, re.sub(r"[@.\-_+]", " ", address)))
+            out.append({"id": str(m["id"]), "at": datetime.fromisoformat(m["date"]).timestamp() * 1000, "from": (name or firm or "somebody")[:60] + (f" ({firm})" if name and firm and not FREE.match(firm) else ""),
+                        "subject": "" if hold else subject[:200], "snippet": "" if hold else first[:240]})
+        except (ValueError, TypeError, AttributeError):         # (one odd mail does not cost them the others)
+            continue
+    return sorted(out, key=lambda x: -x["at"])
 
 
 def _fetch():

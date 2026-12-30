@@ -82,8 +82,8 @@ const KEYS = {
   // by itself
   nudgesPerDay: tuned('nudgesPerDay'),
   offers: on, colleague: on, homecoming: on, closeDay: on, getReady: on, updateNotice: on,
-  // (off is "not set": it offers one. false in the file is another thing, "offers at any hour": shown as that, and left to their hand)
-  autoBriefing: { ...off, bare: false, may: (v, c) => (c.anyHour ? 'It is set to offer one at any hour, in your settings file. Only your own hand changes that.' : '') },
+  // (off is "not set". false in the file was put there by their own hand: shown as that, and left to it)
+  autoBriefing: { ...off, bare: false, may: (v, c) => (c.anyHour ? 'It is off by your own hand, in your settings file. Only your own hand changes that.' : '') },
   quiet: { kind: 'choice', of: ['off', '30', '60', 'until'], now: (S, c) => c.quiet, 
     // (mind/intents.js sets it and says nothing when it could not: asked here, so the line can say so)
     put: (J, v) => { J.L.setQuiet(v !== 'off', Number(v) || 0); if (J.L.isQuiet(true) !== (v !== 'off')) return 'Quiet could not be set.'; J.log(`quiet: ${v} (Settings)`); return ''; } },

@@ -11,7 +11,8 @@
 //   - one at a time, when nothing else is going on, MOST waiting, DAY in a day; and the person always goes first.
 // Offers J.gate = { list(), open() }. The route /gate: { do: 'start', task } | { do: 'result', id }, with the key.
 'use strict';
-const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const outside = require('../../core/engine/guard/outside');
+const fs = require('fs'), crypto = require('crypto');
 
 const MOST = 5, DAY = 30, LONG = 4000, LIMIT = 15 * 60e3, HOLD = 20e3, KEPT = 50;
 const SAID = {
@@ -21,7 +22,7 @@ const SAID = {
 };
 
 module.exports = function gate(J) {
-  const KEYS = J.P.data('gateway.json'), MARK = J.P.data('live', 'gate.json'), OUTSIDE = path.join(J.P.STATE, 'outside.json');
+  const KEYS = J.P.data('gateway.json'), MARK = J.P.data('live', 'gate.json');
   const tasks = [], days = [];
   let seq = 0, open = null;
   const hash = (k) => crypto.createHash('sha256').update(String(k)).digest();
@@ -37,8 +38,7 @@ module.exports = function gate(J) {
   mark(false);                                                     // (one that was open when he last stopped is over)
   // (as guard_trust.py's note writes it: a helper's reading, which counts whatever they say meanwhile)
   function noted(name) {
-    let was = []; try { was = JSON.parse(fs.readFileSync(OUTSIDE, 'utf8')); } catch {}
-    return J.P.writeJson(OUTSIDE, [...(Array.isArray(was) ? was : []).slice(-19), { at: Date.now() / 1000, what: `a request from ${name}`, helper: true }]);
+    return outside(J.P, `a request from ${name}`, true);
   }
   function end(how) {
     if (!open) return;

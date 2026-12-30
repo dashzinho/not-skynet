@@ -75,6 +75,12 @@ function pace(text) {
   return 1;
 }
 const WANTS_LONG = /\b(explain|tell me (?:a story|more|about)|walk me through|think out loud|in detail|go on|elaborate|describe|read (?:it|that|this) (?:out|to me)|story)\b/i;
+// Where the whole answer stands on a screen they can see (30 Dec 2026, their word: "almost everything he says must be shown
+// with more details. The voice should just be like the short tldr"), the voice has less to do: 40 words, 30 beside a page of
+// its own, and only these words lift it. What they could not see is said as before.
+const WANTS_ALL = /\b(?:in full|in detail|read (?:it|that|this|them) (?:out|to me)|walk me through|think out loud|(?:tell|read) me (?:a|the|another) (?:\w+ )?story|go on|keep going|every word)\b/i;
+const wantsAll = (t) => WANTS_ALL.test(String(t || ''));
+const SEEN_WORDS = 40, SEEN_PAGE_WORDS = 30;
 // A routine command gets a short spoken result; questions and conversation get a real answer
 const ROUTINE = /^\W*(?:(?:hey |ok |okay )?assistant[, ]*)?(?:please |can you |could you )?(?:open|close|play|pause|resume|stop|skip|mute|unmute|set|turn|start|launch|remind|show|hide|put|add|remove|delete|send|save|move|snap|minimi[sz]e|maximi[sz]e)\b/i;
 // The spoken answer within a word limit that depends on what he asked (only whole sentences; the most important come first)
@@ -95,7 +101,7 @@ function factHeavy(text) {
 // between two of them. So: 75 words for a real question (not 120), 50 beside a page, 30 for a routine action, and 30
 // for anything he says that was not asked for just now (a helper's report, something he noticed).
 const PAGE_WORDS = 50;
-const limitFor = (userText, page, unasked) => (unasked ? 30 : WANTS_LONG.test(userText || '') ? Infinity : ROUTINE.test(asKnown(userText || '')) ? 30 : page ? PAGE_WORDS : 75);
+const limitFor = (userText, page, unasked, seen) => (unasked ? 30 : (seen ? WANTS_ALL : WANTS_LONG).test(userText || '') ? Infinity : ROUTINE.test(asKnown(userText || '')) ? 30 : seen ? (page ? SEEN_PAGE_WORDS : SEEN_WORDS) : page ? PAGE_WORDS : 75);
 const wordsOf = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 // A text in lines (a list, a report without full stops) as sentences: a line that starts anew is one, whatever it ends on
 function lineSentences(text) {
@@ -117,7 +123,7 @@ const ASKS_THEM = new RegExp(["\\?",
 const FLOOR_WORDS = 30;
 const ASK_WORDS = 30;              // the longest closing question a cut for length keeps (shorten)
 function budget(sents, userText, opts = {}) {
-  const limit = limitFor(userText, opts.page, opts.unasked), used = Number(opts.used) || 0;
+  const limit = limitFor(userText, opts.page, opts.unasked, opts.seen), used = Number(opts.used) || 0;
   if (!(used > 0) || limit === Infinity) return limit;
   return Math.max(limit - used, Math.min(limit, Math.max(FLOOR_WORDS, wordsOf(sents.slice(0, 2).join(' ')))));
 }
@@ -168,7 +174,7 @@ function shorten(text, userText, maxChars, opts = {}) {
 }
 
 // How many of these sentences, from the first, a spoken reply to this request may hold: the same limits as shorten()
-// (a routine request 30 words, anything else 75, beside a page 50, a request for an explanation only the length cap;
+// (a routine request 30 words, anything else 75, beside a page 50, a request for an explanation only the length cap; 40 and 30 when they see the rest, opts.seen;
 // less what was already said in this reply, opts.used, see budget), whole sentences only. For speech that starts
 // before the answer is finished: it must stop where the finished answer would be cut.
 // (15 Dec 2026: this said 40 and 120, the limits of before 1 Dec.)
@@ -204,4 +210,4 @@ function dateWords(d) {
   return `${day}, the ${n}${suf} of ${mon}.`;
 }
 
-module.exports = { BAD_NEWS, CAUTION, ASKS_THEM, RUNNING_SAY, AWAKE, ack, pickFresh, stockPhrases, pace, sentences, lineSentences, factHeavy, shorten, fits, wordsOf, timeWords, dateWords };
+module.exports = { BAD_NEWS, CAUTION, ASKS_THEM, RUNNING_SAY, AWAKE, ack, pickFresh, stockPhrases, pace, sentences, lineSentences, factHeavy, shorten, fits, wantsAll, wordsOf, timeWords, dateWords };

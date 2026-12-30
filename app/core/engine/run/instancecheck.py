@@ -226,10 +226,11 @@ def check_ability(d):
             fm = front_matter(_read(f))
             if fm is None or "description:" not in fm:
                 out.append(f"{sk} needs front matter with name: and description:")
-    for n in m.get("nudges") or []:
-        run = (n or {}).get("run") or []
-        if not run or run[0] not in tools:
-            out.append("a nudge must run one of its tools")
+    for kind, word in (("nudges", "a nudge"), ("catchup", "a catchup")):
+        for n in m.get(kind) or []:
+            run = (n or {}).get("run") or []
+            if not run or run[0] not in tools:
+                out.append(f"{word} must run one of its tools")
     return out
 
 
