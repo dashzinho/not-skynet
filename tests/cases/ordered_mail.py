@@ -52,8 +52,9 @@ def run(check):
     check("...noted as his own order", "send_message!" in log, log[-300:])
     check("...not a text Assistant worded", hook({"to": [WHO], "subject": "Dinner", "body": "Shall we book the Italian place on Friday at eight?"}) == "deny", "")
     check("...not with someone else on it", hook({"to": [WHO, "sam@other.example.com"], "subject": "The parcel", "body": "The parcel came"}) == "deny", "")
-    check("...not a forward, a reply or a deletion", hook({"to": [WHO], "body": "The parcel came", "id": "7"}, "mcp__mail__forward") == "deny"
-          and hook({"to": [WHO], "body": "The parcel came", "id": "7"}, "mcp__mail__trash_message") == "deny", "")
+    check("...not a forward, a reply or a deletion for good", hook({"to": [WHO], "body": "The parcel came", "id": "7"}, "mcp__mail__forward") == "deny"
+          and hook({"to": [WHO], "body": "The parcel came", "id": "7"}, "mcp__mail__delete_message") == "deny"
+          and hook({"id": "7"}, "mcp__mail__trash_message") == "pass", "")
     record([(40, "user", "Send an email to Robin saying the parcel came"), (8, "user", "No wait, don't.")])
     check("...and not after he took it back", hook({**came, "subject": "L"}) == "deny", "")
     record([(20, "user", "Send an email to Sam saying the parcel came")])
@@ -81,4 +82,4 @@ def run(check):
     check("...so it sends nothing now", hook({"to": ["sam@other.example.com"], "subject": "Hi", "body": "Hello"}) == "deny", "")
 
     seed = open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read()
-    check("he is told never to send a waiting message a second time, and to ask once for a timed mail", "NEVER send it again" in seed and 'never a second "in one go"' in seed, "")
+    check("he is told never to send a waiting message a second time, and that the app asks for a timed mail", "NEVER send it again" in seed and "the app asks them: run it again after their yes" in seed, "")

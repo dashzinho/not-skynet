@@ -166,11 +166,12 @@ request cannot be done without learning the app, say in one sentence that you ar
   `what = gate.take(id)` first, which refuses unless his own recorded answer after the question was a clear yes, then
   does exactly `what`, reads the result back, and `gate.done(...)`.
   **When to ask** (their rule; `check` reads each command's own function): one question, never two, for send, post,
-  publish, reply, forward, share, invite, buy, order, pay, transfer, book, install, uninstall, and a delete, remove, empty
-  or clear that is for good. No question for play, resume, pause, skip, seek, volume, queue, trailer, starting a game,
+  publish, reply, forward, share, invite, buy, sell, order, pay, transfer, book, install, uninstall, a delete, remove, empty
+  or clear that is for good, and running unknown code or switching a protection off. A request that itself says who and what
+  is the yes. No question for anything else: play, resume, pause, skip, seek, volume, queue, trailer, starting a game,
   open, go, show, list, search, status and every read, mark-read, watched, like, rate, pin, star, mute, archive, hang-up,
-  unmute: do it at once and answer what was done and how it is put back; ask only "which one?" when two fit, or for a
-  batch. One named thing to the recycle bin needs no question: say "recycle bin" (or that `undo` brings it back) in the
+  unmute: do it at once and answer what was done and how it is put back; ask only "which one?" when two fit.
+  What goes to the recycle bin needs no question: say "recycle bin" (or that `undo` brings it back) in the
   command's description, which is how the check tells it from "for good"; a command whose last step is theirs says
   "... is theirs" there. In a test such a command stops before its first press and says what it would do; with
   NOTSKYNET_UNATTENDED=1 it refuses in one sentence; a stale `--confirm` is accepted and ignored. Check the target before acting (its exact name or title; never "whatever is selected"), and never test
@@ -236,7 +237,7 @@ are never mixed:
    commands added later). From there the rounds are over when one leaves nothing to fix, and stop after five: then
    tell him in one sentence what is still open. `ONBOARD rounds <app>` says where it stands and what comes next.
 - Where you cannot start a helper, hand the next step back to the conversation, which can; a round you test yourself is
-  no round. An app shipped with the product is tested the same way, and its fixes are a change to the product.
+  no round. An app shipped with the product is tested the same way, and its faults go on the framework's list.
 
 ## 5. Write down what you learnt
 `NOTES.md` in the ability: which handle and why, the quirks (dialogs, slow screens), what failed and the fix. Short.
@@ -267,8 +268,8 @@ a guess that breaks something else.
   otherwise it puts the snapshot back by itself. It writes the repair in NOTES.md and in the repair log.
   `ONBOARD repair-undo <app>` puts it back by hand.
 - At most three repairs of an app a day. If it still fails, stop and tell him in one sentence what is broken.
-- A fix in appkit, onboard.py or an app shipped with the product (shared by everyone) is not a repair: it is a proposal
-  (fixguard). For a shipped app `repair-begin` answers with the evidence and where to start.
+- A fix in appkit, onboard.py or an app shipped with the product (shared by everyone) is not yours to
+  make: put it on the list (`PY {PRODUCT}/app/core/evolve/openitems.py seen KEY "what fails" --evidence "..." --framework`). For a shipped app `repair-begin` answers with the evidence and where to start.
 - `ONBOARD health` (also run nightly) lists commands that failed and selectors that only worked through a fallback:
   promote the alternative that works to first place before the old one breaks completely.
 

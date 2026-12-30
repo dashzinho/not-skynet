@@ -78,21 +78,24 @@ module.exports = function gate(J) {
     if (J.pendingAsk && J.pendingAsk.look) J.pendingAsk.look();
     const ask = J.pendingAsk && J.pendingAsk();
     if (ask && ask.at * 1000 >= t.at) {
-      t.asks = ask.at; t.key = ask.key;
-      // (the app's own words for it come first: they say what is really prepared)
-      const q = (ask.text || (/^\W*ASK\W*([\s\S]+)$/m.exec(t.last) || [])[1] || ask.what || 'It is held for your yes. Shall I go on?').replace(/\s+/g, ' ').trim().slice(0, 400);
-      // (the question has its own quarter of an hour, engine/guard/asks.js; this is only for one that is lost)
-      clearTimeout(t.timer); t.timer = setTimeout(() => end('silent'), LIMIT + 60e3); if (t.timer.unref) t.timer.unref();
-      if (J.pendingAsk.by) J.pendingAsk.by(t.name, q);
-      J.say(`${t.name} asks: ${q}`, { interrupt: false });
-      for (const f of t.wait.splice(0)) f();
+      asked(t, ask);
       return;
     }
     end({ DONE: 'done', 'TOO LONG': 'long' }[how] || 'no');
     mark(false);
   });
-  // (the same thing held once more is the same question, asked at another time)
-  J.on('ask:waiting', () => { const a = J.pendingAsk && J.pendingAsk(); if (open && open.asks && a && a.key && a.key === open.key) open.asks = a.at; });
+  // Something of it is held: the app asks them (engine/guard/asks.js), and says for whom.
+  function asked(t, ask) {
+    t.asks = ask.at; t.key = ask.key;
+    // (the question has its own quarter of an hour, engine/guard/asks.js; this is only for one that is lost)
+    clearTimeout(t.timer); t.timer = setTimeout(() => end('silent'), LIMIT + 60e3); if (t.timer.unref) t.timer.unref();
+    if (J.pendingAsk.by) J.pendingAsk.by(t.name);
+    for (const f of t.wait.splice(0)) f();
+  }
+  J.on('ask:waiting', () => {
+    const a = J.pendingAsk && J.pendingAsk();
+    if (open && open.sent && a && (open.asks ? a.key && a.key === open.key : a.at * 1000 >= open.at)) asked(open, a);
+  });
   J.on('ask:over', (a) => { if (open && open.asks && a && a.at === open.asks) end(/said no/.test(a.why || '') ? 'refused' : /its place/.test(a.why || '') ? 'replaced' : a.why ? 'silent' : 'answered'); });
 
   function start(name, task) {

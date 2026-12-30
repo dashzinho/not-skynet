@@ -38,8 +38,6 @@ that same typing).
 A thing that sends, pays, deletes, installs ... (engine/guard/screenrisk.py: the words, in five languages) is pressed only
 with their spoken yes: the guard holds the command and asks, and this tool looks at that same record again before it
 presses. By a number, by the beginning of its name, or with a yes already used, such a thing is not pressed.
-Taking an item out of a shopping cart needs no yes: name the cart's window (--window "Shopping Cart"), so that the
-guard can tell; the window's real title is looked at before it is pressed.
 Exit codes: 0 done, 1 not found or not clear, 2 refused, 3 stopped (Escape twice, or the mouse taken back).
 
 15 Dec 2026: to press a button he took a picture of the screen, read it and clicked where he guessed the button was."""
@@ -153,6 +151,15 @@ def heading(node, name):
 
 def rank(it):
     return 3 if not it["name"] else 2 if not it["enabled"] else 1 if it["offscreen"] else 0
+
+
+def texts(w, hwnd):
+    """every text the window tells, for what a page says it costs"""
+    try:
+        items, _ = collect(w.root(hwnd), w.children, clock=w.clock)
+    except Exception:
+        return []
+    return [str(it.get("name") or "") for it in items]
 
 
 def listing(items, kinds=None, most=80):
@@ -1126,20 +1133,19 @@ def options(a):
     return o, rest
 
 
-ASK = ("Not pressed: {what} would {does}, and that waits for their spoken yes. Say in one sentence what you are about to press, then run it "
-       "alone and by its full name: elements.py press \"{name}\". The guard holds that and tells you how to go on after the yes. "
+ASK = ("Not pressed: {what} would {does}, and that waits for their spoken yes. Press it alone and by its full name, "
+       "and the app asks them: elements.py press \"{name}\". "
        "A number, the beginning of a name or a yes that was already used does not press it.")
 
 
-def needs_yes(it, how, cart=False):
+def needs_yes(it, how, spot=False):
     """'' or what pressing this thing does that cannot be taken back. Putting the cursor in a field or opening a
-    menu is not the press of what it is named after. cart: the window is a shopping cart (R.in_cart), where taking
-    an item out asks nothing."""
+    menu is not the press of what it is named after. spot: what the window is (R.place)."""
     if how in ("focus", "expand"):
         return ""
-    does = R.pressing(it["name"], it["kind"], cart)
+    does = R.pressing(it["name"], it["kind"], spot)
     if not does:
-        does = R.around(plain(it["name"]), it["kind"], it.get("tip") or "", " ".join(it.get("dialog") or ()), cart)
+        does = R.around(plain(it["name"]), it["kind"], it.get("tip") or "", " ".join(it.get("dialog") or ()), spot)
         if does:
             R.hint(it["name"], does)                     # (the guard, which sees the name alone, then holds it too)
     return does
@@ -1167,7 +1173,7 @@ def main(a, world=None):
         print("Not from a run that nobody attends.")
         return 1
     o, rest = options(a)
-    cmd, target = (rest[0] if rest else ""), " ".join(rest[1:]).strip()
+    cmd, target = (rest[0] if rest else ""), R.joined(rest[1:]) if rest and rest[0] == "do" else " ".join(rest[1:]).strip()
     Real.values = bool(o["values"])
     if cmd == "set":
         print("Not done: elements.py does not type. Put the cursor in the field with press \"its name\", then typetext.py type \"the text\" (it refuses password fields and can be undone).")
@@ -1295,15 +1301,13 @@ def main(a, world=None):
         return 2
     # 15 Dec 2026: "Send", "Pay now" and "Delete" were pressed as easily as "File". Their spoken yes first, the one
     # the guard took for this very command (engine/guard/screenrisk.py): asked for here again, so the guard is not the only gate.
-    cart = R.in_cart(app, title)
-    does, yes = needs_yes(it, how, cart), None
-    if does == R.NO_CART and R.cart_page(o["window"]):
-        R.hint(it["name"], R.CLAIMED)                    # (--window said cart, the window is none: the guard holds it from now on)
+    spot = R.place(app, title, hwnd)
+    does, yes = needs_yes(it, how, spot), None
     if o["dry"]:
         print(f"would press {what} in {nice(app)} ({WAY[how]})" + (f"; it would {does}: only after their spoken yes" if does else ""))
         return 0
     if does:
-        yes = R.grant()
+        yes = R.grant(look=lambda: texts(w, hwnd))
         if not (yes and yes.covers(it["name"])):
             print(ASK.format(what=what, does=does, name=it["name"][:60]))
             return 2
@@ -1320,9 +1324,9 @@ def main(a, world=None):
         if it["offscreen"]:
             print(off)
             return 2
-        does = needs_yes(it, "click", cart)              # (it could not be opened or focused after all: a click presses it)
+        does = needs_yes(it, "click", spot)              # (it could not be opened or focused after all: a click presses it)
         if does and not yes:
-            yes = R.grant()
+            yes = R.grant(look=lambda: texts(w, hwnd))
             if not (yes and yes.covers(it["name"])):
                 print(ASK.format(what=what, does=does, name=it["name"][:60]))
                 return 2

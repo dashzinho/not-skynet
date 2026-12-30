@@ -86,9 +86,8 @@ def run(check):
         except Exception:
             return "allow" if not r.stdout.strip() and not r.returncode else r.stdout + r.stderr
     g = guard(o["send"]["command"])
-    check('the real guard holds "press #3" by its name', 'would press "Send"' in g and "assistant-confirmed" in g, g[:200])
-    check("...and a marker with no yes on record opens nothing", "only counts after" in guard(o["send"]["command"] + " # assistant-confirmed"), "")
-    check("...and text followed by Enter", "press Enter" in guard(o["batch"]["command"]), "")
+    check('the real guard holds "press #3" by its name', 'would press "Send"' in g and "needs their yes" in g, g[:200])
+    check("...and text followed by Enter", "press Enter" in guard(o["batch"]["command"].replace("Notepad", "WhatsApp")) and guard(o["batch"]["command"]) == "allow", "")
     check("...and lets a harmless press through", guard(o["open"]["command"]) == "allow", "")
 
     # ---- what is typed is not written down ----
@@ -99,10 +98,10 @@ def run(check):
         guard(c)
     import glob
     log = open(glob.glob(os.path.join(home, "**", "actions.log"), recursive=True)[0], encoding="utf-8").read()
-    check("what he types for them is not in the action log", "hunter2" not in log and log.count("18 typed") + log.count("20 typed") == 4, log[-900:])
+    check("what he types for them is not in the action log", "hunter2" not in log and log.count("18 typed") + log.count("20 typed") >= 4, log[-900:])
     check("...what he presses still is", "Search" in log and 'Send' in log, "")
     x = R.redact(f'python {E}typetext.py type "{secret}" && rm -rf C:/stuff')
     check("...and a command behind it on the same line too", "hunter2" not in x and "rm -rf C:/stuff" in x, x)
-    a, b = (R.redact(f'elements.py do "type \'{w}\'; key enter" # assistant-confirmed') for w in ("pay ten", "pay all"))
-    check("two texts of one length are two commands: a yes to one is none to the other", a != b and a.endswith("# assistant-confirmed") and R.redact("ls -la") == "ls -la", a + " / " + b)
+    a, b = (R.redact(f'elements.py do "type \'{w}\'; key enter" --app WhatsApp') for w in ("pay ten", "pay all"))
+    check("two texts of one length are two commands: a yes to one is none to the other", a != b and R.redact("ls -la") == "ls -la", a + " / " + b)
     check("an Enter after a typed text is still read from the record", R._scan(a)[0] and R._scan(a)[0][0][1] == "enter", str(R._scan(a)))

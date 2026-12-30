@@ -108,8 +108,11 @@ for step in steps:
     did.clear()
     if isinstance(step, dict) and "say" in step:
         os.makedirs(P.RAW, exist_ok=True)
-        with open(os.path.join(P.RAW, datetime.date.today().isoformat() + ".jsonl"), "a", encoding="utf-8") as f:
-            f.write(json.dumps(spoken.line({"t": time.time() + 0.001, "kind": "turn", "role": "user", "text": step["say"]})) + "\n")
+        if K.consent.waiting():
+            spoken.answer(P.STATE, P.RAW, step["say"], "yes" if K.consent.said_yes(step["say"]) else "no")
+        else:
+            with open(os.path.join(P.RAW, datetime.date.today().isoformat() + ".jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(spoken.line({"t": time.time(), "kind": "turn", "role": "user", "text": step["say"]})) + "\n")
         r = {}
     elif isinstance(step, dict):
         W.update(step["set"]); r = {}
@@ -258,11 +261,11 @@ def theirs(check):
     check("their own playlist: the question says it is deleted, with how much is in it, and only their yes does it",
           o[0][0]["ask"] == "Delete your own playlist Gym with its 3 songs for good?" and not gone(o[0]) and "nothing" in o[1][0]["error"] and not gone(o[1]) and gone(o[3]) == ["library remove spotify:playlist:gym"] and o[3][0]["removed"] == "Gym", str([x[:2] for x in o]))
     check("someone else's is let go at once, and one they do not have is not looked for among strangers'", gone(o[4]) == ["library remove spotify:playlist:mix"] and "ask" not in o[4][0] and "no playlist" in o[5][0]["error"] and not gone(o[5]), str([x[:2] for x in o[4:]]))
-    o, _ = drive([["remove-from-playlist", "Gym", "1"], "undo", ["remove-from-playlist", "Gym"], ["remove-from-playlist", "Gym", "harbour"], ["remove-from-playlist", "Gym", "2"], ["remove-from-playlist", "Gym", "--confirm", "<id>"]])
+    o, _ = drive([["remove-from-playlist", "Gym", "1"], "undo", ["remove-from-playlist", "Gym"], ["remove-from-playlist", "Gym", "harbour"], ["remove-from-playlist", "Gym", "2"], "undo"])
     was = ["spotify:track:1", "spotify:track:3", "spotify:local:x"]
     inside = [x[2]["tracks"]["spotify:playlist:gym"] for x in o]
     check("a song is taken out by number or as what plays now, and goes back to its place", o[0][0]["removed"].startswith("Paper Boats") and inside[0] == was[1:] and inside[1] == was and o[2][0]["removed"].startswith("Lanterns") and "no such song" in o[3][0]["error"], str([x[0] for x in o]))
-    check("a file of their own, which cannot be put back, asks first", "cannot put it back" in o[4][0].get("ask", "") and inside[4] == inside[2] == inside[5], str(o[4][0]))
+    check("a file of their own goes at once too, and the answer says how it comes back", "ask" not in o[4][0] and "Spotify itself" in o[4][0].get("back", "") and "spotify:local:x" not in inside[4] and inside[5] == inside[4], str([o[4][0], o[5][0]]))
     o, _ = drive([["rename-playlist", "Gym", "--name", "Iron"], "undo", ["rename-playlist", "Gym", "--public"], ["rename-playlist", "Gym", "--private"], "undo", ["add-to-playlist", "Gym", "harbour"], ["add-to-playlist", "Gym", "harbour"], "undo", ["create-playlist", "Boats"]])
     check("renaming is done and undone at once; only making it public asks", o[0][0]["updated"] == "Iron" and o[1][2]["mine"]["spotify:playlist:gym"][0] == "Gym" and "others can see it" in o[2][0]["ask"] and not any("update" in c for c in o[2][1])
           and "ask" not in o[3][0] and o[4][0]["kind"] == "final", str([x[0] for x in o[:5]]))

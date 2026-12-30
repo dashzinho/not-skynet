@@ -99,7 +99,7 @@ Call him what you like. Talk normally, and talk over him if he goes on too long.
 
 [Everything you can say](docs/COMMANDS.md) has the rest.
 
-- **He asks before anything that counts.** Sending, posting, buying or deleting waits for your yes.
+- **He asks before what counts, and nothing else.** Paying, selling, installing, sending as you, deleting for good or weakening your protection waits for your yes, once.
 - **He gets out of the way.** When a game needs the graphics card he steps off it.
 
 **Can't talk right now?** Say *"let me type"* and carry on the same conversation in writing.

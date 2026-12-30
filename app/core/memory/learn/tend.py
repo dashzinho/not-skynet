@@ -465,7 +465,7 @@ def due(pages, state, today=None):
     today, fits = today or date.today(), []
     for p in pages.values():
         # (a page that only holds a list the program keeps has nothing to put in order)
-        if p.type not in ("document", "log") and p.id != "what-to-keep" and p.front.get("from") != ["the start"] and (p.id not in store.LISTS or points(p)):
+        if p.type not in ("document", "log") and p.id != "what-to-keep" and p.front.get("from") != ["the start"] and (p.id not in store.LISTS and not p.main or points(p)):
             day = was_seen(p, state)
             if day is None or day < today.isoformat() and ripe(p, day, today):
                 fits.append((state["failed"].get(p.id, 0), day is not None, -sum(len(q.text) for q in points(p)), p))

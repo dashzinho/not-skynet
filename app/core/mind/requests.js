@@ -34,7 +34,7 @@ module.exports = function requests(J) {
   const ALL_EN_RE = /\b(?:stop|cancel|abort) (?:everything|it all|all of (?:it|that|them))\b/i;
   const AT_WORK = 60e3;             // a background job at work for longer than this is not what a "stop" is said of
   let lastStopAt = 0, lastCancelAt = 0;
-  let againFor = '';                // the waiting question he has asked to hear the answer to again (submit): who asks, and what
+
   let pendingExtra = '', pendingVia = '', extraTimer = null, pendingOffer = null, letGo = null, slowTimer = null;
   let lastSent = '', lastSentAt = 0, silent = null, bgAgents = false;
   let asks = [];                    // what he asked in the answer that is being made, in order (his words)
@@ -130,16 +130,6 @@ module.exports = function requests(J) {
   let lastReplyAt = 0;
   J.on('reply', () => { lastReplyAt = Date.now(); });
   const answering = () => !!(J.isSpeaking && J.isSpeaking() && lastReplyAt && Date.now() - lastReplyAt < 120e3 && J.lastSayAt && J.lastSayAt() - lastReplyAt < 1500);
-  // Has he said the question that waits for their yes (engine/guard/asks.js)? It is noted when the command is held, before
-  // the mind has put it into words: the sentence said before the command is often still being said then, and a line
-  // of the app's own ("Still on it.") may follow. So: a line of the mind's reply went to the voice after the question
-  // was noted (not kept back while they talk: 'spoken', voice/speech.js, in the same breath as its 'reply'), he has
-  // finished everything since, and nothing is kept back. A question kept back and said later does not count here:
-  // its yes is taken the usual way.
-  let replySaidAt = 0, replyNow = false;
-  J.on('reply', () => { replyNow = true; queueMicrotask(() => { replyNow = false; }); });
-  J.on('spoken', () => { if (replyNow) replySaidAt = Date.now(); });
-  const askSpoken = (ask) => !!ask && !J.isSpeaking() && replySaidAt > ask.at * 1000 && (J.speechEndedAt ? J.speechEndedAt() : 0) > J.lastSayAt() && !(J.heldSpeech && J.heldSpeech());
   // "Stopped. Still running: the backup. Say stop everything to end it too." After the hush, never over it, in one
   // line however many were spared, and not again for the same work within ten minutes (a stop said three times over
   // three answers is not told three times that the backup goes on).
@@ -230,39 +220,8 @@ module.exports = function requests(J) {
       return !J.isSpeaking() && ended > 0 && Date.now() - ended < 60e3 && /\?["')\]]?\s*$/.test(J.lastSpokenEnd ? J.lastSpokenEnd() : '');
     } catch { return false; }
   }
-  // A plain yes of one or two words, said while his turn is still open, is the answer to the question that waits for
-  // their yes only when he has said that question to its end (askSpoken, above). "Okay" said while he is still
-  // describing what he is about to do, or before he has asked, is no yes to it. The question is read at this moment,
-  // not as it was up to a second ago: another command may have been held since, and this is no yes to that one.
-  // Said, not tapped or posted, and no bare yes of the open conversation: it is written as any words of theirs are
-  // (logHis), and whether it counts is for engine/guard/consent.py and the guard.
-  const answersAsk = (text, via, opts) => {
-    if (!opts.trigger || via || !YES_ONLY.test(asKnown(text.trim())) || !J.pendingAsk) return false;
-    if (J.pendingAsk.look) J.pendingAsk.look();
-    return askSpoken(J.pendingAsk());
-  };
-  const SAY_AGAIN = 'Sorry, say that once more.';
   const stopsAll = (text, offered) => ALL_RE.test(asKnown(text)) && (ALL_EN_RE.test(asKnown(text)) || (atWork() && !asking(offered)));
   // ---- his request ----
-  // The Yes or No on the card of the question that waits (screen/press.py: a real press, seen by the window itself). It
-  // answers that question and no other, so it goes to the record with the question's own time, signed, and the mind is
-  // told what it was. A press on a card whose question is over does nothing.
-  let pressedAt = 0;
-  function pressed(at, yes) {
-    const ask = J.pendingAsk && J.pendingAsk();
-    if (!ask || ask.at !== at || at === pressedAt) { J.log('a press on a question that is over, or answered already: nothing done'); return false; }
-    pressedAt = at;
-    const word = yes ? 'Yes.' : 'No.', W = J.P.person();
-    J.log(`pressed on the card: ${word}`);
-    J.hush();
-    J.brain.logTurn('user', word, { pressed: at });
-    J.emit('heard', word);                                          // (a no takes the question away: engine/guard/asks.js)
-    J.s.lastSubmit = Date.now(); J.s.lastUserText = word;
-    if (J.pilot && J.pilot.isAnswer(word)) { J.pilot.answer(word); return true; }
-    if (!J.s.thinking) { asks = [word]; setThinking(true); J.s.lastOut = Date.now() + 1500; }
-    sendRequest(`[${W.He} pressed ${yes ? 'Yes' : 'No'} on the card of the question that was waiting for ${W.his} yes. It is ${W.his} answer to that question, and to nothing else.${yes ? ' Do that now.' : ' Do not do it, and do not ask again.'}]`, { heard: word });
-    return true;
-  }
   function submit(text, opts = {}) {
     J.log(`submit (${J.sessionUp() ? 'session up' : 'NO SESSION'})${opts.barge ? ' [cut in]' : ''}: ${text}`);
     // his own sentences picked up by the microphone are taken out; typed requests are never touched
@@ -271,16 +230,9 @@ module.exports = function requests(J) {
     if (own !== text) { J.log(`removed his own words from the request: ${text.slice(0, 80)} -> ${own.slice(0, 80)}`); text = own; }
     if (!text) {
       J.log('dropped: it was only his own speech');
-      // (25 Dec 2026: an answer in his words, taken out whole while a question waited for their yes, was dropped
-      // without a word and they waited for nothing. He asks to hear it again: once for that question, however often
-      // its command is held, and only once he has said the question (askSpoken: before that it is the sentence
-      // before it coming back); never for words said over him or while he speaks, which are his own, nor for
-      // anything not said; and as a statement, so that no yes can be taken for a yes to this line: engine/guard/consent.py)
-      const ask = !!opts.trigger && !opts.barge && J.pendingAsk && J.pendingAsk();
-      if (!ask) againFor = '';
-      else if (againFor !== `${ask.source}|${ask.what}` && askSpoken(ask)) { againFor = `${ask.source}|${ask.what}`; J.say(SAY_AGAIN, { interrupt: false }); }
       return;
     }
+    if (!opts.trigger && !opts.barge) J.emit('typed');                 // (typed or tapped: engine/run/idle.js)
     // said, and taken: by the mind or by the app itself. Not his echo (above), not a fragment dropped while he works,
     // not words for their document. It is what "he moved on" counts, engine/guard/asks.js: once, and in their own words
     // (an offer's words take their place below).
@@ -289,10 +241,6 @@ module.exports = function requests(J) {
     const passed = () => { if (opts.trigger && !counted) { counted = true; J.emit('heard:passed', his); } };
     // (noConsent: a bare yes in Open conversation, ears/ear.js: an answer, never a permission, so written unsigned)
     let via = origin() || (opts.noConsent ? 'app' : '');                                             // (tapped or posted, not said: see logHis)
-    // The screen pilot (mind/pilot.js, 15 Dec 2026) asked for a yes, and these words are a yes or a no: written as any
-    // words of his are, which is where the guard looks for them, and the pilot told. The guard decides whether it was
-    // a yes of his (a tap is none). Before the offers, or a yes to it would be taken for a yes to the queue.
-    if (J.pilot && J.pilot.isAnswer(text)) { passed(); J.s.lastSubmit = Date.now(); J.s.lastUserText = text; logHis(text, via); J.pilot.answer(text); return; }
     // An offer he made a moment ago ("Shall we go through them now?"): only a plain yes accepts it, every word of it a
     // yes ("yes", "okay, go ahead", "sure, do it"); a plain no declines it and is remembered by whoever offered.
     // Anything else is simply what they said. (2 Dec 2026 review: "please don't", "ok not now" and "go away" began
@@ -378,11 +326,9 @@ module.exports = function requests(J) {
       // (14 Dec 2026, security review: a fragment was dropped unwritten, "no don't" and "not that" among them, for up
       // to fifteen minutes of an open turn: the mind never heard the no, and the yes before it still held in the
       // record. A short no is his words: written, and given to the mind at once as a no to what is in progress.)
-      // (25 Dec 2026: a plain yes is such a fragment too, and the yes to a question he had just asked, said while his
-      // turn was still open, went unwritten: they had to be asked again. See answersAsk.)
       // (29 Dec 2026: what is typed is no scrap the microphone caught: one word on its own is often the one he had misheard)
-      const short = text.trim().split(/\s+/).length < 3, yes = short && !REFUSAL.test(text) && answersAsk(text, via, opts);
-      if (short && !opts.typed && !REFUSAL.test(text) && !yes) { J.log(`dropped fragment while busy: ${text}`); return; }
+      const short = text.trim().split(/\s+/).length < 3;
+      if (short && !opts.typed && !REFUSAL.test(text)) { J.log(`dropped fragment while busy: ${text}`); return; }
       passed();
       // What was said before is named ("did you use the new route?" and, a few seconds later, "I've found
       // the map": only the second was answered, and the first had to be asked again some minutes on.
@@ -400,13 +346,12 @@ module.exports = function requests(J) {
         if (t) logHis(t, tv);
         if (no) logHis(no.text, no.via);
         const W = J.P.person(), before = asks.slice(-3).map((a) => `"${a.replace(/\s+/g, ' ').slice(0, 140)}"`).join('; ');
-        const refusal = no && no.yes ? `${W.He} said "${no.text.replace(/[\[\]"]/g, '').replace(/\s+/g, ' ').trim()}" once you had asked your question, while your turn was still open: it is ${W.his} answer to the question that is waiting for ${W.his} yes, and to nothing else.`
-          : no ? `${W.He} said "${no.text.replace(/[\[\]"]/g, '').replace(/\s+/g, ' ').trim()}" while you were still working: it is a no, or a correction, to what is in progress. Do not go on with the step it is about, and take nothing ${W.he} said before as a yes to it; if it is not clear what ${W.he} mean${W.s}, stop there and ask in one short sentence.` : '';
+        const refusal = no ? `${W.He} said "${no.text.replace(/[\[\]"]/g, '').replace(/\s+/g, ' ').trim()}" while you were still working: it is a no, or a correction, to what is in progress. Do not go on with the step it is about, and take nothing ${W.he} said before as a yes to it; if it is not clear what ${W.he} mean${W.s}, stop there and ask in one short sentence.` : '';
         if (t) { asks.push(t); asks = asks.slice(-4); }
         if (!t) { sendRequest(`[${refusal}${before ? ` (What ${W.he} asked before: ${before}.)` : ''}]`); return; }
         sendRequest(`[${W.He} said this while you were still working on what ${W.he} asked before${before ? ` (${before})` : ''}. If it changes or cancels that, follow it. If it adds to that, take it in. If it is something else, it is one more request, not a replacement: answer it now, in a sentence or two, before your next step, then carry on with what you were doing. The earlier request still gets its answer when its work is done: leave none without one${refusal ? `. After it, ${refusal.replace(/^./, (ch) => ch.toLowerCase())}` : ''}: ${t}]`);
       };
-      if (short) { flush({ text: text.trim(), via, yes }); return; }
+      if (short) { flush({ text: text.trim(), via }); return; }
       // (waited: how long these words were already held, below: that much less of the 1.8 s in which more may follow)
       const merge = (text, by, waited = 0) => {
         if (!pendingExtra && !J.isSpeaking() && !L.isQuiet() && Date.now() - J.lastSayAt() > 4000) J.say(L.ack('noted', text), { interrupt: false });
@@ -619,7 +564,7 @@ module.exports = function requests(J) {
   });
 
   Object.assign(J, {
-    submit, pressed, sendRequest, sendSilently, cancelJob, retryLastRequest, idle, setThinking, setStatus, feedbackLog,
+    submit, sendRequest, sendSilently, cancelJob, retryLastRequest, idle, setThinking, setStatus, feedbackLog,
     status: () => status, lastRequest: () => ({ text: lastSent, at: lastSentAt }),
     offer: (text, ms = 90000, declined = null, how = '') => { pendingOffer = { text, until: Date.now() + ms, declined, how }; },
     offerTests: { YES_ONLY, NO_ONLY }, offerPending: () => !!pendingOffer && Date.now() < pendingOffer.until,

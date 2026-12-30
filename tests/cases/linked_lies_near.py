@@ -42,6 +42,11 @@ const S = { ...page('', 0), id: 'list', list: true, listed: [] }; const homes = 
 out.list = [Math.max(...[...homes].map(([id, d]) => deg(byId.get(id).d, d))), links.filter((l) => l.faint).length, byId.get('list').near.size, byId.get('a0').r - weights, Math.abs(byId.get('list').d[1])];
 setPages([], new Set()); setPages(copyOf(K), new Set()); was = at(); setPages(copyOf(K).map((p) => (p.group === 'e' && p.id > 'e2' ? { ...p, group: 'new', within: 'new' } : p)), new Set()); out.split = Math.max(...nodes.map((n) => deg(n.d, was.get(n.id))));
 const places = JSON.parse(kept['skynet places 6']); was = at(); setPages([], new Set()); kept['skynet places 6'] = undefined; setPages(copyOf(K), new Set(), places); out.kept = Math.max(...nodes.filter((n) => n.of !== 'e').map((n) => deg(n.d, was.get(n.id))));
+// a topic with few links, a part of it with many details, one detail with its own: layers, by the kind of page or by the groups alone; a page with one link takes nothing over
+const layers = (type, wide) => { const at = (id, g, type = 'topic') => ({ ...page(g, 0), id, type }), top = at('top', 'a', type), part = at('part', 'b'), more = Array.from({ length: 14 }, (_, i) => at('more' + i, 'b')), deep = at('deep', 'b'), lone = at('lone', 'c', 'me');
+  for (const p of [part, ...more, deep]) p.within = wide; join(top, part); const sides = [0, 1, 2].map((i) => at('side' + i, 'a')); sides.forEach((p) => join(top, p)); more.forEach((p) => join(part, p)); join(more[0], deep); join(lone, part);
+  setPages([], new Set()); setPages([top, part, ...more, ...sides, deep, lone], new Set()); return ['top', 'part', 'more0', 'deep', 'lone'].map((id) => [len(byId.get(id).home), byId.get(id).r]); };
+out.layers = [layers('me', 'b'), layers('topic', 'a')];
 setPages([], new Set()); setPages([page('a', 0)], new Set()); out.one = nodes.length; console.log(JSON.stringify(out));
 """
 
@@ -71,6 +76,9 @@ def run(check):
     check("...and a small one that branches out moves inwards", s["grown"] < small - .07, str([small, s["grown"]]))
     check("no page comes closer to the heart than half way, and a crowded brain grows outwards to make room, up to a limit",
           s["young"] == .9 and s["few"] < 1 and s["crowd"][0] > .48 and 1.23 < s["crowd"][1] <= 3.24 and abs(s["crowd"][2] - s["crowd"][1]) < 1e-9 and s["tight"] < .1, str([s["young"], s["few"], s["crowd"], s["tight"]]))
+    for how, (top, part, detail, deep, lone) in zip(("a page on their life", "a wider group"), s["layers"]):
+        check(f"a topic, a part of it with more links than it has, its details and theirs are layers, each further out and smaller ({how}; 30 Dec 2026)",
+              top[0] + .1 < part[0] and part[0] + .1 < detail[0] < deep[0] and top[1] > part[1] > detail[1] > deep[1] and lone[1] < part[1], str(s["layers"]))
     check("the first layout goes on until it is at rest", s["rests"] < 1, str(s["rests"]))
     check("ten pages more, one after the other, leave the others about where they were", s["nights"][len(s["nights"]) // 2] < 13 and s["nights"][-1] < 45, str(s["nights"]))
     check("a list the program keeps moves no page and makes none bigger; its links are there, faint, and it has a place of its own",

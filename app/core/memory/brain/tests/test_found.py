@@ -298,8 +298,9 @@ class Found(test_not_skynet.NotSkynet):
         self.assertIn("red paint", self.body("sailing"))
 
     def test_of_many_versions_of_a_sheet_only_the_last_is_read(self):
+        noon = time.mktime((*time.localtime(time.time() + 86400)[:3], 12, 0, 0, 0, 0, -1))      # (one day's sheet, at whatever hour this runs)
         for n in range(1, 6):
-            self.sheet(f"- Version {n}\n" + "- A game with a long name\n" * 1000, time.time() + 3600 * n)
+            self.sheet(f"- Version {n}\n" + "- A game with a long name\n" * 1000, noon + 60 * n)
             with mock.patch.object(not_skynet, "SETTLED", -1e9):
                 conversations.gather()
         f = next((self.home / "conversations/not-skynet").glob("sheet-*.jsonl"))

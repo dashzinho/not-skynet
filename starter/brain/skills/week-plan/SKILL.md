@@ -25,8 +25,8 @@ usually at the PC, and how last week's plan went.
 4. **Protect the empty evenings.** At least two evenings a week have nothing. Say which.
 5. **They adjust by voice.** Change it as they speak and say back only what changed. When they are happy:
    `weekplan.py set` (JSON on stdin: blocks, free, mine), show the page (week.html), and stop.
-6. **The calendar**: ask once whether the blocks should go into their calendar. On yes, create them (titles as the
-   blocks say); this is a kind of thing to note for your standing (`trust.py log calendar "week plan blocks" yes`).
+6. **The calendar**: put the blocks they agreed to into their calendar (titles as the blocks say) and say so in a clause,
+   unless `trust.py can calendar "week plan blocks"` says ask.
 
 ## During the week
 - Before a block starts you get it ready by yourself (the app sends you a note ten to thirty minutes before).

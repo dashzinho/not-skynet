@@ -1,6 +1,6 @@
-"""15 Dec 2026: the screen pilot at work (app/core/mind/pilot.js), with the real requests.js, timing.js, lane.js and guard.py,
+"""15 Dec 2026: the screen pilot at work (app/core/mind/pilot.js), with the real requests.js, timing.js, lane.js, asks.js and guard.py,
 a planner that is not a model and tools that touch nothing. Its first line is carried out while its second is still
-being written; what sends waits for his spoken yes, as the guard finds it in the record, and a tap is none; stop, the
+being written; what sends waits for his spoken yes to the question the app puts, and a tap is none; stop, the
 mouse taken back and anything else he says end it; what it cannot do goes to the conversation with a note of what was
 done and never of what was typed. Off, nothing of it exists."""
 import json, os, subprocess, sys, tempfile
@@ -16,6 +16,7 @@ fs.mkdirSync(P.data('logs'), { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 6000) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await sleep(10); return !!f(); };
 const WIN = (t, ...rows) => `Notepad - ${t}\n` + rows.map((r, i) => `${i + 1} ${r}`).join('\n');
+const CHAT = 'WhatsApp - Sam\n1 menu "File" closed\n2 edit "Search"';
 const LIST = WIN('Untitled', 'menu "File" closed', 'edit "Search"', 'button "Send"', 'button "Bold"');
 // o: { answers: [[piece, ms], ...] per turn, or text; run(argv) -> {code, out}; judge; settings }
 function world(o = {}) {
@@ -44,9 +45,9 @@ function world(o = {}) {
   const J = { L: require(path.join(root, 'app/core/engine/run/local.js')), P, settings: { pilotPlans: false, ...(o.settings || {}) }, abilities: { tool: (f) => `${P.fwd(root)}/app/features/abilities/pc/${f}` },
     s: { earState: 'standby', turnOpen: false, turnOpenAt: 0, thinking: false, lastUserText: '', lastSubmit: 0, lastOut: 0 },
     log: (m) => c.logs.push(m), on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, a) => { (hs[e] || []).slice().forEach((f) => f(a)); },
-    say: (t) => { c.said.push(t); return true; }, isSpeaking: () => false, isMuted: () => true, lastSayAt: () => 0, lastSpokenEnd: () => '', route: () => {}, send: () => {}, harness: { interrupt() {}, id: 'claude-code' }, hush() {},
+    say: (t) => { c.said.push(t); J.emit('spoken', { text: t }); return true; }, isSpeaking: () => false, isMuted: () => true, lastSayAt: () => 0, lastSpokenEnd: () => '', route: () => {}, send: () => {}, harness: { interrupt() {}, id: 'claude-code' }, hush() {},
     sessionUp: () => true, sessionReady: () => true, sendToHarness: (t) => { c.sent.push(t); J.emit('harness', { k: 'user', text: t }); }, recentSaid: () => [], queueRequest() {}, readBody() {}, runLocal() {},
-    brain: { record() {}, recentTurns: () => [], logTurn: (role, text) => { const tap = J.s.viaTap && Date.now() - J.s.viaTap < 3000; c.turns.push([role, text, tap ? 'tap' : '']); const when = new Date();
+    brain: { record() {}, recentTurns: () => [], logTurn: (role, text, { mark } = {}) => { const tap = J.s.viaTap && Date.now() - J.s.viaTap < 3000; c.turns.push([role, text, tap ? 'tap' : '']); if (mark) text = `[${mark}] ${text}`; const when = new Date();
       raw.append('turn', tap ? { role, text, via: 'tap' } : role === 'user' ? { role, text, sig: signTurn(Math.round(when.getTime() / 1000), text) } : { role, text }, when); } },
     turn: { currentTool: () => null, silence() {}, takeCutOff: () => '', hushed() {} } };
   J.L.isQuiet = () => false;
@@ -61,8 +62,10 @@ function world(o = {}) {
   };
   J.pilotSeam = { exe: 'not-real', spawn, run, ...(o.real ? {} : { judge: async (cmd) => { c.judged.push(cmd); return (o.judge || (() => ({ ok: true })))(cmd); } }) };
   for (const f of ['requests', 'lane', 'pilot', 'timing']) require(path.join(root, `app/core/mind/${f}.js`))(J);
+  if (o.real) { const every = global.setInterval; global.setInterval = () => ({}); require(path.join(root, 'app/core/engine/guard/asks.js'))(J); global.setInterval = every; }      // (a world that is over must not look for the next one's question)
   J.on('turn:timed', (l) => c.lines.push(l)); J.on('request', () => { J.s.turnOpen = true; J.s.turnOpenAt = Date.now(); });
   c.J = J; c.ask = (t, tap) => { J.emit('heard', t); if (tap) J.s.viaTap = Date.now(); else J.s.viaTap = 0; J.submit(t); };
+  c.hear = (t) => J.asking.hear(t, { score: 0.6, bar: 0.45, enrolled: true, trigger: 'followup', after: 5 });      // (ears/ear.js)
   c.over = () => until(() => !J.pilot.active());
   return c;
 }
@@ -74,7 +77,8 @@ const out = {}, pick = (c) => ({ ran: c.ran, said: c.said, sent: c.sent, timed: 
   const stages = () => { try { return fs.readFileSync(P.data('logs', 'pilot-stages.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
   out.stream.stages = stages().slice(-1)[0] || null;
   c = world({ answers: ['press #2 "Search"\ntype "secret words"\nkey tab\ndone "Typed it."'] }); c.ask('type secret words in the search box'); await c.over(); out.type = pick(c); c.J.s.lastSubmit = 0; c.ask('what did you do'); await sleep(30); out.type.next = c.sent[0];
-  c = world({ answers: ['press #2 "Search"\ntype "abc"', 'key enter'] }); c.ask('type abc in the search box'); await c.over(); out.late = pick(c);
+  c = world({ lists: [CHAT], answers: ['press #2 "Search"\ntype "abc"', 'key enter'], run: () => ({ code: 0, out: '1 done: x\n2 done: x\n\n' + CHAT }) }); c.ask('type abc in the search box'); await c.over(); out.late = pick(c);
+  c = world({ answers: ['press #2 "Search"\ntype "abc"', 'key enter\ndone "Searched."'] }); c.ask('type abc in the search box'); await c.over(); out.lateElsewhere = pick(c);
   // another window came up: the lines written for the old list are not carried out, and the new list is the next turn's
   c = world({ answers: [[['press #1 "File"\n', 5], ['press #3 "Send"\npress #4 "Bold"\n', 200]], 'press #1 "Save"\ndone "Saved."'], run: (a, c) => ({ code: 0, out: '1 done: x\n\n' + (c.ran.length === 1 ? WIN('Save as', 'button "Save"') : LIST) }) }); c.ask('press file and then save'); await c.over(); out.moved = { ...pick(c), lists: c.lists };
   c = world({ answers: ['press #1 "File"', 'press #1 "File"'], run: () => ({ code: 1, out: '1 failed: nothing named "File" in Notepad\n\n' + LIST }) }); c.ask('press file'); await c.over(); out.missed = pick(c);
@@ -113,13 +117,10 @@ const out = {}, pick = (c) => ({ ran: c.ran, said: c.said, sent: c.sent, timed: 
   // ---- the real guard: "Send" waits for a yes he SAID ----
   const R = { real: true, answers: ['press #3 "Send"\ndone "Sent."'] };
   const wait = (c) => until(() => c.J.pilot.waiting(), 8000);
-  c = world(R); c.ask('press the send button'); await wait(c); out.held = { waiting: c.J.pilot.waiting(), ran: c.ran.length, said: c.said.slice() }; await sleep(1200); c.ask('yes', true); await c.over(); out.tapped = pick(c);
-  await sleep(1100);
-  c = world(R); c.ask('press the send button'); await wait(c); await sleep(1200); c.ask('no thanks'); await c.over(); await sleep(30); out.no = pick(c);
-  await sleep(1100);
-  c = world(R); c.ask('press the send button'); await wait(c); await sleep(1200); c.J.s.lastSubmit = 0; c.ask('what is the time in Tokyo'); await sleep(50); out.else_ = { ...pick(c), active: c.J.pilot.active() };
-  await sleep(1100);
-  c = world(R); c.ask('press the send button'); await wait(c); await sleep(1200); c.ask('yes, go ahead'); await c.over(); out.yes = pick(c);
+  c = world(R); c.ask('press the send button'); await wait(c); out.held = { waiting: c.J.pilot.waiting(), ran: c.ran.length, said: c.said.slice() }; c.J.s.lastSubmit = 0; c.ask('yes', true); await c.over(); await sleep(50); out.tapped = pick(c);
+  c = world(R); c.ask('press the send button'); await wait(c); c.J.s.lastSubmit = 0; const no = c.hear('what is the time in Tokyo'); c.ask('what is the time in Tokyo'); await sleep(50); out.else_ = { ...pick(c), took: no, active: c.J.pilot.active() };
+  c = world(R); c.ask('press the send button'); await wait(c); const yes = c.hear('yes, go ahead'); await c.over(); out.yes = { ...pick(c), took: yes };
+  c = world(R); c.ask('press the send button'); await wait(c); c.hear('no thanks'); await c.over(); await sleep(30); out.no = pick(c);
   console.log(JSON.stringify(out)); process.exit(0);
 })().catch((e) => { console.log(JSON.stringify({ crashed: String(e && e.stack || e) })); process.exit(0); });
 """
@@ -157,7 +158,8 @@ def run(check):
     ty = o["type"]
     check("typed text goes in one batch with what follows it", [x[1] for x in ty["ran"]][-1].endswith("type 'secret words'; key tab"), str(ty["ran"]))
     check("...and is in no note, log or line of times", "secret words" not in json.dumps([ty["logs"], ty["timed"]]) and ty["next"].count("secret words") == 1 and "typed 12 characters" in ty["next"] and ty["next"].endswith("what did you do"), ty["next"])
-    check("an Enter that comes after the text's own batch is not pressed: handed back", not any("enter" in x[1] for x in o["late"]["ran"]) and len(o["late"]["sent"]) == 1 and "Enter" in o["late"]["sent"][0], str(o["late"]))
+    check("where Enter sends, one that comes after the text's own batch is not pressed: handed back", not any("enter" in x[1] for x in o["late"]["ran"]) and len(o["late"]["sent"]) == 1 and "Enter" in o["late"]["sent"][0], str(o["late"]))
+    check("...in any other window it is a key like the rest", o["lateElsewhere"]["ran"][-1][1] == "key enter" and o["lateElsewhere"]["said"] == ["Searched."], str(o["lateElsewhere"]))
     m = o["moved"]
     check("another window came up: nothing written for the old list is done there", [x[1] for x in m["ran"]] == ["press 'File'", "press 'Save'"] and m["ran"][1][3] == "Save as" and m["said"] == ["Saved."], str(m["ran"]))
     check("...and the list the batch brought back is used, with no second look", m["lists"] == 1, str(m["lists"]))
@@ -205,12 +207,12 @@ def run(check):
     check("'stop' ends it at once, the tool at work too, and nothing follows", st["active"] is False and st["killed"] is True and len(st["ran"]) == 1 and st["said"] == [] and st["sent"] == [], str(st))
     check("something else said: it ends and the mind gets his words", len(o["other"]["ran"]) == 1 and len(o["other"]["sent"]) == 1 and o["other"]["sent"][0].endswith("tell me about the weather today"), str(o["other"]))
     check("what is posted to the app is not for it", o["api"] == {"made": 0, "sent": 1}, str(o["api"]))
-    check("the real guard holds Send: nothing is pressed, and he is asked", o["held"]["waiting"] is True and o["held"]["ran"] == 0 and "Send" in o["held"]["said"][0] and o["held"]["said"][0].endswith("Shall I?"), str(o["held"]))
-    check("a TAPPED yes presses nothing", o["tapped"]["ran"] == [] and "hear you say yes" in o["tapped"]["said"][-1], str(o["tapped"]))
+    check("the real guard holds Send: nothing is pressed, and the app asks, once", o["held"]["waiting"] is True and o["held"]["ran"] == 0 and len(o["held"]["said"]) == 1 and o["held"]["said"][0].startswith("Press Send"), str(o["held"]))
+    check("a TAPPED yes presses nothing", o["tapped"]["ran"] == [] and ["user", "yes", "tap"] in o["tapped"]["turns"] and "Sent." not in o["tapped"]["said"], str(o["tapped"]))
     check("a no presses nothing, and is in the record as his word", o["no"]["ran"] == [] and ["user", "no thanks", ""] in o["no"]["turns"] and o["no"]["sent"] == [], str(o["no"]))
-    check("anything else is a new request, and the press is dropped", o["else_"]["ran"] == [] and o["else_"]["active"] is False and len(o["else_"]["sent"]) == 1, str(o["else_"]))
+    check("anything else is a new request, and the press is dropped", o["else_"]["ran"] == [] and o["else_"]["took"] is False and o["else_"]["active"] is False and len(o["else_"]["sent"]) == 1, str(o["else_"]))
     y = o["yes"]
-    check("a yes he SAID lets that one command through", [x[1] for x in y["ran"]] == ["press 'Send'"] and y["said"][-1] == "Sent." and y["sent"] == [], str(y))
+    check("a yes he SAID lets that one command through", y["took"] is True and [x[1] for x in y["ran"]] == ["press 'Send'"] and y["said"][-1] == "Sent." and y["sent"] == [], str(y))
     g = subprocess.run([sys.executable, "-c", "import notskynet_paths; import screenrisk as R; g = R.grant(); print(bool(g), bool(g and g.covers('Send')), bool(g and g.covers('Pay')))"], capture_output=True, text=True, timeout=30,
                        env={**env, "PYTHONPATH": os.path.join(ROOT, "app", "core", "engine", "settings")})
     check("...and the tool itself finds that same yes, for Send and nothing else", g.stdout.split() == ["True", "True", "False"], g.stdout + g.stderr[-300:])

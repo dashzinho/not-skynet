@@ -5,7 +5,7 @@
   update.py apply      only after he said yes to what `check` reported (checked in his own record, like any action):
                        fast-forward only (his local changes are never overwritten), the app's and the Python
                        packages re-synced if their lock file changed, the self-test run; if anything fails, the exact
-                       previous version is put back. It never restarts: say it is ready and ask before restarting.
+                       previous version is put back. It never restarts by itself: that is the next step.
   update.py packages   adds the Python packages that this version needs and this PC lacks (engine/run/cure.js)
 Options: --repo PATH (default: this Assistant), --test "command" (default: the self-test), --remote origin.
 Prints one line of JSON."""
@@ -56,7 +56,9 @@ def check(repo, remote):
         r["can_apply"] = True
         with open(state_file(), "w", encoding="utf-8") as f:
             json.dump({"at": time.time(), "head": git(repo, "rev-parse", "HEAD")[1], "upstream": up, "new": r["new"]}, f)
-        r["next"] = "say what is new in a sentence, ask if he wants it; only after his yes: update.py apply"
+        import consent
+        consent.note_ask("update", text="Install the update?", key="update.py", acts=[{"kind": "install", "target": ""}], after="turn")
+        r["next"] = "say what is new in a sentence and end your turn: the app asks him; only after his yes: update.py apply"
     return r
 
 
@@ -96,9 +98,6 @@ def apply(repo, test_cmd):
         return {"ok": False, "why": "I can only take his yes while the app is running me: start the app and ask him there"}
     import consent
     yes, words = consent.answered_yes_since(pend["at"], mine=lambda key: "update.py" in key)
-    if not yes and consent.said_yes(words):
-        consent.note_ask("update", text="Install the update?", key="update.py")       # (asked last from here: the next yes is to this)
-        return {"ok": False, "why": f"his yes ({words[:60]!r}) answered another question, asked since the check: ask him about the update by itself, then apply"}
     if not yes:
         return {"ok": False, "why": "he has not said yes to the update" + (f" (he said: {words[:60]!r})" if words else "")}
     os.remove(state_file())
@@ -158,7 +157,7 @@ def apply(repo, test_cmd):
         steps.append(f"self-test: {last[0][:80]}")
     _, now, _ = git(repo, "rev-parse", "--short", "HEAD")
     return {"ok": True, "from": head[:7], "to": now, "changes": len(changed), "steps": steps,
-            "next": "it is ready: ask him whether to restart now (app/core/engine/run/restart.ps1 -Reason update)"}
+            "next": "it is ready: say so and restart, with no new question (app/core/engine/run/restart.ps1 -Reason update)"}
 
 
 if __name__ == "__main__":

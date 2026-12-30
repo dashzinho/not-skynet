@@ -2,8 +2,8 @@
 put beside whatever they asked next, with "answer first, then say it" (replies.js, watch.js) or "before anything else"
 (schedule.js), and the replies opened with it. Here, with the real replies.js, schedule.js, watch.js and tray.js: a
 request carries nothing of what was kept; it waits in the queue (mind/tray.js), and comes in the pause after the
-answer, once, or when they ask what there is. What the nightly review says of its own fixes goes nowhere: their record
-says it (tests/cases/only_fixes_that_wait.py). And the first start of an instance from before that record."""
+answer, once, or when they ask what there is. What the nightly review says of its own fixes goes nowhere: the
+framework is changed by a person, and what it needs is on a list they can ask for."""
 import json, os, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -117,14 +117,6 @@ const out = {};
 })().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack || e).slice(0, 700) })); process.exit(0); });
 """
 
-FIRST_START = r"""const path = require('path'), fs = require('fs'), root = process.argv[1];
-const P = require(path.join(root, 'app/core/engine/settings/paths.js')), I = require(path.join(root, 'app/core/engine/run/instance.js'));
-const logs = []; I.ensure(P, (m) => logs.push(m)); I.ensure(P, (m) => logs.push(m));
-const files = (d) => fs.existsSync(d) ? fs.readdirSync(d) : [];
-console.log(JSON.stringify({ rec: fs.readFileSync(P.data('fixes.json'), 'utf8'), note: fs.readFileSync(P.data('upkeep', 'selfreview-latest.md'), 'utf8'), kept: files(path.join(P.data('backups'), 'before-fixes-record')), said: logs.filter((l) => /offers nothing any more/.test(l)).length }));
-"""
-
-
 def node(js, *a, **env):
     r = subprocess.run(["node", "-e", js, ROOT, *a], capture_output=True, text=True, cwd=ROOT, encoding="utf-8", timeout=90, env={**os.environ, **env})
     try:
@@ -184,20 +176,3 @@ def run(check):
           "do it, and its result is your first sentence" in ins and "opens a reply; it waits for a pause" in ins, "")
     check("no part puts a line in front of a request that is to be told before anything else",
           not any("before anything else.]" in src("app", *d.split("/"), f) for d in ("core/mind", "features/presence", "features/reminders", "features/screen", "core/engine/run", "core/engine/guard", "core/engine/plugs") for f in os.listdir(os.path.join(ROOT, "app", *d.split("/"))) if f.endswith(".js")), "")
-
-    # ---- an instance from before the record of fixes ----
-    home = tempfile.mkdtemp(prefix="assistant-before-fixes-")
-    for d in ("config", "state", os.path.join("brain", "upkeep"), os.path.join("brain", "tracking")):
-        os.makedirs(os.path.join(home, d))
-    ver = json.loads(subprocess.run(["node", "-e", "console.log(require(process.argv[1]).VERSION)", os.path.join(ROOT, "app", "core", "engine", "run", "instance.js")], capture_output=True, text=True, env={**os.environ, "NOTSKYNET_HOME": home}).stdout.strip() or "4")
-    with open(os.path.join(home, "config", "instance.json"), "w", encoding="utf-8") as f:
-        json.dump({"version": ver, "seedSkills": []}, f)
-    with open(os.path.join(home, "brain", "upkeep", "selfreview-latest.md"), "w", encoding="utf-8", newline="") as f:
-        f.write("# Self-review\n\nWaiting (not re-tested): the lamp fix.\n\nStatus: pending\n")
-    with open(os.path.join(home, "brain", "tracking", "open-items.json"), "w", encoding="utf-8") as f:
-        json.dump([{"key": "radio-spike", "problem": "The radio restarts", "status": "closed", "how": "dropped", "needs_him": True, "closed": "2026-12-01", "note": "leave it"},
-                   {"key": "was-nothing", "problem": "A noise", "status": "closed", "how": "dropped", "closed": "2026-12-01"}, {"key": "lamp-dim", "problem": "The lamp is dim", "status": "open"}], f)
-    f = node(FIRST_START, NOTSKYNET_HOME=home)
-    check("the first start of an older instance begins a record in which nothing waits, and their no from before is in it", not f.get("error") and [(x["key"], x["state"], x["why"]) for x in json.loads(f["rec"])["fixes"]] == [("radio-spike", "refused", "leave it")], str(f)[:600])
-    check("...its last self-review offers nothing any more, a copy of it is kept, and it is done once",
-          "pending" not in f.get("note", "pending") and "Nothing in it waits" in f.get("note", "") and f.get("kept") == ["selfreview-latest.md"] and f.get("said") == 1 and f.get("note", "").count("older than the record") == 1, str(f)[:600])

@@ -4,7 +4,7 @@
 //   "automatic mode"   the watcher decides (the default; app/core/engine/run/resources.py): while a game is open he yields to it,
 //                      and voice and hearing leave the card after a minute unused. "Game mode" was a mode of its own
 //                      until 27 Dec 2026; the words now give this one.
-//   "go to sleep"      idle at once (engine/run/idle.js): nearly off until "Hey Assistant"
+//   "go to sleep"      idle at once (engine/run/idle.js): asleep until "Wake up, Assistant"
 // The mode is kept across restarts (settings.resourceMode). Whenever his state is not the plain normal one (a game
 // in front, the twin speaking, idle, a mode), every request tells him in one bracket line, so he can explain it and
 // never pretends otherwise. Offers J.pcmode: { set(mode), state(), line() }.
@@ -26,8 +26,8 @@ module.exports = function pcmode(J) {
   if (settings.resourceMode === 'game') settings.resourceMode = undefined;   // held on before it went
   write(settings.resourceMode || 'auto');                 // the watcher reads it
 
-  function set(mode) {
-    if (mode === 'idle') { J.idleMode && J.idleMode.sleep(); return `Going quiet. ${J.P.assistant ? `Say hey ${J.P.assistant()}` : 'Call me'} when you need me.`; }
+  function set(mode, o) {
+    if (mode === 'idle') { J.idleMode && J.idleMode.sleep(o); return `Going to sleep. Say wake up${J.P.assistant ? `, ${J.P.assistant()},` : ''} when you need me.`; }
     if (!LINES[mode]) return null;
     const said = mode; if (mode === 'game') mode = 'auto';
     settings.resourceMode = mode === 'auto' ? undefined : mode; J.save();

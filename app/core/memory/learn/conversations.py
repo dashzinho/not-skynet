@@ -19,14 +19,14 @@ import time
 from collections import Counter
 from datetime import datetime, timedelta
 
-from . import arrange, checks, computer, feed, found, health, intake, links, lookup, measure, projects, settings, shape, still, store, tend, worker, write
+from . import arrange, checks, computer, feed, found, health, intake, links, lookup, mains, measure, projects, settings, shape, still, store, tend, worker, write
 from .keys import hide
 
 MOST = 60_000                   # characters read at once
 AGAIN = 600                     # seconds after a reading in which nobody can ask for another
 TRIES, WAIT = 5, 900            # only what is wrong with the conversation itself uses up a try
 AWAY = (WAIT, 3600, 7200, 14400)        # seconds until the AI is asked again when it does not answer, longer each time
-PARTS = ("tend", "still", "arrange", "shape", "links")          # of the upkeep, in this order
+PARTS = ("tend", "still", "arrange", "shape", "mains", "links")          # of the upkeep, in this order
 LATER = 7 * 86400               # seconds after which one that was set aside is tried again
 HEARD = 20_000                  # messages of a tool that are known again
 
@@ -269,12 +269,16 @@ def tidy(most, tell=print, ask=None):
 
 
 def _listed(tell=lambda line: None):
-    """Every project on its one page (projects.py), as they are now. Not a part of the upkeep: undo() does not take it
+    """Every project on its one page (projects.py), and the list on each main page (mains.py), as they are now. Not a part of the upkeep: undo() does not take it
     back, as it does not take back what was seen on this computer."""
     try:
         projects.night()
     except Exception as e:      # (another night)
         tell(f"Projects: could not be listed ({type(e).__name__}: {str(e)[:120]})")
+    try:
+        mains.refresh()
+    except Exception as e:
+        tell(f"Main pages: their lists could not be kept in step ({type(e).__name__}: {str(e)[:120]})")
 
 
 def _viewed(tell):
@@ -305,7 +309,7 @@ def _upkeep(tell, ask, most=tend.PAGES, n=None):
                 tell(f"Shape: {' and '.join(wider)}, for a better overview")
         except write.Busy:          # (another night)
             pass
-    do = {"tend": lambda: tend.night(tell, ask, most), "still": lambda: still.night(ask, tell), "arrange": arranged, "shape": shaped, "links": lambda: links.night(ask, tell)}
+    do = {"tend": lambda: tend.night(tell, ask, most), "still": lambda: still.night(ask, tell), "arrange": arranged, "shape": shaped, "mains": lambda: mains.night(ask, tell), "links": lambda: links.night(ask, tell)}
     for part in PARTS:
         if did.get(part) == evening:
             continue
@@ -504,9 +508,9 @@ def _done(f, used, to="read"):
 
 
 def _headed_and_changed(commit):
-    """Whether it gave a page headings and the page is another one now. Git would take them back without a word, and with
+    """Whether it gave a page headings, or made a main page, and the page is another one now. Git would take them back without a word, and with
     them bring back a line that was taken out since, or leave a new one without its heading. No fact hangs on them: they stay."""
-    if not write.git("show", "-s", "--format=%s", commit)[1].startswith(arrange.MARK):
+    if not write.git("show", "-s", "--format=%s", commit)[1].startswith((arrange.MARK, mains.MARK)):
         return False
     pages = [p for p in write.git("show", "--format=", "--name-only", commit)[1].splitlines() if p != "index.md"]
     return not write.git("diff", "--quiet", commit, "--", *pages)[0]

@@ -470,8 +470,8 @@ function create(J) {
   // One routine, beside the conversation (mind/side.js): its own process, no conversation, no record of its own in
   // the sessions folder (so it is never taken for the session), the same guards, and nobody to answer it.
   // lean: the tools it is not given (default: those a walled routine never needs). self: a run started for a change
-  // to himself (mind/workers.js): its memory is open, so it is given no web and no connector, and it alone may
-  // use change.py (NOTSKYNET_SELF, read by the guard).
+  // to himself (mind/workers.js): its memory is open, so it is given no web and no connector
+  // (NOTSKYNET_SELF, read by the guard).
   function side({ text, promptFile, model, wall, timeoutMs, onDone, env: more, onData, lean: leanOpt, self: selfRun }) {
     if (!exe) return null;
     const p = provider();

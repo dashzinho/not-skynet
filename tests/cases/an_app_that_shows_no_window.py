@@ -9,11 +9,11 @@ sys.path.insert(0, os.path.join(ROOT, "app", "core", "engine", "settings"))
 
 JS = r"""
 const path = require('path'), fs = require('fs'), os = require('os'), root = process.argv[1], dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asks-'));
-const hs = {}, over = []; const J = { P: { data: (f) => path.join(dir, f || '') }, log() {}, on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, d) => { if (e === 'ask:over') over.push(d.at); } };
+const hs = {}, over = []; const J = { s: {}, say: () => false, hush() {}, isSpeaking: () => false, sendRequest() {}, brain: { logTurn() {} }, P: { data: (f) => path.join(dir, f || ''), person: () => ({ He: 'They', his: 'their', His: 'Their' }) }, log() {}, on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, d) => { if (e === 'ask:over') over.push(d.at); } };
 require(path.join(root, 'app/core/engine/guard/asks.js'))(J);
-const put = (at) => { fs.writeFileSync(J.P.data('ask-pending.json'), JSON.stringify({ at, until: Date.now() / 1000 + 900, source: 'guard', what: 'kill a program' })); J.pendingAsk.look(); };
+const put = (at) => { fs.writeFileSync(J.P.data('ask-pending.json'), JSON.stringify({ at, until: Date.now() / 1000 + 900, source: 'guard', what: 'uninstall', text: 'Uninstall Kestrel?', acts: [{ kind: 'uninstall', target: 'Kestrel' }] })); J.pendingAsk.look(); };
 put(5); fs.unlinkSync(J.P.data('ask-pending.json')); J.pendingAsk.look();
-put(6); hs.heard.forEach((f) => f('no, leave it'));
+put(6); J.asking.typed('no, leave it');
 fs.rmSync(dir, { recursive: true, force: true }); console.log(JSON.stringify(over)); process.exit();
 """
 

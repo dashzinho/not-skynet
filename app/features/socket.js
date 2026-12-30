@@ -28,9 +28,10 @@ module.exports = function socket(J) {
   function take(text, more = {}) {
     text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, MOST);
     if (!text) return false;
-    J.emit('heard', text);                     // (a no takes the waiting question away: engine/guard/asks.js)
-    const ask = J.pendingAsk && J.pendingAsk();
-    if (ask && J.offerTests && J.offerTests.YES_ONLY.test(text)) { J.log('a yes that was not said to his own ears: the press on the card is asked for'); J.say('For that one, press Yes on the card on my screen.', { interrupt: false }); return true; }
+    J.emit('heard', text);
+    const is = J.asking && J.asking.typed(text);
+    if (is === 'no') return true;
+    if (is === 'yes') { J.log('a yes that was not said to his own ears: the press on the card is asked for'); J.say('For that one, press Yes on the card on my screen.', { interrupt: false }); return true; }
     J.s.viaTap = Date.now();
     J.submit(text, more);
     return true;

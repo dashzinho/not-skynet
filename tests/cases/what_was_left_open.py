@@ -94,14 +94,15 @@ def run(check):
         check("a paragraph that merely holds such a word is no button", code == 0, f"{code} {t[:200]}")
         hints.clear()
         w = W([S.N(50008, "Items", pats=set(), kids=[S.N(50007, "holiday", pats={"select"}, rect=(300, 300, 400, 340))])], app="explorer.exe"); code, t = go(w, "double 250,220 'holiday'", True)
-        check("a double-click on something of a folder or the desktop opens or runs it: their yes first", code == 2 and not w.did and ("holiday", batch.OPENS) in hints, f"{code} {w.did} {hints} {t[:200]}")
+        check("a double-click on something of a folder opens it with no question", code == 0 and len(w.did) == 1, f"{code} {w.did} {hints} {t[:200]}")
         w = W([S.N(50008, "Items", pats=set(), kids=[S.N(50007, "holiday", pats={"select"}, rect=(300, 300, 400, 340))])], app="explorer.exe"); code, t = go(w, "click 250,220 'holiday'", True)
         check("...one click only chooses it, and is not held", code == 0 and len(w.did) == 1, f"{code} {t[:200]}")
         w = W(there=[{"name": "setup.exe", "kind": None, "type": 50020, "password": False}]); code, t = go(w, "double 250,220 'installer'", True)
         check("a double-click on a thing named as a program is, in any window", code == 2 and not w.did, f"{code} {w.did}")
         w = W(there=[{"name": "Level 3", "kind": "item", "type": 50007, "password": False}]); code, t = go(w, "double 250,220 'level three'", True)
         check("a double-click in a game or a drawing is not held", code == 0 and len(w.did) == 1, f"{code} {t[:200]}")
-        check("opens(): by the name and by where it is", batch.opens("Explorer.EXE", [{"name": "x", "kind": "item"}]) and batch.opens("a", [{"name": "run me.BAT", "kind": None}]) and not batch.opens("explorer.exe", [{"name": "Start", "kind": "button"}]) and not batch.opens("explorer.exe", []))
+        check("opens(): a program by its name, or what may be one among what was downloaded", batch.opens("Explorer.EXE", [{"name": "setup", "kind": "item"}], "Downloads") and not batch.opens("Explorer.EXE", [{"name": "tickets.pdf", "kind": "item"}], "Downloads")
+              and not batch.opens("Explorer.EXE", [{"name": "x", "kind": "item"}], "Pictures") and batch.opens("a", [{"name": "run me.BAT", "kind": None}]) and not batch.opens("explorer.exe", [{"name": "Start", "kind": "button"}]) and not batch.opens("explorer.exe", []))
 
         # ---- a picture holds nothing of a window lying over this one ----
         im = look.blank(Image.new("RGB", (800, 600), "white"), (100, 100, 900, 700), [(500, 300, 700, 500)])

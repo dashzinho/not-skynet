@@ -76,39 +76,6 @@ const J = require('./app/core/engine/run/context').create(); J.log('tts stderr T
 setTimeout(() => console.log(JSON.stringify(fs.readFileSync(J.P.LOG, 'utf8').trim().split('\n').length)), 300);""")
     check("a message of several lines is written as one log line", o == 2, str(o or err))
     check("the weekly clean-up no longer cuts the log the review reads to 200 lines", "trim(P.LOG" not in src("app", "core", "engine", "run", "cleanup.py"), "")
-    import fixguard as FG
-    thin, full = {"requests": 0, "wakes": 0, "wake miss %": 0.0, "rejected %": 0.0}, {"requests": 272, "wakes": 87, "wake miss %": 8.0, "rejected %": 10.2}
-    check("a merge is not judged worse against a baseline taken on too little use (a trimmed log, a fresh instance)", FG.worse(thin, full) == [], str(FG.worse(thin, full)))
-    import subprocess, tempfile
-    with tempfile.TemporaryDirectory() as td:
-        g = lambda *a: subprocess.run(["git", "-C", td, "-c", "user.name=t", "-c", "user.email=nobody", *a], capture_output=True, text=True).stdout.strip()
-        def put(path, text, msg):
-            os.makedirs(os.path.dirname(os.path.join(td, path)), exist_ok=True)
-            open(os.path.join(td, path), "w").write(text)
-            g("add", "-A"); g("commit", "-q", "-m", msg)
-            return g("rev-parse", "HEAD")
-        g("init", "-q")
-        c0 = put("app/core/mind/a.py", "1", "start")
-        c1 = put("app/core/evolve/selfreport.py", "2", "a change to the report only")
-        put("tests/cases/x.py", "2", "and its test")
-        c2 = g("rev-parse", "HEAD")
-        c3 = put("app/features/ears/listen.py", "3", "a change to the ears")
-        c4 = put("app/features/voice/say.py", "4", "someone else changed the voice later")
-        root, FG.ROOT = FG.ROOT, td
-        try:
-            bad = ["rejected % 0 -> 18.2", "corrections /100 3.4 -> 10.9"]
-            check("a change to the health report and a test is not blamed for wake-ups rejected or for corrections", FG.cause({"before": c0, "after": c2}, bad, c2) == ([], []), str(FG.cause({"before": c0, "after": c2}, bad, c2)))
-            check("a change to the ears can be, when nothing else that can was changed since", FG.cause({"before": c2, "after": c3}, bad, c3) == (bad, []), str(FG.cause({"before": c2, "after": c3}, bad, c3)))
-            check("and is not undone by itself once something else that can move the rate landed after it", FG.cause({"before": c2, "after": c3}, bad, c4) == ([], bad), str(FG.cause({"before": c2, "after": c3}, bad, c4)))
-        finally:
-            FG.ROOT = root
-    fgs = open(os.path.join(os.path.dirname(FG.__file__), "fixguard.py"), encoding="utf-8").read()
-    check("an undo after which the self-test fails is taken back", 'git("reset", "--keep", head)' in fgs and "so I took the undo back" in fgs, "")
-    check("nor on one missed wake-up of two", FG.worse({"requests": 60, "wakes": 40, "wake miss %": 8.8}, {"requests": 12, "wakes": 2, "wake miss %": 50.0}) == [], "")
-    check("two false cut-ins in forty requests are not a rate that undoes a release", FG.worse({"requests": 116, "wakes": 35, "false cut-ins /100": 0.0}, {"requests": 42, "wakes": 30, "false cut-ins /100": 4.8}) == [], "")
-    check("ten of them in a hundred are", FG.worse({"requests": 116, "wakes": 35, "false cut-ins /100": 0.0}, {"requests": 100, "wakes": 30, "false cut-ins /100": 10.0}) != [], "")
-    check("a merge that changed the safety checks is never undone by the night run", "if safety or went:" in fgs and FG.MOVES[0] == "app/core/engine/run/moved.js" and "app/core/engine/guard/guard" in str(FG.SAFETY) and fgs.index("if safety or went:") < fgs.index('git("revert", "--no-edit", "-m"'), "")
-    check("a real worsening is still seen", FG.worse({"requests": 60, "wakes": 40, "wake miss %": 5.0}, {"requests": 60, "wakes": 40, "wake miss %": 30.0}) != [], "")
     # counting: only what the listener or the app itself reports
     home = tempfile.mkdtemp(prefix="assistant-count-")
     os.makedirs(os.path.join(home, "state", "logs"))
@@ -180,7 +147,7 @@ setTimeout(() => { const t = fs.readFileSync(J.P.LOG, 'utf8').trim().split('\n')
     items[0]["nights"] = ["2026-11-20", "2026-11-21"]
     json.dump(items, open(f, "w", encoding="utf-8"))
     c = py(home, oi, "seen", "guard-chained-bash", "", "--evidence", "again")
-    check("the third night it must not wait any longer", c.get("nights") == 3 and c.get("due") is True and "failing test" in c.get("say", ""), str(c))
+    check("the third night it must not wait any longer", c.get("nights") == 3 and c.get("due") is True and "Settle it tonight" in c.get("say", ""), str(c))
     d = py(home, oi, "seen", "idle-after-5", "he asked for idle after five minutes", "--needs", "him")
     due = py(home, oi, "due")
     check("what waits for his decision is due at once", d.get("due") is True and {x["key"] for x in due.get("due", [])} == {"guard-chained-bash", "idle-after-5"}, str(due))

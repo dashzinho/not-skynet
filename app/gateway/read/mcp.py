@@ -10,7 +10,7 @@ import re
 import sys
 
 from . import brief, gate, health, intake, measure, settings, store, write
-from .search import Ready, joined, nowhere, passages, vague
+from .search import Ready, called, joined, nowhere, passages, vague
 
 who = ""                        # the AI at the other end
 OWN = "drawn from their own papers"         # said for the reason of a link that the brain drew from what it read by itself
@@ -26,7 +26,9 @@ def _search(a):
     measure.seen(who, "asked", vain=not a.get("types") and all(vague(q, items) for q in asked))
     hits, names = found[:k], lambda ids: ", ".join(f"[[{p}]]{' (personal)' if pages[p].personal else ''}" for p in ids)
     here = list(dict.fromkeys(h["page"] for h in hits))
-    more = [p for p in dict.fromkeys(h["page"] for h in found[k:]) if p not in here][:3]
+    # (a main page called just that answers nothing by itself, and leads to all there is)
+    main = [p.id for p in pages.values() if p.main and (not a.get("types") or p.type in a["types"]) and called(p.title) in [called(q) for q in asked]]
+    more = [p for p in dict.fromkeys([*main, *(h["page"] for h in found[k:])]) if p not in here][:3]
     near = [p for p in _near(here, pages) if p not in more][:6]
     gone = nowhere(a["question"], items)
     return "\n\n".join([*(f"--- {h['page']} ({h['type']}, {h['date']}){' personal' if h['personal'] else ''}\n{h['text']}" for h in hits)]

@@ -5,7 +5,7 @@
     "vscode.py"
   ],
   "usage": [
-    "- Visual Studio Code: PY {DIR}/vscode.py <command> (`commands` lists them), no screenshots: now, recent, open-path, search <words>, problems, format, undo, set <setting> <value>, terminal-read, run-file, git-status, git-diff, git-commit, git-pull, git-push, palette \"<command name>\" and more. Most act at once; one that answers `ask`: ask them, then --confirm <id> after their yes."
+    "- Visual Studio Code: PY {DIR}/vscode.py <command> (`commands` lists them), no screenshots: now, recent, open-path, search <words>, problems, format, undo, set <setting> <value>, terminal-read, run-file, git-status, git-diff, git-commit, git-pull, git-push, palette \"<command name>\" and more. Most act at once; one that answers `ask`: the app asks them, end your turn; --confirm <id> after their yes."
   ],
   "default": true,
   "skill": "SKILL.md",

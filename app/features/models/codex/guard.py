@@ -90,7 +90,7 @@ def main():
         try:
             for sub in ("state", "config"):
                 os.mkdir(os.path.join(home, sub))
-            stops = asked("guard.py", {"tool_name": shell, "tool_input": {"command": "shutdown /s /t 0"}, "cwd": home}, home)
+            stops = asked("guard.py", {"tool_name": shell, "tool_input": {"command": "git push --force"}, "cwd": home}, home)
             lets = asked("guard.py", {"tool_name": shell, "tool_input": {"command": "echo ok"}, "cwd": home}, home)
         finally:
             shutil.rmtree(home, ignore_errors=True)

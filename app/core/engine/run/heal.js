@@ -36,7 +36,7 @@ class Healer {
   // entry of the schedule missed while the PC was off, a routine that did not finish. It is written down for the
   // nightly review like a repair, but it is not one: it does not count towards a part "failing" or resting, and not
   // in the health report's self-repairs (15 Dec 2026: those were most of the rows, and that rate is one a merged fix
-  // is judged by and can be undone for: evolve/fixguard.py).
+  // was judged by).
   incident(part, why, action, opts = {}) {
     const t = this.now(), repair = opts.repair !== false;
     this.recent = this.recent.filter((r) => t - r.t < 3600e3);

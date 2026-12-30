@@ -94,7 +94,7 @@ def run(check):
     # ---- long work: one rule, referred to elsewhere ----
     rule = line("- LONG WORK goes to the background")
     check("long work is routed by one rule: a helper for the browser, the screen, a login or a question; a worker for the rest",
-          "goes to a background helper (the Agent tool with run_in_background: true)" in rule and "work on your own code to a worker with --self" in rule
+          "goes to a background helper (the Agent tool with run_in_background: true)" in rule and "work on your own abilities and skills to a worker with --self" in rule
           and "a tool or watch that reads the web, or a --self job that stopped for it, goes to a background helper at once" in rule      # (29 Dec 2026: match alerts were asked for, given to a --self run, refused the web and left at that)
           and "a shell to a worker with --shell" in rule and "any other long look-up, research or comparison to a worker" in rule and ins.count("run_in_background") == 1, rule[:200])
     check("...and the other places refer to it instead of saying it their own way",
@@ -112,7 +112,7 @@ def run(check):
     check("a skill's description is its trigger, short", len(descs) >= 13 and not long, str(long))
     check("...and still says when: the names of the routines and their words",
           '"Daily round"' in descs["daily-round"] and '"Inbox watch"' in descs["inbox-watch"] and '"Message watch"' in descs["message-watch"] and "[First awakening]" in descs["first-awakening"]
-          and "good morning" in descs["arrival-briefing"] and "good night" in descs["my-evening"] and "plan my week" in descs["week-plan"] and "keep last night's fixes" in descs["self-improve"], "")
+          and "good morning" in descs["arrival-briefing"] and "good night" in descs["my-evening"] and "plan my week" in descs["week-plan"] and "what could go in the framework" in descs["self-improve"], "")
 
     # ---- the whole prompt of a fresh instance ----
     r = subprocess.run(["node", "-e", JS, ROOT], capture_output=True, text=True, encoding="utf-8", errors="replace", env=dict(os.environ, NOTSKYNET_HOME=tempfile.mkdtemp(prefix="assistant-slim-")), cwd=ROOT, timeout=120)

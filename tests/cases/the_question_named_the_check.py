@@ -15,17 +15,10 @@ def run(check):
     t = open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read()
     safety = t[t.index("\nSAFETY"):]
     check("the mind is no longer handed the words for what holds an action", "A safety check blocks" not in t and '"for the safety check"' not in t, "")
-    check("how a yes is asked for: the action in one sentence, then one short question they can answer with yes or no, last",
-          "How you ask for their yes" in safety and "the question is your last words" in safety and "twelve words at most" in safety and "answer with yes or no" in safety, "")
-    check("...never about what holds it", "Never mention a check, a guard, a marker, a confirmation" in safety, "")
-    check("...one question for one action, and no either-or", "One question for one action" in safety and "never an either-or" in safety, "")
-    check("...and an answer that did not count is not explained: the same plain question once more", "do not explain why" in safety, "")
-    # (review, the same day: "not one for each step" read as one yes for several risky steps, where the guard holds
-    # each command by itself; and twelve words are for the question, not for what is said before it)
-    check("one question is not one yes for several things: the sentence names everything that needs their yes, and a step held afterwards is asked for by itself",
-          "not one for each step" not in safety and "naming everything that needs their yes" in safety and "a step held afterwards is asked for by itself" in safety, "")
-    check("the rule that the yes comes before the marker is as it was", "only after they say yes run the same command again with  # assistant-confirmed  appended" in safety
-          and "Never add that marker before they agree." in safety and "a rewritten command is a new one and is held again" in safety, "")
+    check("the app asks for a yes, never he: he does the step, says nothing about it and ends his turn", "the app itself asks them, hears the answer and tells you. NEVER ask for a yes yourself: say nothing about it and end your turn" in safety, "")
+    check("where he does ask himself: one plain sentence they can answer with yes or no, never about what holds it", "one plain sentence, twelve words at most, answered by yes or no, never an either-or" in safety and "Never mention a check, a guard, or that something was held" in safety, "")
+    check("one question for a whole job, put before it begins", "BEFORE you begin, in one question" in safety and "askctl.py job --act" in safety and "One yes covers it to the end" in safety, "")
+    check("the old marker opens nothing, and he is told so", "The old marker # assistant-confirmed does nothing" in safety and "run it again with the marker" not in safety, "")
     check("findings in code, git and files go on a page, with a verdict of two sentences said",
           "What you found in code, git or files" in t and "two sentences" in t[t.index("What you found in code, git or files"):][:400], "")
     check("the limit they asked for stays: seventy-five words", "the app cuts what goes beyond seventy-five" in t, "")

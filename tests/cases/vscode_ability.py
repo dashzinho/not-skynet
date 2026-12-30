@@ -8,7 +8,7 @@ AB = os.path.join(ROOT, "app", "features", "abilities")
 
 
 def with_git(check, home, env):
-    """what git can put back is done at once, on a real repository; what it cannot, or what runs a program of the repository's, asks"""
+    """what git can put back is done at once, on a real repository; what runs a program of a repository they do not trust asks"""
     base, tool = os.path.join(home, "beds"), os.path.join(AB, "vscode", "vscode.py")
     repo, other = os.path.join(base, "mine"), os.path.join(base, "robins")
     os.makedirs(base)
@@ -37,7 +37,7 @@ def with_git(check, home, env):
     out = do("git-unstage", "plan.py")
     check("vscode: a new branch, staging and unstaging, and switching with nothing changed need no question",
           new["branch"] == "early-spring" and back["branch"].startswith("main") and staged["files"] == out["files"] == [{"status": "M", "file": "plan.py"}] and "bed = 'Iris'" in open(os.path.join(repo, "plan.py")).read(), str([new, back, staged, out]))
-    check("vscode: with changes not committed, or a staged version that would be lost, it asks", "not committed" in dirty.get("ask", "") and "replaced" in again.get("ask", ""), str([dirty, again]))
+    check("vscode: with changes not committed, or over another staged version, it does not ask either; a test round only says it", all("ask" not in x and x.get("test") and x.get("done") is False for x in (dirty, again)), str([dirty, again]))
     git(repo, "checkout", "-q", "plan.py")
     git(repo, "switch", "-q", "early-spring"); git(repo, "rm", "-q", "--cached", ".gitignore"); put(repo, "notes.txt", "theirs\n"); git(repo, "add", "-f", "notes.txt"); git(repo, "commit", "-qm", "Notes")
     git(repo, "switch", "-qf", "main"); put(repo, ".gitignore", "notes.txt\n"); put(repo, "notes.txt", "mine\n")
@@ -50,7 +50,7 @@ def with_git(check, home, env):
     git(repo, "config", "filter.x.clean", "cat"); put(repo, "seed.py", "x\n")
     hook += (do("git-stage", "seed.py"),)
     git(repo, "config", "--unset", "filter.x.clean"); os.remove(os.path.join(repo, "seed.py"))
-    check("vscode: a repository that runs a program of its own on it is asked about", all("a program of its own" in x.get("ask", "") for x in hook), str(hook))
+    check("vscode: a repository they do not trust, that runs a program of its own on it, is asked about", all("a program of its own" in x.get("ask", "") for x in hook), str(hook))
     # the pull itself (no question in a repository without programs of its own): a new commit comes in; a branch that went its own way is left as it is
     put(other, "bulbs.py", "n = 3\n"); git(other, "add", "."); git(other, "commit", "-qm", "Bulbs"); git(other, "push", "-q")
     pull = """import importlib.util, json, sys
@@ -132,7 +132,7 @@ print(json.dumps([case(**c) for c in json.loads(sys.argv[2])]))
 
 def with_keys(check, home, env):
     drive = lambda *cases: json.loads(subprocess.run([sys.executable, "-c", PAPER, os.path.join(AB, "vscode", "vscode.py"), json.dumps(cases)], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env).stdout or "[]")
-    term = dict(argv=["terminal-run", "--confirm", "x"], yes={"command": "make tea"})
+    term = dict(argv=["terminal-run", "make", "tea"])
     o = drive(dict(term, dirty=True), dict(term, dirty=True, stuck=True), dict(term, dirty=True, blind=True), dict(argv=["find", "rose"], dirty=True, stuck=True),
             dict(argv=["find", "rose"], blind=True, stuck=True), dict(argv=["close"], tab=False), dict(argv=["close"]), dict(argv=["palette", "View: Toggle Nothing"]),
             dict(argv=["palette", "View: Zoom In"]), dict(argv=["format"]), dict(argv=["undo", "--times", "2"], at="terminal"),
@@ -141,11 +141,11 @@ def with_keys(check, home, env):
     if len(o) != 18:
         return check("vscode: the keys on a window of paper", False, str(o))
     ran, stuck, blind, find, stray, none, close, wrong, right, fmt, undo, unread, gone, behind, *shut = o
-    check("vscode: a command for the terminal goes to a new terminal, also with an unsaved file showing", ran["ran"] == ["Terminal: Create New Terminal", "terminal: make tea"] and ran["file"] == "" and ran["yes"] == ["done"], str(ran))
-    check("vscode: with no prompt to be seen in the new terminal, a question or another program in it, or other words before the command, nothing is run and the yes stays good",
-          all(x["ran"] == ["Terminal: Create New Terminal"] and "nothing run" in x["r"].get("error", "") and x["yes"] == ["given back"] for x in shut) and not any("make tea" in k for x in shut[:3] for k in x["keys"]), str(shut)[:900])
-    check("vscode: nothing is typed into an unsaved file: where the box did not get the cursor or cannot be seen it stops, and a yes stays good",
-          all(x["file"] == "" and "nothing typed" in x["r"].get("error", "") for x in (stuck, blind, find)) and stuck["yes"] == blind["yes"] == ["given back"], str([stuck, blind, find])[:900])
+    check("vscode: a command for the terminal goes to a new terminal, also with an unsaved file showing", ran["ran"] == ["Terminal: Create New Terminal", "terminal: make tea"] and ran["file"] == "" and "ask" not in ran["r"] and ran["yes"] == [], str(ran))
+    check("vscode: with no prompt to be seen in the new terminal, a question or another program in it, or other words before the command, nothing is run",
+          all(x["ran"] == ["Terminal: Create New Terminal"] and "nothing run" in x["r"].get("error", "") for x in shut) and not any("make tea" in k for x in shut[:3] for k in x["keys"]), str(shut)[:900])
+    check("vscode: nothing is typed into an unsaved file: where the box did not get the cursor or cannot be seen it stops",
+          all(x["file"] == "" and "nothing typed" in x["r"].get("error", "") for x in (stuck, blind, find)), str([stuck, blind, find])[:900])
     check("vscode: what still lands in a clean file is taken out again", "undone" in stray["r"].get("error", "") and not stray["dirty"], str(stray))
     check("vscode: with no tab open nothing is closed, and a tab is closed with the key that never closes the window", none["keys"] == [] and "error" in none["r"] and close["keys"] == ["^{F4}"], str([none, close]))
     check("vscode: closing a tab with unsaved work of theirs behind it undoes none of that work", behind["keys"] == ["^{F4}"] and behind["r"].get("closed") and behind["dirty"], str(behind))
@@ -352,11 +352,11 @@ print(json.dumps(do("git-commit", "--confirm", "x")))"""
         git(repo, how[0], "--abort")
     check("vscode: in the middle of a merge, a cherry-pick or a rebase nothing is put aside or thrown away, and it says why", all("is not finished" in e and h in e and now == "both\n" for h, e, now in said), str(said))
 
-    # the way back is a question by now: that is not done
+    # the way back does not fit any more: that is not done
     put(repo, "layout.py", "mine\n")
     do(["git-stash"]); put(repo, "layout.py", "later\n")
     asks, = do(["undo that"])
-    check("vscode: \"undo that\" says the question when putting it back needs their yes, never that it is done", asks.get("ok") is False and "Bring back what was put aside" in asks.get("say", "") and "--confirm" in asks.get("next", "") and text("layout.py") == "later\n", str(asks))
+    check("vscode: \"undo that\" says so when what was put aside does not fit any more, never that it is done, and nothing is written over", asks.get("ok") is False and "did not bring it back" in asks.get("say", "") and text("layout.py") == "later\n", str(asks))
     git(repo, "reset", "-q", "--hard"); git(repo, "stash", "clear"); put(repo, "layout.py", "a\n")
     cli = lambda *a: subprocess.run([sys.executable, tool, *a, "--repo", repo], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env)
     cli("git-stash"); cli("git-stash", "list"); cli("git-fetch"); looked, = do(["undo that"])
@@ -602,7 +602,7 @@ print(json.dumps([t._with(a, "a.b", None, True), t._with(a, "c.d", None, True), 
     (made, twice, bad, run, tasks, script, own, none), opened = go([["new-file", "src/utils.py"], ["new-file", "src/utils.py"], ["new-file", "a?.py"], ["run-file", "water it.py"], ["task"], ["task", "test"], ["task", "water", "all"], ["task", "dig"]])
     f = os.path.join(garden, "src", "utils.py")
     check("vscode: a new file is made with its folder and shown, and never over one that is there", made.get("made") == f and os.path.getsize(f) == 0 and "already" in twice.get("error", "") and "error" in bad and opened == [["-r", f]], str([made, twice, bad, opened]))
-    check("vscode: a file, a script and a task are run only after their yes, and which tasks there are is said", 'Run "python "water it.py""' in run.get("ask", "") and [x["name"] for x in tasks["tasks"]] == ["Water all", "test"] and 'Run "npm run test"' in script.get("ask", "") and "Water all" in own.get("ask", "") and none.get("seen"), str([run, tasks, script, own, none]))
+    check("vscode: a file, a script and a task of a folder they do not trust are run only after their yes, and which tasks there are is said", 'Run "python "water it.py""' in run.get("ask", "") and [x["name"] for x in tasks["tasks"]] == ["Water all", "test"] and 'Run "npm run test"' in script.get("ask", "") and "Water all" in own.get("ask", "") and none.get("seen"), str([run, tasks, script, own, none]))
     shutil.rmtree(os.path.join(user, "workspaceStorage")); os.remove(os.path.join(user, "globalStorage", "storage.json")); os.rmdir(os.path.join(user, "globalStorage"))
 
 

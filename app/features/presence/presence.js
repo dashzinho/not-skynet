@@ -218,8 +218,12 @@ module.exports = function presence(J) {
     try { if (fs.readFileSync(J.P.data('briefing-offered.txt'), 'utf8').trim().slice(0, 10) === new Date().toLocaleDateString('sv-SE')) return false; } catch {}
     return true;
   };
+  // (their first arrival of the day while he sleeps, as told: it is kept for when they wake him)
+  let slept = 0;
+  J.on('woken', () => { const away = slept; slept = 0; if (away) setTimeout(() => plainArrival(away, true), 5000); });
   const presence = new L.Presence((awayMin, firstToday) => {
     refreshSeem();
+    if (J.idleMode && J.idleMode.told()) { if (firstToday) slept = awayMin; return; }
     arrivalFacts = '';
     const h = new Date().getHours();
     const long = J.settings.homecoming !== false && awayMin >= homeAfter() && h >= 6 && !L.busyNow() && !L.isQuiet();

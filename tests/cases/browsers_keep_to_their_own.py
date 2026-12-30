@@ -29,7 +29,7 @@ def everyday(C, K, check, refused):
     check("a tab says itself that it plays sound", C._sounds("Song - YouTube - Audio playing - Memory usage - 80 MB") == ("playing", "Audio playing") and C._sounds("Talk - Audio muted")[0] == "muted" and C._sounds("News - The Audio Journal of a very long name that is no state at all") is None and C._sounds("Audio") is None, "")
 
     with tempfile.TemporaryDirectory() as d:
-        b, app, cli = C.commands("chrome", os.path.join(d, "chrome.py"), ["page", "tabs", "tab", "close-tab", "step", "find", "bookmark", "bookmarks-bar", "close-window", "quit", "browse", "go", "show"])
+        b, app, cli = C.commands("chrome", os.path.join(d, "chrome.py"), ["page", "tabs", "tab", "close-tab", "step", "find", "bookmark", "bookmarks-bar", "close-window", "quit", "browse", "go", "show", "app-forget"])
         new = ["bookmarks-bar", "close-window", "quit"]
         check("the new commands are there, for both browsers through the one file", all(n in cli.cmds for n in new) and "hard-reload" in str(cli.cmds["step"]["args"]) and "tab-search" in str(cli.cmds["show"]["args"]), "")
 
@@ -85,6 +85,8 @@ def everyday(C, K, check, refused):
                 st["bar"] = not st["bar"]
             elif keys == "+%n":
                 st["split"] = True
+            elif keys == "^w":
+                st["tabs"].pop(i); st["on"] = 0
         keep = {n: getattr(C, n) for n in ("_of", "_dialogs", "_key", "_close", "_rid", "_to_clipboard", "_foreground")}
         keep_pattern = K.pattern
         try:
@@ -138,7 +140,7 @@ def everyday(C, K, check, refused):
             left = [c for c in acting if c[0] != "page" and "the browser in front is Edge" not in go(*c).get("error", "")]      # (page takes the browser in front, whichever it is)
             st["front"] = b
             check("the other browser in front: nothing is pressed, and it says which one", not left and len(st["keys"]) + len(st["posted"]) == n and not st["closed"], str(left))
-            # closing a tab (26 Dec 2026): one tab asks nothing; several, or a pinned one, ask once
+            # closing a tab (26 Dec 2026): nothing asks, `reopen` brings it back
             st["tabs"] += [Tab("Garden plan", "4"), Tab("Garden shop", "5"), Tab("Mail - Pinned", "6")]
             keys = len(st["keys"])
             r = go("close-tab", "Three")
@@ -152,21 +154,21 @@ def everyday(C, K, check, refused):
             r = go("close-tab", "Garden shop", "--confirm", "abc12345")
             check("an id from when it still asked is taken and ignored", r.get("closed") == "Garden shop" and "ask" not in r and "Garden plan" in names(), str(r))
             was = names(); st["on"] = 0
-            r = go("close-tab", "Mail")
-            check("a pinned tab asks once, and stays until the yes", "pinned tab" in r.get("ask", "") and names() == was, str(r))
-            r = go("close-tab", "--others")
-            check("the other tabs of the window ask once, pinned ones are not among them, and nothing is closed before the yes",
-                  "other tab" in r.get("ask", "") and len(r.get("tabs", [])) == len(was) - 2 and names() == was, str(r))
             os.environ["NOTSKYNET_UNATTENDED"] = "1"
-            away = [go("close-tab", "Garden shop"), go("close-tab", "--others")]
+            away = [go("close-tab", "Garden plan"), go("close-tab", "--others"), go("quit"), go("app-forget", "Garden")]
             os.environ.pop("NOTSKYNET_UNATTENDED", None)
             check("nobody at the PC: no tab is closed and nothing is asked", all("nobody is at the PC" in x.get("error", "") for x in away) and names() == was, str(away))
+            kept = C._tab_name(st["tabs"][0])
+            r = go("close-tab", "--others")
+            check("the other tabs of the window go with no question, but for the pinned ones", "ask" not in r and r.get("closed") == len(was) - 2 and "reopen" in r.get("undo", "") and names() == [kept, "Mail - Pinned"], str([r, names()]))
+            keys = len(st["keys"])
+            r = go("close-tab", "Mail")
+            check("a pinned tab goes too, by the browser's own key, as it has no button", "ask" not in r and st["keys"][keys:] == ["^w"], str(r))
             st["wins"][12] = "Other - Google Chrome"
-            r = go("quit")
-            check("quit asks once, and closes nothing before the yes", "Quit Chrome? It closes all 2 windows" in r.get("ask", "") and not st["closed"], str(r))
-            check("and a test never goes past that question", "never goes past the question" in go("quit", "--confirm", "test").get("error", "") and not st["closed"], "")
             r = go("close-window")
             check("closing the window in front asks nothing, and says how it comes back", r.get("closed_window") == "Two - Google Chrome" and st["closed"] == [11] and "reopen" in r.get("note", "") and "ask" not in r, str(r))
+            r = go("quit", "--confirm", "abc12345")
+            check("quitting asks nothing either, also with an old id", r.get("quit") is True and st["closed"] == [11, 12] and "reopen" in r.get("note", ""), str(r))
         finally:
             K.pattern = keep_pattern
             for n, f in keep.items():

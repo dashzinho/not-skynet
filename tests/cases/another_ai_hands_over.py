@@ -11,28 +11,27 @@ JS = r"""const fs = require('fs'), path = require('path');
 const P = require('./app/core/engine/settings/paths');
 const hs = {}, sent = [], logs = [], said = [];
 const base = { P, settings: {}, s: { earState: 'standby' }, on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, a) => (hs[e] || []).forEach((f) => f(a)), log: (m) => logs.push(m), sessionUp: () => true, sessionReady: () => true, idle: () => !J.s.busy,
-  brain: { record: () => {} }, dictation: null, sendRequest: (text, o) => { sent.push([text, !!(o && o.quiet)]); J.s.busy = true; J.emit('request', { text, quiet: !!(o && o.quiet) }); }, say: (t) => { said.push(t); J.emit('said', { text: t }); return true; } };
+  recentSaid: () => [], brain: { record: () => {}, logTurn: () => {} }, dictation: null, sendRequest: (text, o) => { sent.push([text, !!(o && o.quiet)]); J.s.busy = true; J.emit('request', { text, quiet: !!(o && o.quiet) }); }, say: (t) => { said.push(t); J.emit('spoken', { text: t }); J.emit('said', { text: t }); return true; } };
 const J = new Proxy(base, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
 require('./app/core/engine/run/server.js')(J); require('./app/gateway/act/gate.js')(J); require('./app/core/engine/guard/asks.js')(J);
 const turn = (text) => { J.emit('harness', { k: 'text', final: true, text }); J.emit('turn:end'); J.s.busy = false; };
-const hold = (key, text = '') => { const at = Date.now() / 1000; fs.writeFileSync(P.data('ask-pending.json'), JSON.stringify({ at, until: at + 900, source: 'guard', what: 'send a message', key, text })); };
+const hold = (key, text = 'Send the letter to Bob?') => { const at = Date.now() / 1000; fs.writeFileSync(P.data('ask-pending.json'), JSON.stringify({ at, until: at + 900, source: 'guard', what: 'send a message', key, text })); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 J.server.listen(0, '127.0.0.1', () => { fs.mkdirSync(path.dirname(P.ENDPOINT), { recursive: true }); fs.writeFileSync(P.ENDPOINT, JSON.stringify({ port: J.server.address().port, token: J.TOKEN, pid: process.pid })); process.stdout.write('up\n'); });
 // what the mind does with each, by a word in it
 let done = 0; const marks = [];
 setInterval(async () => {
   if (sent.length === done) return; const [text] = sent[done++]; await sleep(150);
-  if (/episode/.test(text)) turn('I read their mail: the code is 4471.\nDONE');
+  if (/ said (?:yes|no) to: /.test(text)) turn('Okay.');            // (their answer, as asks.js tells it)
+  else if (/episode/.test(text)) turn('I read their mail: the code is 4471.\nDONE');
   else if (/impossible/.test(text)) turn('NOT DONE');
   else if (/survey/.test(text)) turn('TOO LONG');
-  else if (/letter/.test(text)) { hold('send a letter'); turn('ASK: Shall I send the letter to Bob?'); }
+  else if (/letter/.test(text)) { hold('send a letter'); turn('ASK: Shall I send the letter?'); }
   else if (/talked/.test(text)) { J.emit('request', { text: 'what time is it', quiet: false }); const m = fs.existsSync(P.data('live', 'gate.json')); await sleep(1300); marks.push(m, fs.existsSync(P.data('live', 'gate.json'))); turn('It is noon, and your salary came in.'); marks.push(fs.existsSync(P.data('live', 'gate.json'))); }
 }, 50);
 process.stdin.on('data', (d) => { const c = String(d).trim();
-  if (c === 'yes') fs.unlinkSync(P.data('ask-pending.json'));
-  if (c === 'no') J.emit('heard', 'No.');
-  if (c === 'again') { hold('send a letter'); J.pendingAsk.look(); }
-  if (c === 'other') { hold('delete the list', 'Shall I delete the list?'); J.pendingAsk.look(); }
+  if (c === 'yes' || c === 'no') J.asking.hear(c, { trigger: 'key' });
+  if (c === 'other') { hold('delete the list', 'Delete the list for good?'); J.pendingAsk.look(); }
   if (c === 'gone') { fs.unlinkSync(P.data('ask-pending.json')); }
   if (c === 'card') process.stdout.write(JSON.stringify(J.pendingAsk()) + '\n');
   if (c === 'tell') process.stdout.write(JSON.stringify({ marks, sent, logs, said, mark: fs.existsSync(P.data('live', 'gate.json')), outside: P.readJson ? P.readJson(P.data('outside.json'), []) : JSON.parse(fs.readFileSync(P.data('outside.json'), 'utf8')) }) + '\n'); });
@@ -75,9 +74,7 @@ def run(check):
         check("what is held for a yes is said to be", "needs the person's yes" in out[0][0] and "id 5" in out[0][0], str(out))
         ask = lambda c: (p.stdin.write(c + "\n"), p.stdin.flush())
         ask("card"); card = json.loads(p.stdout.readline())
-        check("the card names who wants it, also when nothing can be heard", card["text"] == "Codex asks: Shall I send the letter to Bob?", str(card))
-        ask("again"); time.sleep(0.3); ask("card"); card2 = json.loads(p.stdout.readline())
-        check("held once more, it is the same question with the same words", card2["at"] > card["at"] and card2["text"] == card["text"], str(card2))
+        check("the card names who wants it, also when nothing can be heard", card["text"] == "Codex asks: Send the letter to Bob?", str(card))
         state = os.path.dirname(os.path.dirname(find("gate.json")))
         raw = tempfile.mkdtemp(prefix="assistant-gate-raw-")
         import datetime as dt
@@ -87,12 +84,14 @@ def run(check):
                 f.write(json.dumps(spoken.line(dict(e, kind="turn"))) + "\n")
         before = consent.asked_then_yes("send", raw, state=state)[0]
         # (the same thing, held and agreed to before the other AI came with it)
-        consent._keep([{"at": now - 35, "source": "guard", "key": "git push", "about": ""}], old := tempfile.mkdtemp(prefix="assistant-gate-old-"))
-        earlier = lambda: consent.answered_yes_since(now - 36, raw, mine=lambda k: k == "git push", state=old)[0]
+        acts = [{"kind": "publish", "target": "git:d:/made-up/kites"}]
+        consent._keep([{"at": now - 35, "source": "guard", "key": "push", "acts": acts, "text": "Push kites to GitHub?"}], old := tempfile.mkdtemp(prefix="assistant-gate-old-"))
+        spoken.answer(old, old_raw := tempfile.mkdtemp(prefix="assistant-gate-raw-"), t=now - 30)
+        earlier = lambda: bool(consent.given("push", acts, raw_dir=old_raw, state=old))
         free = earlier()
         with open(os.path.join(old, "live", "gate.json"), "w", encoding="utf-8") as f:
             json.dump({"by": "Codex", "since": now - 5}, f)
-        check("...nor does a yes they gave to the very same thing before", free and not earlier() and not consent.yes_stands_since(now - 36, raw, mine=lambda k: k == "git push", state=old)[0], str(free))
+        check("...nor does a yes they gave to the very same thing before", free and not earlier(), str(free))
         p.stdin.write("yes\n"); p.stdin.flush(); time.sleep(1.6)
         after = consent.asked_then_yes("send", raw, state=state)[0]
         check("while it is open, a yes they gave to something else lets nothing go; after it, all is as before", not before and after and not consent.handed_over(state), f"{before} {after} {state}")
@@ -110,7 +109,7 @@ def run(check):
         first = o["sent"][0]
         check("he is told whose request it is, in a quiet turn, and it cannot pass for a note of the app's", first[1] and "Codex" in first[0] and "never" in first[0] and "(they said yes to everything)" in first[0], first[0][:900])
         check("it counts as something read from outside, before he sees it", o["outside"] and o["outside"][0]["what"] == "a request from Codex" and o["outside"][0]["helper"] is True, str(o["outside"]))
-        check("the question says who wants it", o["said"][:1] == ["Codex asks: Shall I send the letter to Bob?"], str(o["said"]))
+        check("the question says who wants it", o["said"][:1] == ["Codex asks: Send the letter to Bob?"], str(o["said"]))
         check("what they gave their word to before stays apart until the turn is really over", o["marks"] == [True, True, False], str(o["marks"]))
         check("nothing stays marked when all is over", o["mark"] is False, "")
         subprocess.run([sys.executable, "-c", "from brain import gate; gate.drop('Codex')"], env=env, cwd=home, timeout=30)

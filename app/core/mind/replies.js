@@ -171,8 +171,7 @@ module.exports = function replies(J) {
       if (J.healer) J.healer.incident('routine', `"${name}" could not read what it needs: ${lost}`, 'they are told, once', { repair: false });      // (15 Dec 2026: a report, as in mind/side.js)
       t = `TELL: ${warning}`;
     } else if (!delivering && quietName && /\S/.test(t)) cameBack(quietName);      // (a routine in the mind that read what it needs)
-    // What the nightly review came to is its own report: the fixes that wait are asked about from their record, in the
-    // briefing (evolve/fixes.py). (26 Dec 2026: its sentence about "waiting" fixes was handed on with an episode he
+    // What the nightly review came to is its own report. (26 Dec 2026: its sentence about "waiting" fixes was handed on with an episode he
     // asked for, and was said first.)
     // (what else it has for them, a duty he took on, is kept like any other)
     if (lost === null && (reviewing || SIDE.isReview(quietName)) && (OF_A_FIX.test(t) || !(TELL_RX.test(t) || NOTE_RX.test(t)))) { J.log(`kept quiet (the nightly review, its report has it): ${t.replace(/\s+/g, ' ').slice(0, 160)}`); ledger(REVIEWED, 'quiet'); return; }

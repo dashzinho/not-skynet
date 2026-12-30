@@ -92,6 +92,44 @@ def addressed(text, name=None, heard=None):
     return True, rest
 
 
+# 30 Dec 2026: told to go to sleep, he woke at his name, said to someone or about him. Asleep, it takes "wake up" with the name. It is
+# heard by the small model, in any accent, so what only sounds like it counts too: the name beside it, and the wake word's own score
+# before anything is transcribed at all, are what keep the rest out. And the name twice, with nothing else: whoever says that is calling.
+ASLEEP_BLOCKS = 60   # how much is kept to read then (4.8 s): "wake up" may stand before the name or after it
+ASLEEP_BEFORE = 20   # ...of it, this many blocks from before the first sound of the name
+ASLEEP_MOST = 38     # they are let finish: read once it has been quiet for ASLEEP_QUIET blocks, or after this many at the latest
+ASLEEP_QUIET = 7     # (a fixed second was too short: 6 of 28 made-up voices were heard to the end, 30 Dec 2026)
+TWICE = 6.0          # seconds within which the name alone, said again, is a call
+UP = (r"(?:(?:a?wak(?:e|ing)|woke|week|weak|wick|wait|way|whack|wack|quake|vake|bake|wik|wek|weck|rake)[\s\-]*(?:up|app|op|ap|hope|cup)\b"
+      r"|(?:wakeup|wakey|wake|weakup|wikap|wakup)\b|(?:get|come|time to get)\s+(?:up|back)\b|good morning\b"
+      r"|(?:acorda|despierta|r[ée]veil|wach auf|aufwachen|sveglia)\w*(?:-\w+)?)")
+# ...or the shape of it, in an accent ("wacky up", "walk your", "wacken up it"): only as the whole of what comes before the name
+LIKE_UP = r"a?w(?:al|[aeiu]{1,2})(?:k|c|g)\w*(?:[\s\-]+(?!with|to|by|for|from|and|like|past|over)\w{1,6}){0,3}"
+# ...and after the name, where what follows is talk of him as often ("Nova walks the dog"): only what ends the way "up" does
+LIKE_UP_AFTER = r"a?w(?:al|[aeiu]{1,2})[kcg](?!(?:s|e[ds]|ends?|ing)\b)(?:\w*(?:oup|up|op|ap|ope)|\w*(?:[\s\-]+\w{1,6})?[\s\-]+(?:up|app?|op|ope|hope|cup))"
+BEFORE = r"(?:(?:hey|hay|hi|a|ah|eh|uh|um|oh|ok|okay|yo|hello|and|so|now|no|yes|please|come on|alright|all right|well|can you|could you|you can|time to)[\s,.!]+){0,3}"
+
+
+def rouses(text, scored=False, name=None, heard=None):
+    """('up', what they said after it) when the words wake him who is asleep, ('name', '') when they are his name and nothing
+    else, ('', '') otherwise. They must begin a sentence ("when I wake up, Nova ..." is about them). scored: the wake word
+    itself was heard, not only something near it; a "wake up" is then enough where the model could not write the name."""
+    who = pattern(name or current(), heard_here() if heard is None else heard) + r"(?![^\W_])"
+    call = BEFORE + r"(?:" + UP + r"(?:[\s,]+(?:now|please|again|from|for|you|my|the|in|on|a|to)){0,2}[\s,]*" + who + r"(?!\s+(?:is|was|sounds|means)\s+(?:an?|not|what|how|just|so|too|such)\b)|(?:" + who + r"[\s,]*)+(?:(?:please|now|can you|could you|you can|time to)[\s,]+)?" + UP + r"(?!\s+words?\b))"
+    names, parts = 0, [re.sub(r"^\W+", "", t) for t in re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", str(text or "")).strip())]
+    for i, t in enumerate(parts):
+        m = re.match(call, t, re.I)
+        if not m:
+            m = re.fullmatch(BEFORE + r"(?:" + LIKE_UP + r"[\s,]*" + who + r"|" + who + r"[\s,]+" + LIKE_UP_AFTER + r")\W*", t, re.I)
+        if not m and scored and len(t.split()) <= 5:
+            m = re.match(BEFORE + r"wake[\s\-]?up\b", t, re.I)
+        if m:
+            return "up", " ".join([t[m.end():].strip(" ,.!?")] + parts[i + 1:]).strip()
+        bare = re.fullmatch(BEFORE + r"((?:" + who + r"\W*)+)", t, re.I)
+        names += len(re.findall(who, bare.group(1), re.I)) if bare else -99 if t else 0
+    return ("up", "") if names > 1 else ("name", "") if names == 1 else ("", "")
+
+
 def near_miss(score, bar):
     """Is this wake-word score worth checking by its words?"""
     return NEAR_MIN <= score < bar

@@ -21,7 +21,7 @@ Every change rewrites the mission's page (mission-ID.html), which updates in pla
 How one goes (14 Dec 2026: moved here from his instructions, which now only say when a job is a mission): start it
 with three to eight steps in their words, say in one sentence that you are on it and what the plan is, show its
 page, and hand the work over with the mission id. Whoever does the work keeps the plan true as it goes (step, note,
-add). Where it needs them (a choice, a yes for anything that changes, sends, buys or deletes): ask, and stop there;
+add). Where it needs them (a choice, or one of the few things that need a yes and that their yes to the plan did not name): ask, and stop there;
 they are told, and their answer comes back with a [Missions open: ...] note: answer, then carry on. At the end:
 finish, and present the result. A mission left running by a restart is handed back to be carried on.
 

@@ -476,7 +476,7 @@ def guard():
             r = subprocess.run([sys.executable, g], input=json.dumps({"tool_name": "PowerShell", "tool_input": {"command": cmd}, "cwd": home}).encode("utf-8"),
                                capture_output=True, timeout=45, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             return r.returncode, b'"deny"' in r.stdout
-        stops, lets = asked("shutdown /s /t 0"), asked("echo ok")
+        stops, lets = asked("git push --force"), asked("echo ok")
     except Exception as e:
         stops, lets = (1, False), (1, False)
         why = type(e).__name__

@@ -1372,12 +1372,18 @@ class Confirm:
 
         gate = K.Confirm("whatsapp")
         gate.prepare({"chat": c, "text": t}, ask=f'Send "{t}" to {c}?')   -> {"prepared": id, "ask", "next"}
-        what = gate.take(id)     # his last words after the question must be a yes; raises AppError otherwise
+        what = gate.take(id)     # their yes to that question (engine/guard/consent.py); raises AppError otherwise
+
+    The app itself says the question and tells the answer (engine/guard/asks.js).
 
     Exactly what was prepared is what gets done, once, within `minutes`. Every action taken is logged to
-    <state>/<name>-done.jsonl with the words that approved it."""
+    <state>/<name>-done.jsonl with the words that approved it.
 
-    def __init__(self, name, minutes=10, brain=None, state=None):
+    free: the actions ("do") that need no yes (engine/guard/act.py says what does): prepared, and taken at once. A tool made
+    when everything asked says so in this one place."""
+
+    def __init__(self, name, minutes=10, brain=None, state=None, free=()):
+        self.free = {f for f in free if not re.search(r"(?i)install|send|mess|post|publish|share|pay|buy|sell|order|forever|for good", f)}
         self.name, self.minutes, self.brain = name, minutes, brain
         base = state or P.STATE
         self.file = os.path.join(base, f"{name}-pending.json")
@@ -1395,13 +1401,32 @@ class Confirm:
         os.makedirs(os.path.dirname(self.file), exist_ok=True)
         with open(self.file, "w", encoding="utf-8") as f:
             json.dump({"id": pid, "what": what, "ask": ask, "at": time.time()}, f, ensure_ascii=False)
+        if isinstance(what, dict) and what.get("do") in self.free:
+            return {"prepared": pid, **what, "next": f"this needs no yes: do not ask, run now: {command or '<command>'} --confirm {pid}"}
         # a message they have just told him, in so many words, to send to this person is not asked about again
         if self._ordered(what)[0]:
             return {"prepared": pid, **what, "ordered": True,
-                    "next": f"{W['he']} told you to send exactly this just now: do not ask, run now: {command or '<command>'} --confirm {pid}"}
-        consent.note_ask(self.name, text=ask, minutes=self.minutes, state=self.state, key=pid)      # shown on his stage while it waits
+                    "next": f"{W['he']} told you to do exactly this just now: do not ask, run now: {command or '<command>'} --confirm {pid}"}
+        # (within a job they said yes to: engine/guard/consent.py)
+        if consent.given(self._key(what), self._acts(what), raw_dir=self._raw(), state=self.state):
+            return {"prepared": pid, **what, "next": f"{W['he']} said yes to this already: do not ask, run now: {command or '<command>'} --confirm {pid}"}
+        consent.note_ask(self.name, text=ask, minutes=self.minutes, state=self.state, key=self._key(what), acts=self._acts(what))
         return {"prepared": pid, **what, "ask": ask,
-                "next": f"ask {W['him']} exactly that and end your turn; after {W['his']} answer: {command or '<command>'} --confirm {pid}"}
+                "next": f"the app is asking {W['him']} now: say nothing about it and end your turn. You are told the answer; after a yes: {command or '<command>'} --confirm {pid}"}
+
+    def _raw(self):
+        return os.path.join(self.brain, "raw") if self.brain else None
+
+    def _key(self, what):
+        return f"{self.name} {json.dumps(what, sort_keys=True, ensure_ascii=False)}"
+
+    def _acts(self, what):
+        """what it does, for the question and what its yes covers (engine/guard/act.py)"""
+        what = what if isinstance(what, dict) else {}
+        who = what.get("chat") or what.get("to") or what.get("group")
+        if who and what.get("do") in (None, "send", "send-file", "reply"):
+            return [{"kind": "send", "target": str(w).strip().lower()} for w in (who if isinstance(who, list) else [who])]
+        return [{"kind": "run", "target": "", "what": str(what.get("do") or "act in " + self.name), "once": True}]
 
     def _ordered(self, what, now=None):
         """their own order, read from the record of what they said (never from a file): only for a message to a person"""
@@ -1432,55 +1457,46 @@ class Confirm:
         if time.time() - p["at"] > self.minutes * 60:
             os.remove(self.file)
             raise AppError(f"the approval window passed ({self.minutes} minutes): nothing done", hint=f"prepare it again and ask {W['him']}")
+        if p["what"].get("do") in self.free:
+            os.remove(self.file)
+            self._taken, self.approved_by = (p, None), "it needs no yes"
+            return p["what"]
         if not os.environ.get("NOTSKYNET_SIGN_PUB"):             # (what they said cannot be told from a line anyone wrote: engine/guard/consent.py)
             raise AppError(f"I can only take {W['his']} yes while the app is running me: nothing done", hint=f"start the app and ask {W['him']} there")
         self._taken = None
-        raw = os.path.join(self.brain, "raw") if self.brain else None
-        if p.get("approved") and time.time() - float(p.get("approved_at") or 0) < 300:
-            # given back after a try that failed before anything was done (give_back): the yes already given stands,
-            # as long as it is really in the record of what they said (the note in this file is not proof: anyone
-            # can write a file) and they have not said no since
-            stands, words = consent.yes_stands_since(p["at"], raw, mine=lambda key: pid in key, state=self.state)
-            if not stands:
-                os.remove(self.file)
-                raise AppError(f"{W['his']} yes no longer stands: nothing done", hint=f"ask {W['him']} again if {W['he']} still want{W['s']} it")
-            self._taken = p
-            os.remove(self.file)
-            consent.clear_ask(self.state)
-            self.approved_by = p["approved"]
-            return p["what"]
-        yes, last = consent.answered_yes_since(p["at"], raw, mine=lambda key: pid in key, state=self.state)
-        if not yes and not last:
+        q = consent.given(self._key(p["what"]), self._acts(p["what"]), raw_dir=self._raw(), state=self.state)
+        words = q["words"] if q else ""
+        if not q:
             told, words = self._ordered(p["what"], now=p["at"])                  # (as it stood when it was prepared)
-            if told:
-                yes, last = True, words
-        if not last:
-            raise AppError(f"{W['he']} {'have' if W['he'] == 'they' else 'has'} not answered the question yet: nothing done", hint=f"ask {W['him']}, and wait for {W['his']} answer")
-        if not yes and consent.said_yes(last):
-            consent.note_ask(self.name, text=p["ask"], minutes=self.minutes, state=self.state, key=pid)      # (asked last from here: the next yes is to this)
-            raise AppError(f"{W['his']} yes ({last[:60]!r}) answered another question, asked after this one: nothing done", hint=f"ask {W['him']} this one by itself: {p['ask']}")
-        if not yes:
-            raise AppError(f"{W['his']} answer was not a clear yes ({last[:60]!r}): nothing done", hint=f"ask again if {W['he']} want{W['s']} it, or drop it")
+            if not told:
+                said = consent.answered_yes_since(p["at"], self._raw(), mine=lambda key: key == self._key(p["what"]), state=self.state)[1]
+                if said:
+                    raise AppError(f"{W['his']} answer was no yes to this ({said[:60]!r}): nothing done", hint=f"drop it, or prepare it anew if {W['he']} want{W['s']} it another way")
+                raise AppError(f"{W['he']} {'have' if W['he'] == 'they' else 'has'} not answered the question yet: nothing done", hint="the app has asked: end your turn, you are told the answer")
         os.remove(self.file)                                     # one yes, one action
-        consent.clear_ask(self.state)
-        self._taken = p                                          # (only now: a refused try has nothing to give back)
-        self.approved_by = last
+        if q:
+            consent.spend(q, state=self.state)
+        w = consent.waiting(self.state)
+        if w and w.get("key") == self._key(p["what"]):
+            consent.clear_ask(self.state)
+        self._taken = (p, q)                                     # (only now: a refused try has nothing to give back)
+        self.approved_by = words
         return p["what"]
 
     def give_back(self):
-        """The action he said yes to could not be done at all (the app did not take the text, a window lost the focus)
-        and nothing went out: his yes stands for the same action, so it can be tried again with the same id without
-        asking him a second time. Twice at most, within five minutes of the yes. True if it was given back.
-        (1 Dec 2026: a message he had approved failed on a focus change; it was prepared again and he was asked again,
-        and that second yes was misheard twice.)"""
-        p = getattr(self, "_taken", None)
-        if not p or int(p.get("tries") or 0) >= 1:               # once: the action is tried twice at most
+        """The action they said yes to could not be done at all (the app did not take the text, a window lost the focus)
+        and nothing went out: the yes stands for the same action, so it can be tried again with the same id. Three tries at
+        most, for as long as a yes is good. True if it was given back. (1 Dec 2026: a message he had approved failed on a
+        focus change; it was prepared again and he was asked again, and that second yes was misheard twice.)"""
+        p, q = getattr(self, "_taken", None) or (None, None)
+        if not p or int(p.get("tries") or 0) >= 2:
             return False
-        p = dict(p, approved=getattr(self, "approved_by", "") or p.get("approved") or "yes", tries=int(p.get("tries") or 0) + 1)
-        p.setdefault("approved_at", time.time())
         try:
+            if q:
+                consent.unspend(q, state=self.state)
             with open(self.file, "w", encoding="utf-8") as f:
-                json.dump(p, f, ensure_ascii=False)
+                json.dump(dict(p, tries=int(p.get("tries") or 0) + 1), f, ensure_ascii=False)
+            self._taken = None
             return True
         except OSError:
             return False

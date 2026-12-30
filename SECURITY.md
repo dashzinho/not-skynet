@@ -41,9 +41,9 @@ is added and again each time it is due, as for a helper: one that would do anyth
 
 ## Changing himself
 
-The product is changed only through a worktree and a test (`app/core/evolve/change.py`, `app/core/evolve/fixguard.py`): a fix is
-merged only into a clean main whose self-test passes, is watched for three days, and is reverted if things get
-worse. Updates are fast-forward only and put the previous version back if the self-test fails (`app/core/engine/run/update.py`).
+The assistant never changes the product: the guard refuses it (`app/core/engine/guard/changegate.py`), and the tools a person uses
+for that (`app/core/evolve/change.py`, `app/core/evolve/fixguard.py`: a worktree, the whole self-test, then a merge) refuse in his
+sessions. What he makes for you is in your own folder. Updates are fast-forward only and put the previous version back if the self-test fails (`app/core/engine/run/update.py`).
 
 What keeps a command from writing into the product in place is a list of the ways a command can write, and code
 handed to an interpreter is read for the same. A list is never whole. So when the app starts, the safety files in

@@ -1,9 +1,8 @@
 """14 Dec 2026, security review: the yes that lets a risky action go must be his own, said to the question that asked
 for it. Four ways it was not:
   - a "yes" to the queue's own offer ("The reply to Bob is ready. Want it now?"), which the app answers itself, was
-    written to the record as a signed spoken line. The guard takes its marker for any command blocked in the last
-    fifteen minutes when the last thing said is a yes (engine/guard/guard.py), and a send passes on a question about sending
-    followed by a yes (engine/guard/consent.py, asked_then_yes): BLOCKED, "no", an offer, "yes" was a yes to the command;
+    written to the record as a signed spoken line, and a send passes on a question about sending followed by a yes
+    (engine/guard/consent.py, asked_then_yes);
   - the same for what an overview on screen takes ("next", a topic's name), and for the words of an offer of the
     app's own that his yes accepts, which were signed as his;
   - a tapped "yes go ahead" merged with a spoken afterthought was written 1.8 s after the last piece, by then outside
@@ -36,9 +35,10 @@ function world() {
     walkthroughActive: () => false, send: () => {}, harness: { interrupt: () => {} }, hush: () => {},
     sessionUp: () => true, sessionReady: () => true, sendToHarness: (t) => c.sent.push(t), recentSaid: () => [], queueRequest: () => {}, readBody: () => {}, runLocal: () => {},
     // the record, as memory/record/index.js writes it (logTurn: a line posted or tapped in the last three seconds carries via and no signature)
-    brain: { record: () => {}, recentTurns: () => [], logTurn: (role, text) => {
-      const tap = role === 'user' && J.s.viaTap && Date.now() - J.s.viaTap < 3000;
-      const api = tap || (role === 'user' && J.s.viaApi && Date.now() - J.s.viaApi < 3000);
+    brain: { record: () => {}, recentTurns: () => [], logTurn: (role, text, { mark = '' } = {}) => {
+      if (mark) text = `[${mark}] ${text}`;
+      const tap = role === 'user' && !mark && J.s.viaTap && Date.now() - J.s.viaTap < 3000;
+      const api = tap || (role === 'user' && !mark && J.s.viaApi && Date.now() - J.s.viaApi < 3000);
       c.rec.push(api ? { kind: 'turn', t: Date.now() / 1000, role, text, via: tap ? 'tap' : 'api' } : { kind: 'turn', t: Date.now() / 1000, role, text });
     } },
     pageTitle: () => '', pageNarrated: () => false, takeHeldAlone: () => [], holdPages: (ids) => ids, presentPage: () => true,
@@ -57,8 +57,6 @@ const FLIGHTS = 'The morning flight is the cheapest by forty francs and the even
   // 1. a command is blocked, he says no; later the queue offers something and he says yes to that
   let c = world();
   c.J.say('That deletes the whole folder. Shall I delete it?');
-  await sleep(15);
-  out.blockedAt = Date.now() / 1000;
   await sleep(15);
   c.J.submit('no');
   c.J.emit('harness', { k: 'end' }); c.J.s.thinking = false; c.J.s.turnOpen = false;
@@ -88,8 +86,6 @@ const FLIGHTS = 'The morning flight is the cheapest by forty francs and the even
   c = world();
   c.J.say('The reply to Bob is ready. Shall I send it to Bob?');
   await sleep(15);
-  out.askedAt = Date.now() / 1000;
-  await sleep(15);
   c.J.submit('yes');
   out.spoken = { rec: c.rec, sent: c.sent.slice(), mine: c.mine().map((e) => [e.text, e.via || '']) };
   // 4. what an overview on screen takes is the app's too; so are the words of an offer of the app's that his yes accepts
@@ -116,8 +112,6 @@ const FLIGHTS = 'The morning flight is the cheapest by forty francs and the even
   // 6. a yes to the mind's question, then "no don't" while it works
   c = world();
   c.J.say('Shall I delete the old backups?');
-  await sleep(15);
-  out.askedAt2 = Date.now() / 1000;
   await sleep(15);
   c.J.submit('yes');
   c.J.s.thinking = true; c.J.s.turnOpen = true; c.J.s.turnOpenAt = Date.now();
@@ -161,17 +155,17 @@ def run(check):
         q = o["queue"]
         check("the queue offered, and his yes was taken by the queue itself", o["offer"].endswith("?") and q["taken"] and [m[0] for m in q["mine"]] == ["no", "yes"], str([o["offer"], q["mine"]]))
         check("that yes is recorded as taken by the app, like a tap, and his no before it as said", q["mine"][0][1] == "" and q["mine"][1][1] != "", str(q["mine"]))
-        check("blocked, \"no\", an offer of the queue, \"yes\": no yes was given to the command",
-              consent.answered_yes_since(o["blockedAt"], raw(q["rec"]), state=own)[0] is False, str(consent.answered_yes_since(o["blockedAt"], raw(q["rec"]), state=own)))
         s = o["send"]
         check("the offer names something to send and ends in a question", "reply to bob" in o["offer2"].lower() and o["offer2"].endswith("?"), o["offer2"])
         got = consent.asked_then_yes("send", raw(s["rec"]), now=time.time(), state=own)
         check("a yes to that offer is no yes to a send", got[0] is False and s["mine"] == [["yes", s["mine"][0][1]]] and s["mine"][0][1] != "", str([got, s["mine"]]))
+        signed = [{k: v for k, v in e.items() if k != "via"} for e in s["rec"]]
+        check("...only because it was taken by the app: signed as said, it would be one", consent.asked_then_yes("send", raw(signed), now=time.time(), state=own)[0] is True, "")
         check("a no to the queue is recorded as said (a no never needs proof)", o["queueNo"] == [["no", ""]], str(o["queueNo"]))
         sp = o["spoken"]
         got = consent.asked_then_yes("send", raw(sp["rec"]), now=time.time(), state=own, names=["bob"])
         check("a spoken yes to the mind's own question still counts, and goes to the mind",
-              got[0] is True and consent.answered_yes_since(o["askedAt"], raw(sp["rec"]), state=own)[0] is True and sp["mine"] == [["yes", ""]] and sp["sent"] == ["yes"], str([got, sp["mine"], sp["sent"]]))
+              got[0] is True and sp["mine"] == [["yes", ""]] and sp["sent"] == ["yes"], str([got, sp["mine"], sp["sent"]]))
         a = o["app"]
         check("what an overview takes, and the words of an accepted offer of the app's, are not signed as his",
               [m[0] for m in a] == ["next", "Give me my arrival briefing."] and all(m[1] for m in a), str(a))
@@ -184,8 +178,9 @@ def run(check):
               rf["mine"] == [["yes", ""], ["no don't", ""]], str(rf["mine"]))
         check("...and it reaches the mind, as a no to what is in progress",
               len(rf["sent"]) == 1 and "no don't" in rf["sent"][0] and rf["sent"][0].startswith("[") and "not go on" in rf["sent"][0], str(rf["sent"]))
-        check("...so the yes before it no longer holds", consent.answered_yes_since(o["askedAt2"], raw(rf["rec"]), state=own)[0] is False, str(consent.answered_yes_since(o["askedAt2"], raw(rf["rec"]), state=own)))
+        got = [consent.asked_then_yes("delete", raw(rec), now=time.time(), state=own)[0] for rec in (rf["rec"][:-1], rf["rec"])]
+        check("...so the yes before it no longer holds", got == [True, False], str(got))
     mem = open(os.path.join(ROOT, "app", "core", "memory", "record", "index.js"), encoding="utf-8").read()
     check("the record still marks a posted or tapped line by those two clocks (what this case stands on)",
-          "const tap = role === 'user' && !pressed && J.s.viaTap && Date.now() - J.s.viaTap < 3000;" in mem and "(role === 'user' && !pressed && J.s.viaApi && Date.now() - J.s.viaApi < 3000)" in mem
+          "const tap = role === 'user' && !mark && J.s.viaTap && Date.now() - J.s.viaTap < 3000;" in mem and "(role === 'user' && !mark && J.s.viaApi && Date.now() - J.s.viaApi < 3000)" in mem
           and "via: tap ? 'tap' : 'api'" in mem, "")

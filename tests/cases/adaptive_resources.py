@@ -185,6 +185,6 @@ def run(check):
           o.get("wentIdle") and o.get("woke"), (r.stderr or r.stdout)[-200:])
     idl = open(os.path.join(ROOT, "app", "core", "engine", "run", "idle.js"), encoding="utf-8").read()
     check("\"go to sleep\" stays asleep: the line confirming it does not wake him (22 Nov: it did, at once)",
-          "Date.now() - asked > 8000" in idl and "function sleep()" in idl, "")
+          "Date.now() - asked > 8000" in idl and "function sleep(" in idl, "")
     check("a reminder due within a minute wakes the voice first, so it is said in his real voice",
           "reminderSoon()" in open(os.path.join(ROOT, "app", "core", "engine", "run", "idle.js"), encoding="utf-8").read(), "")

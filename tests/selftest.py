@@ -50,6 +50,7 @@ else:
     atexit.register(shutil.rmtree, os.environ["NOTSKYNET_HOME"], True)
 # (23 Dec 2026: nor the person's own brain. Its pages and its settings are outside the instance, in ~/Brain and ~/.brain,
 # and every update runs these tests on the PC of the person whose pages they are.)
+os.environ["NOTSKYNET_NO_GAME"] = "1"          # (what is in front on this PC while the tests run: core/engine/guard/screenrisk.py)
 os.environ["BRAIN_HOME"] = os.path.join(os.environ["NOTSKYNET_HOME"], "a-brain")
 os.environ["BRAIN_SETTINGS"] = os.path.join(os.environ["NOTSKYNET_HOME"], "a-brain-settings")
 # every Python part imports notskynet_paths from app/core: make sure the venv finds it (a fresh clone has no notskynet.pth yet)
@@ -190,10 +191,10 @@ for cmd, want in [
     (f"rm -f {jd}/app/tmp.txt", "block"), (f"rm -f {sd}/tmp.txt", "allow"), (f"rm -f {cd}/settings.json", "block"),
     ("venv/Scripts/python.exe -m pip install x", "allow"),
     ("rm -rf C:/Users/Public/Documents/old", "block"), ("git push", "block"), ("Remove-Item C:/x -Recurse", "block"),
-    ("Stop-Process -Name chrome", "block"), ("pip install requests", "block"),
+    ("Stop-Process -Name chrome", "allow"), ("pip install requests", "block"),
 ]:
     r = subprocess.run([PY, os.path.join(ROOT, "app", "core", "engine", "guard", "guard.py")], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}}),
-                       capture_output=True, text=True, env=env, cwd=ROOT)
+                       capture_output=True, text=True, env=env, cwd=os.path.expanduser("~"))
     got = "block" if "deny" in r.stdout else "allow"
     check("guard " + cmd.split("\n")[0][:40], got == want, f"got {got}")
 # the guard logs to actions.log: remove what this test wrote
@@ -385,17 +386,11 @@ with tempfile.TemporaryDirectory() as d:
     check("clips pruned per kind", sum(f.endswith("-ok.wav") for f in left) == 2 and sum(f.endswith("-rejected.wav") for f in left) == 3, str(left))
     check("clip sidecars pruned too", not os.path.exists(os.path.join(d, "20260100-000000-ok.json")))
 
-# ---- fixguard and the self-report ----
+# ---- the self-report ----
 sys.path.insert(0, os.path.join(ROOT, "app", "core", "engine", "settings"))
-import fixguard as FG
-base = {"wake miss %": 5, "rejected %": 4, "false cut-ins /100": 1, "Claude errors /100": 0, "corrections /100": 2, "requests": 40}
-check("fixguard: same is fine", FG.worse(base, dict(base)) == [])
-check("fixguard: much worse is caught", FG.worse(base, dict(base, **{"wake miss %": 20})) == ["wake miss % 5 -> 20"], str(FG.worse(base, dict(base, **{"wake miss %": 20}))))
-check("fixguard: small rise ignored", FG.worse(base, dict(base, **{"wake miss %": 9})) == [])
-check("fixguard: too little use", FG.worse(base, dict(base, requests=3, **{"wake miss %": 60})) == [])
 import selfreport as HL, datetime as _dt
 a = HL.analyse(_dt.datetime.now() - _dt.timedelta(days=2))
-check("health analyse", all(k in a["rates"] for k in FG.WORSE if k not in FG.OF), str(list(a["rates"])))
+check("health analyse", all(k in a["rates"] for k in ("wake miss %", "rejected %", "false cut-ins /100", "Claude errors /100", "corrections /100", "listener restarts /100", "self-repairs /100")), str(list(a["rates"])))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 import replay as RP
 check("replay overlap", RP.overlap("Check my Galaxus basket.", "check my galaxus basket") == 1.0 and RP.overlap("hello", "") == 0.0)

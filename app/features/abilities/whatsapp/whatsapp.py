@@ -11,8 +11,8 @@ SENDING is two steps and needs their own spoken yes, which this tool checks itse
   send "<chat>" <text...>        prepares it: checks the chat exists, returns the question to ask them and an id
   send --confirm <id>            sends exactly that text to exactly that chat, only if the last thing they said after
                                  the question was a yes (and not a no), within 10 minutes
-An order they just gave ("tell Sam ...") may stand for that yes, for `send` alone and only where no other chat fits the
-name (_Gate). Two chats of one name are never told apart by guessing: nothing is done and both are listed.
+An order they just gave in so many words ("tell Sam ...", "call Sam", "send Sam the file plan") stands for that yes, for one
+person and only where no other chat fits the name (_Gate). Two chats of one name are never told apart by guessing: nothing is done and both are listed.
 Typing is the moment WhatsApp comes to the front: it types only while WhatsApp has the focus, reads the box
 back and compares it with the approved text, presses the Send button, then gives their focus back. Whatever is sent is
 watched until its tick shows; once a last button was pressed, no answer ever says "nothing sent" (_Going).
@@ -38,7 +38,18 @@ for _f in ("give_focus", "type_text", "click_in_front"):
 # an order, word for word: "Can you <send a message to> <the chat's whole name> <that> <the whole message>"
 POLITE = set("can could would will you please and so ok okay hey hi oh well now just assistant".split())
 LEAD = set("a an the to my message text whatsapp on via please".split())
-JOINED = ([], ["that"], ["saying"], ["saying", "that"])
+JOINED = ([], ["that"], ["saying"], ["saying", "that"], ["a", "message", "saying"], ["a", "message", "that", "says"], ["a", "text", "saying"])
+# what else they may order so, each to the end of what they said: nothing before it but POLITE, nothing after it but THEN
+THEN = r"(?: on whatsapp)?(?: (?:right )?now| please| for me)*"
+CALL = r"(?:give {who} a (?:video |voice )?call|(?:video |voice |whatsapp )?(?:call|ring|phone) {who}(?: on video)?|(?:make|start) a (?:video |voice )?call (?:to|with) {who})" + THEN
+THING = r"(?:(?:the|my) )?(?:(?:file|document|photo|picture|video|pdf) )?(?:called |named )?{file}(?:(?: dot)? {ext})?(?: (?:file|document|photo|picture|video))?"
+FILE = r"(?:send|whatsapp) (?:{who} " + THING + "|" + THING + r" to {who})" + THEN + "{caption}"
+FORWARD = r"forward (?:to {to} )?(?:the |that |my )?(?:message|one) (?:about |saying |that says |with )?{part} from {who}(?: to {to})?" + THEN
+NUMBERS = {w: i + 1 for i, w in enumerate("one two three four five six seven eight nine ten eleven twelve".split())}
+DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
+AT_TIME = re.compile(rf"""(?:for )?(?:(?:on )?(?P<day>today|tonight|tomorrow|{'|'.join(DAYS)}|this)(?: (?P<part>morning|afternoon|evening|night))? )?at (?P<h>\d{{1,2}}|{'|'.join(NUMBERS)})
+(?: ?(?P<m>[0-5]\d))?(?: ?(?P<half>am|pm|a m|p m|o'clock))?(?: in the (?P<part2>morning|afternoon|evening)| at (?P<night>night))?(?: (?:on )?(?P<day2>today|tonight|tomorrow|{'|'.join(DAYS)}))?""".replace("\n", ""))
+SOON = re.compile(rf"in (?:about )?(?P<n>\d{{1,3}}|{'|'.join(NUMBERS)}|an?) (?P<unit>minute|hour)s?")
 _WORDS = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
 
@@ -52,36 +63,113 @@ def _tokens(x):
     return _WORDS.findall(K.fold(x).replace(chr(0x2019), "'"))
 
 
+def _signs(x):
+    """an emoji or the like in it, which nobody says"""
+    import unicodedata
+    return any(unicodedata.category(c)[0] == "S" and c not in "+=$<>|~^`" or unicodedata.category(c) == "Sc" for c in x)
+
+
+def _means(words, said_at, at):
+    """Do these words, said then, name exactly this time ("tomorrow at ten", "at 8 pm", "in ten minutes")? Without a day it is the next time
+    the clock shows it. A bare hour that may be the morning's or the evening's is the morning's from seven to eleven, else unsure."""
+    import datetime as dt
+    then, now = dt.datetime.strptime(at, "%Y-%m-%d %H:%M"), dt.datetime.fromtimestamp(said_at)
+    m = SOON.fullmatch(words)
+    if m:
+        n = NUMBERS.get(m["n"]) or (1 if m["n"] in ("a", "an") else int(m["n"]))
+        return abs((then - now).total_seconds() - n * (60 if m["unit"] == "minute" else 3600)) <= 90
+    m = AT_TIME.fullmatch(words)
+    if not m or m["day"] and m["day2"] or m["day"] == "this" and not m["part"] or m["part"] and (m["part2"] or m["night"]) or now.hour < 5 and (m["day"] or m["day2"]):
+        return False                                             # (in the small hours "tomorrow" may mean today)
+    h, minute, day = NUMBERS.get(m["h"]) or int(m["h"]), int(m["m"] or 0), m["day"] or m["day2"] or ""
+    part = (m["half"] or "").replace(" ", "") if m["half"] != "o'clock" else ""
+    part = part or m["part"] or m["part2"] or m["night"] or ("night" if day == "tonight" else "")
+    if part in ("pm", "afternoon", "evening", "night") and h < 12:
+        h += 12
+    elif part in ("am", "morning", "night") and h == 12:
+        return False                                             # (twelve at night: which day is that?)
+    if h > 23:
+        return False
+    when = [now.replace(hour=x, minute=minute, second=0, microsecond=0) for x in ([h, h + 12] if not part and 0 < h < 12 else [h])]
+    if day in DAYS or day == "tomorrow":
+        when = [w + dt.timedelta(days=(DAYS.index(day) - now.weekday() - 1) % 7 + 1 if day in DAYS else 1) for w in when]
+    else:
+        when = [w for w in when if w > now] or ([] if day else [w + dt.timedelta(days=1) for w in when])
+    return bool(when) and (len(when) == 1 or 7 <= h) and when[0] == then
+
+
 class _Gate(K.Confirm):
-    """The gate may take an order they just gave as the yes ("tell Sam I am late"). Here only a plain message can go that way,
-    only when this tool looked and no other chat fits (only_one), and only if the whole order stands in one thing they said:
-    a verb, the chat's whole name, then this very message and no more. An order is used once. Any doubt: they are asked."""
+    """The gate may take an order they just gave as the yes ("tell Sam I am late"): a message, now or at a time, a file, a call
+    or a forward, only when this tool looked and no other chat fits (only_one), and only if the whole order stands in one thing
+    they said: a verb, the chat's whole name, then this very message and no more. An order is used once. Any doubt: they are asked."""
+    ORDERS = {"send": K.consent.ORDER, "schedule": re.compile(K.consent.ORDER.pattern + r"|\bschedule\b", re.I), "call": re.compile(r"\b(?:call|ring|phone)\b"),
+              "send-file": re.compile(r"\b(?:send|whatsapp)\b"), "forward": re.compile(r"\bforward\b")}
+
+    def _acts(self, what):
+        """what reaches another person: to whom, so that a job they said yes to covers it; once, as every message"""
+        who = what.get("to") or what.get("chat")                    # (a forward goes to `to`, from `chat`)
+        return super()._acts(what) if what.get("do") not in ("send", "reply", "send-file", "forward", "schedule") or not isinstance(who, str) else [{"kind": "send", "target": who.strip().lower()}]
+
     def told(self, what):
-        return super()._ordered(what)[0] and self._plainly(what)
+        return self._ordered({**what, "only_one": True})[0]
 
     def _ordered(self, what, now=None):
-        if not isinstance(what, dict) or what.get("do") != "send" or what.get("only_one") is not True or not self._plainly(what, now):
+        if not isinstance(what, dict) or what.get("do") not in self.ORDERS or what.get("only_one") is not True or K.consent.handed_over():
             return False, ""
-        return super()._ordered(what, now=now)
+        words = self._plainly(what, now)
+        return super()._ordered(what, now=now) if words and what["do"] == "send" else (bool(words), words)
 
     def _plainly(self, what, now=None):
         try:
             now = now if now is not None else time.time()
             said = [e for e in K.consent.user_turns_since(now - 240, os.path.join(self.brain, "raw") if self.brain else None) if float(e.get("t") or 0) <= now + 5]
-            order = next((e for e in reversed(said) if K.consent.ORDER.search(K.fold(e.get("text")))), None)
+            order = next((e for e in reversed(said) if self.ORDERS[what["do"]].search(K.fold(e.get("text")))), None)
             if order is None or any(K.consent.takes_back(e.get("text")) for e in said if float(e["t"]) > float(order["t"])):
-                return False
-            return self._is_order(str(order["text"]), str(what["chat"]), str(what["text"])) and not self._used(float(order["t"]))
+                return ""
+            words, at = str(order["text"]), float(order["t"])
+            is_it = {"send": lambda: self._is_order(words, str(what["chat"]), str(what["text"])), "schedule": lambda: self._is_timed(words, at, what)}.get(what["do"], lambda: self._is_said(words, what))
+            return words if is_it() and not self._used(at) else ""
         except Exception:                                        # (what cannot be read is no order)
+            return ""
+
+    @staticmethod
+    def _is_said(said, what):
+        """a call, a file or a forward, in one of the ways above; what must be said of it stands in the words they used"""
+        if what["chat"].endswith("(You)") or str(what.get("to", "")).endswith("(You)"):
             return False
+        say = lambda x: re.escape(" ".join(_as_written(x)))
+        who, words = say(what["chat"]), re.sub(rf"^(?:(?:{'|'.join(POLITE)}) )*", "", " ".join(_as_written(said)))
+        if not who:
+            return False
+        if what["do"] == "call":
+            return bool(re.fullmatch(CALL.format(who=who), words)) and (what["kind"] == "video") == ("video" in re.sub(who, "", words, count=1).split())
+        if what["do"] == "send-file":
+            stem, ext = os.path.splitext(os.path.basename(what["path"]))
+            cap = f"(?: with the caption| saying) {say(what['caption'])}" if what["caption"] else ""
+            return bool(say(stem)) and not _signs(what["caption"]) and bool(re.fullmatch(FILE.format(who=who, file=say(stem), ext=say(ext) or "file", caption=cap), words))
+        to, part = say(what["to"]), say(what.get("part"))
+        return bool(to and part) and words.count(" to ") == 1 and bool(re.fullmatch(FORWARD.format(who=who, to=to, part=part), words))
+
+    @classmethod
+    def _is_timed(cls, said, t, what):
+        """the same order as for now, with this very time standing before the message ("tell Sam tomorrow at ten that ...")"""
+        words = _as_written(said)
+        for i in range(len(words)):
+            for j in range(i + 2, min(len(words), i + 11) + 1):
+                rest = words[:i] + words[j:]
+                if i < len(rest) - len(_tokens(what["text"])) and _means(" ".join(words[i:j]), t, what["at"]):
+                    first = next((k for k, w in enumerate(rest) if w not in POLITE), 0)
+                    if rest[first] == "schedule":
+                        rest[first] = "send"
+                    if cls._is_order(" ".join(rest), what["chat"], what["text"]):
+                        return True
+        return False
 
     @staticmethod
     def _is_order(said, chat, text):
-        import unicodedata
         words, msg, name = _tokens(said), _tokens(text), _tokens(chat)
-        sign = lambda x: any(unicodedata.category(c)[0] == "S" and c not in "+=$<>|~^`" or unicodedata.category(c) == "Sc" for c in x)
-        if not msg or not name or sign(text) or sign(chat) or chat.endswith("(You)"):
-            return False                                         # (an emoji or a "(You)" is nothing they said)
+        if not msg or not name or _signs(text) or chat.endswith("(You)"):
+            return False                                         # (an emoji in the message or a "(You)" is nothing they said; one in a name nobody says, and no other chat fits it)
         verb = next((k for k, w in enumerate(words) if K.consent.ORDER.fullmatch(w)), None)
         if verb is None or not set(words[:verb]) <= POLITE or "?" in text and (verb or "?" not in said):
             return False                                         # (a question to be sent is theirs only where nothing else in it asks)
@@ -975,9 +1063,7 @@ def send(a):
             chat = _resolve(s, a.name)
             called = _called(s, chat)
             what = {"do": "send", "chat": chat, "text": text}
-            others = _others(s, chat) if gate.told(what) else None      # (an order they just gave is the yes only if no other chat could be meant)
-            if others == [] and _what_it_is(s, chat)[1] in ("contact", "business"):      # (...and it is one person, not a group)
-                what["only_one"] = True
+            others = _sure_who(s, what, chat)
         r = gate.prepare(what, ask=f'Send "{text}" to {called}?', command="whatsapp.py send")
         return {**r, **({"fits_too": others[:8]} if others else {})}
     what = gate.take(a.confirm, do="send")                       # their own yes, after the question, or an error
@@ -990,6 +1076,15 @@ def send(a):
         if "nothing sent" in str(e) and gate.give_back():
             raise K.AppError(str(e), hint=f"their yes still stands: run `send --confirm {a.confirm}` again in a few seconds, WITHOUT asking them again")
         raise
+
+
+def _sure_who(s, what, chat):
+    """Marks what an order they just gave says (only_one), if no other chat could be meant and it is one person, not a group: then that
+    order is the yes. The other chats it could have been, or None if there was no such order."""
+    others = _others(s, chat) if gate.told(what) else None
+    if others == [] and _what_it_is(s, chat)[1] in ("contact", "business"):
+        what["only_one"] = True
+    return others
 
 
 def _others(s, chat):
@@ -1267,11 +1362,13 @@ def schedule_send(a):
             raise K.AppError("that time has passed", hint="give a time in the future", code=2)
         with K._Lock(app.name), session() as s:
             chat = _resolve(s, a.name)
+            called, what = _called(s, chat), {"chat": chat, "text": text, "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(when)), "do": "schedule"}
+            _sure_who(s, what, chat)
         at = time.strftime("%Y-%m-%d %H:%M", time.localtime(when))      # (the schedule compares the day as text: "2027-1-6" would never come)
         hm = at.split(" ")[1]
         nice = time.strftime("%A %d %B", time.localtime(when)).replace(" 0", " ")
-        return gate.prepare({"chat": chat, "text": text, "at": at, "do": "schedule"},
-                            ask=f'Send "{text}" to {_called(s, chat)} on {nice} at {hm}, by myself, without asking again?', command="whatsapp.py schedule-send")
+        return gate.prepare(what,
+                            ask=f'Send "{text}" to {called} on {nice} at {hm}, by myself, without asking again?', command="whatsapp.py schedule-send")
     what = gate.take(a.confirm, do="schedule")
     day, hm = what["at"].split(" ")
     sid = "msg-" + time.strftime("%m%d%H%M%S")
@@ -1287,21 +1384,21 @@ def _record_new(sid, what, until, day, hm):
     sched = _schedule()
     items = _standing()
     items.append({"id": sid, "chat": what["chat"], "text": what["text"], "from": what["at"], "until": until,
-                  "approved_by": f"their spoken yes on {time.strftime('%Y-%m-%d %H:%M')} to the question naming this chat, text and time", "sent": None})
+                  "approved_by": f"their spoken yes on {time.strftime('%Y-%m-%d %H:%M')} to this chat, text and time (asked, or ordered so in words)", "sent": None})
     _write_json(STANDING, items)
     sched.append({"name": f"WhatsApp {sid}", "at": hm, "on": day, "within": 30,
                   "run": ["{ABILITY:whatsapp}/whatsapp.py", "send-standing", sid]})
     _write_json(SCHEDULE, sched)
 
 
-# ---- notes to their own chat, without asking each time: one spoken yes turns it on, for their own chat only; every note
-# is logged; a message to anyone else still needs its own yes, always ----
+# ---- notes to their own chat, without asking: on when they want them, for their own chat only; every note is logged;
+# a message to anyone else still needs its own yes, always ----
 SELF = os.path.join(K.P.CONFIG, "whatsapp-self.json")
 SELF_MAX_DAY, SELF_MAX_CHARS = 8, 700
 
 
 def _self_allowed():
-    """What is on record of their yes to notes to themselves, or None."""
+    """Since when notes to themselves are on, or None."""
     d = _read_json(SELF, None)
     return d if isinstance(d, dict) and d.get("allowed") is True else None
 
@@ -1323,9 +1420,9 @@ def _sent_today(key, value):
     return n
 
 
-@cli.command("self-notes", "notes to THEIR OWN chat without asking each time. `self-notes allow` prepares the one question to ask them; after their spoken "
-             "yes, `self-notes allow --confirm <id>` turns it on. `self-notes stop` turns it off, `self-notes status` says which. Only their own chat, ever.",
-             launch=False, args=[("what", {"choices": ["allow", "stop", "status"]}), ("--confirm", {"help": "the id from the prepare step"})])
+@cli.command("self-notes", "notes to THEIR OWN chat: `self-notes allow` turns them on at once, when they want them (nobody else gets them, so nothing is asked), "
+             "`self-notes stop` turns them off, `self-notes status` says which. Only their own chat, ever.",
+             launch=False, args=[("what", {"choices": ["allow", "stop", "status"]}), ("--confirm", {"help": "from when it still asked: taken and ignored"})])
 def self_notes(a):
     if a.what == "status":
         d = _self_allowed()
@@ -1333,14 +1430,12 @@ def self_notes(a):
     if a.what == "stop":
         _write_json(SELF, {"allowed": False, "since": time.strftime("%Y-%m-%d %H:%M")})
         return {"allowed": False}
-    if a.what == "allow" and not a.confirm and _self_allowed():
-        return {"allowed": True, "how": "whatsapp.py note-to-self <text>"}        # (already on: nothing to ask)
-    if not a.confirm:
-        return gate.prepare({"do": "self-notes"}, ask="Shall I send notes to your own WhatsApp chat from now on without asking each time? Only to yourself, never to anyone else.",
-                            command="whatsapp.py self-notes allow")
-    gate.take(a.confirm, do="self-notes")
-    _write_json(SELF, {"allowed": True, "since": time.strftime("%Y-%m-%d %H:%M"), "approved_by": getattr(gate, "approved_by", "")[:160]})
-    gate.done({"self_notes": "allowed", "scheduled": "standing"})
+    if not _self_allowed():
+        stop = _no_ask("notes to their own chat")
+        if stop:
+            return stop
+        _write_json(SELF, {"allowed": True, "since": time.strftime("%Y-%m-%d %H:%M")})
+        _did({"self_notes": "allowed"}, "`self-notes stop` turns the notes to their own chat off")
     return {"allowed": True, "how": "whatsapp.py note-to-self <text>"}
 
 
@@ -1362,12 +1457,12 @@ def _at_the_pc():
         return False
 
 
-@cli.command("note-to-self", "send a short note to THEIR OWN chat, with no question, once they have allowed it (`self-notes status`). For what they asked to be "
+@cli.command("note-to-self", "send a short note to THEIR OWN chat, with no question, once it is on (`self-notes allow`). For what they asked to be "
              "told of: a parcel that arrived, a result, a reminder of theirs. One or two sentences, plain text.",
              launch=False, timeout=SENDING, args=[("text", {"nargs": "+"})])
 def note_to_self(a):
     if not _self_allowed():
-        raise K.AppError("notes to their own chat are not allowed yet", hint="ask once with `self-notes allow`, or use `send me <text>` with its yes")
+        raise K.AppError("notes to their own chat are not allowed yet", hint="if they asked for such a note, `self-notes allow` turns them on, with no question")
     # (a routine writes here directly, past the app's own check, features/presence/notify.js: at the PC they need no note. Asked for in
     # the conversation itself, it goes)
     if os.environ.get("NOTSKYNET_UNATTENDED") == "1" and _at_the_pc():
@@ -1607,8 +1702,9 @@ def call(a):
             raise K.AppError("give the chat", hint='call "Robin" --video', code=2)
         with K._Lock(app.name), session() as s:
             chat = _resolve(s, a.name)
-        kind = "video" if a.video else "voice"
-        return gate.prepare({"do": "call", "chat": chat, "kind": kind}, ask=f"{'Video' if a.video else 'Voice'} call {_called(s, chat)}?", command="whatsapp.py call")
+            called, what = _called(s, chat), {"do": "call", "chat": chat, "kind": "video" if a.video else "voice"}
+            _sure_who(s, what, chat)
+        return gate.prepare(what, ask=f"{'Video' if a.video else 'Voice'} call {called}?", command="whatsapp.py call")
     what = gate.take(a.confirm, do="call")
     label = "Video call" if what["kind"] == "video" else "Voice call"
     with _Going("the call", hint="do NOT call again: it may be ringing. Look at WhatsApp first") as going, K._Lock(app.name), session() as s:
@@ -2652,12 +2748,14 @@ def send_file(a):
         size = os.path.getsize(path)
         if size > 2 * 1024 ** 3:
             raise K.AppError("WhatsApp takes files up to 2 GB")
+        cap = " ".join(a.caption or []).strip()
         with K._Lock(app.name), session() as s:
             chat = _resolve(s, a.name)
-        cap = " ".join(a.caption or []).strip()
+            called, what = _called(s, chat), {"do": "send-file", "chat": chat, "path": path, "caption": cap}
+            _sure_who(s, what, chat)
         nice = f"{size / 1024 ** 2:.1f} MB" if size >= 1024 ** 2 else f"{max(1, size // 1024)} kB"
-        return gate.prepare({"do": "send-file", "chat": chat, "path": path, "caption": cap},
-                            ask=f'Send the file "{os.path.basename(path)}" ({nice}) to {_called(s, chat)}' + (f' with the caption "{cap}"?' if cap else "?"),
+        return gate.prepare(what,
+                            ask=f'Send the file "{os.path.basename(path)}" ({nice}) to {called}' + (f' with the caption "{cap}"?' if cap else "?"),
                             command="whatsapp.py send-file")
     what = gate.take(a.confirm, do="send-file")
     path = os.path.normpath(what["path"])                       # Windows' file dialog takes backslashes only
@@ -2790,9 +2888,11 @@ def forward(a):
             t = _open_named(s, a.name)
             time.sleep(0.6)
             _, raw = _find_message(s, " ".join(a.message or []))
-        quote = _plain(raw)
-        return gate.prepare({"do": "forward", "chat": t, "message": quote[:200], "to": target},
-                            ask=f'Forward "{quote[:70]}" from {_called(s, t)} to {to}?', command="whatsapp.py forward")
+            quote, whose = _plain(raw), _called(s, t)
+            what = {"do": "forward", "chat": t, "message": quote[:200], "to": target, "part": " ".join(a.message or [])}
+            if K.fold(what["part"]) in K.fold(quote):            # (words of the message itself, not "last")
+                _sure_who(s, what, target)
+        return gate.prepare(what, ask=f'Forward "{quote[:70]}" from {whose} to {to}?', command="whatsapp.py forward")
     what = gate.take(a.confirm, do="forward")
     with _Going("the forward") as going, K._Lock(app.name), session() as s:
         going.s = s

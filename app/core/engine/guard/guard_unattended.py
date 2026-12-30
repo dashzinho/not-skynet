@@ -24,20 +24,20 @@ import guard_wall as GW  # noqa: E402
 import guard_io  # noqa: E402
 
 _n = GW._n
-FILES = r"[\w-]*standing\.json|send-timed\.json|send-asked\.json|send-known\.json|gateway\.json|live/gate\.json|endpoint\.json|routine-guards\.json|claude-code-settings\.json|ask-pending\.json|\.claude/settings[\w.-]*\.json|\.claude\.json"
+FILES = r"[\w-]*standing\.json|send-timed\.json|send-known\.json|gateway\.json|live/gate\.json|endpoint\.json|routine-guards\.json|claude-code-settings\.json|ask-pending\.json|\.claude/settings[\w.-]*\.json|\.claude\.json"
 # 15 Dec 2026, security review: the app's own marks of what it ran, what it still has to tell them and what it told
 # (state/marks, engine/settings/layout.json). They are read back at the next start and their text goes to the conversation: a
 # line a routine wrote into the schedule's "#tell" was handed over as the app's own "tell them now"; "warned" in
 # unreachable.json kept an outage from ever being said. No run that nobody attends has business in them.
 MARKS = r"schedule-state\.json|unreachable\.json|kept-untold\.json|health-told\.json|groups-told\.json|usage\.json"
-# 26 Dec 2026: what they answered about his fixes and his open problems (evolve/fixes.py, openitems.py). A no written there by
+# 26 Dec 2026: what they answered about his fixes and his open problems (evolve/openitems.py). A no written there by
 # a run that read a mail was a no for good. Their own tools read and write them, and take no answer from such a run.
-ANSWERS = r"(?<![\w-])(?:fixes|open-items)\.json"
-ANSWERS_IN_CODE = (r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:fixes|openitems)\b|\bfrom\s+(?:fixes|openitems)\s+import\b"
-                   r"|\b(?:__import__|import_module|run_module|run_path|spec_from_file_location)\s*\([^)]*\b(?:fixes|openitems)\b")
+ANSWERS = r"(?<![\w-])(?:open-items)\.json"
+ANSWERS_IN_CODE = (r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*openitems\b|\bfrom\s+openitems\s+import\b"
+                   r"|\b(?:__import__|import_module|run_module|run_path|spec_from_file_location)\s*\([^)]*\bopenitems\b")
 # read anywhere in the command, inside its quotes too (code handed to an interpreter)
 RAW_RULES = [
-    (ANSWERS + "|" + ANSWERS_IN_CODE, "touches the record of what they answered about your fixes and open problems (its tools, fixes.py and openitems.py, run by themselves, say what is in it)"),
+    (ANSWERS + "|" + ANSWERS_IN_CODE, "touches the record of what they answered about your fixes and open problems (its tool, openitems.py, run by itself, says what is in it)"),
     (r"https?://(?:127\.\d+\.\d+\.\d+|localhost|\[::1\]|\[::ffff:[^\]]+\]|0\.0\.0\.0|\d{8,10})(?=[:/?\s\"']|$)|\bcall_app\b|\bp\.say\s*\(|\.endpoint\b|\bendp\w*[*?]|notskynet_key",
      "talks to the app directly (speaking, showing and steering are the conversation's)"),
     (FILES, "touches the app's address, a guard's own file, or the notes of what they approved"),
@@ -59,7 +59,6 @@ RUN_RULES = [
     (r"\bsend-standing\b", "sends on an approval given earlier (the schedule does that at its time, not a run)"),
     (r"\bmailtimer\.py[\"']?\s+(?!list\b)\w+|\bupdate\.py[\"']?\s+apply\b|\bbackground\.py[\"']?\s+\S", "times a send, updates the product or leaves a job running behind it"),
 ]
-CHANGE = r"\bchange\.py[\"']?\s+\w+|\bfixguard\.py[\"']?\s+(?!check\b|status\b|proposals\b)\w+"
 FETCH = r"\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b|\burllib\b|\brequests\.(?:get|post)\b|\bfetch\s*\("
 
 
@@ -85,8 +84,6 @@ def cmd_reason(cmd, self_run=False):
     for rx, why in RUN_RULES:
         if re.search(rx, s, re.I):
             return why
-    if not self_run and re.search(CHANGE, s):
-        return "changes the product (only a run started for a change to yourself does that)"
     # a run with its memory open reads nothing from outside (mind/workers.js: never both)
     if self_run and os.environ.get("NOTSKYNET_WORKER") and re.search(FETCH, c):
         return "fetches from the web in a run whose memory is open (a change to yourself works from your own files)"
@@ -134,7 +131,7 @@ def _secret(q):
 
 def worker_write(q):
     """a worker writes its pages and its notes, in its own job's folder, and nothing else anywhere (a run started
-    for a change to himself excepted: that one edits a copy of the product, under the change gate)"""
+    for a change to himself excepted: that one works on his abilities and skills, under the change gate)"""
     if not os.environ.get("NOTSKYNET_WORKER") or os.environ.get("NOTSKYNET_SELF") == "1":
         return ""
     own = os.environ.get("NOTSKYNET_DISPLAY_DIR") or ""
@@ -160,8 +157,8 @@ def write_reason(path):
     if q in (_n(P.data("work.json")), _n(P.data("queue.json")), _abs(P.data("work.json")), _abs(P.data("queue.json"))):
         return "writes the app's own list of work"
     # (the files they are written through too: .tmp, .lock)
-    if any(q == f or q.startswith(f + ".") for f in (r(P.data(n)) for n in ("fixes.json", "open-items.json") for r in (_n, _abs))):
-        return "writes the record of what they answered about your fixes and open problems (fixes.py and openitems.py keep it)"
+    if any(q == f or q.startswith(f + ".") for f in (r(P.data(n)) for n in ("open-items.json",) for r in (_n, _abs))):
+        return "writes the record of what they answered about your open problems (openitems.py keeps it)"
     return worker_write(q)
 
 

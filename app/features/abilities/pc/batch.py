@@ -54,12 +54,17 @@ RUNS = re.compile(r"(?i)\.(?:exe|bat|cmd|com|msi|msix|ps1|vbs|vbe|js|jse|wsf|wsh
 OPENS = "open or run it"
 
 
-def opens(app, things):
-    """'' or OPENS: would a double-click on these (what the window tells is at the point, nearest first) start something?"""
+_CAME_IN = re.compile(r"(?i)download|t[e\u00e9]l[e\u00e9]charg|transfer[e\u00ea]ncias|descargas|scaricati")
+
+
+def opens(app, things, title=""):
+    """'' or OPENS: would a double-click on these (what the window tells is at the point, nearest first) start a
+    program? Explorer hides the end of a name: among what was downloaded, one without an end may be a program."""
     named = [t for t in things if t and t.get("name")]
     if any(RUNS.search(t["name"].strip()) for t in named):
         return OPENS
-    return OPENS if str(app or "").lower().replace(".exe", "") == "explorer" and any(t.get("kind") == "item" for t in named) else ""
+    hides = str(app or "").lower().replace(".exe", "") == "explorer" and _CAME_IN.search(str(title or ""))
+    return OPENS if hides and any(t.get("kind") == "item" and not re.search(r"\.\w{2,5}$", t["name"].strip()) for t in named) else ""
 
 
 def exact(pool, want, E):
@@ -123,21 +128,17 @@ def run(E, w, o, text):
     pointing = any(st["verb"] in R.POINTS or st["verb"] == "scroll" for st in steps)
     w.gist = (lambda h: look.gist(w, h)) if pointing or o.get("look") else None
     # their spoken yes, by what is written, before anything runs: half a batch is worse than none
-    cart = R.in_cart(app, title)                         # (taking an item out of a shopping cart asks nothing: by the real title)
-    need = {i: (kind, name, does) for i, kind, name, does in R.risks(steps, cart)}
-    if not cart and R.cart_page(o["window"]):
-        for kind, name, does in need.values():
-            if does == R.NO_CART:
-                R.hint(name, R.CLAIMED)                  # (--window said cart, the window is none: the guard holds it from now on)
+    scene = R.place(app, title, hwnd)
+    need = {i: (kind, name, does) for i, kind, name, does in R.risks(steps, scene)}
     yes = None
     if need and not dry:
-        yes = R.grant()
+        yes = R.grant(look=lambda: E.texts(w, hwnd))
         for i, (kind, name, does) in sorted(need.items()):
             if not (yes and (yes.covers(name) if kind == "press" else yes.covers_enter())):
                 print((f"Not done: step {i + 1} would press \"{name[:60]}\" (it would {does})" if kind == "press" else
                        f"Not done: step {i + 1} is Enter after a typed text, which sends it in a chat, a mail or a form")
-                      + ", and that waits for their spoken yes. Nothing was run. Say in one sentence what you are about to do; the guard holds this "
-                      "command and tells you how to go on after the yes. A yes that was already used does not count again.")
+                      + ", and that waits for their spoken yes. Nothing was run. Name its window (--window) and run it again: the app then "
+                      "asks them. A yes that was already used does not count again.")
                 return 2
     # In the background: the window stays where it is and they go on working in theirs. Only what the app can be asked
     # for directly: a press through its own pattern, a field given its content. Never the mouse, a key or the cursor.
@@ -225,7 +226,7 @@ def run(E, w, o, text):
             return False, f"{what} can only be clicked, and it is not on the screen: scroll to it first", 2, False
         if back and how in ("click", "focus"):
             return False, f"{what} cannot be pressed without the mouse, and this is in the background", 1, False
-        does = E.needs_yes(it, how, here)
+        does = E.needs_yes(it, how, scene)
         if dry:
             return True, f"would press {what} ({E.WAY[how]})" + (f"; it would {does}: only after their spoken yes" if does else ""), 0, False
 
@@ -233,7 +234,7 @@ def run(E, w, o, text):
             nonlocal yes, used
             if not does:
                 return True
-            yes = yes or R.grant()
+            yes = yes or R.grant(look=lambda: E.texts(w, hwnd))
             if not (yes and yes.covers(it["name"])):
                 return False
             yes.use()
@@ -256,7 +257,7 @@ def run(E, w, o, text):
             why = lift()
             if why:
                 return False, why, 1, False
-            does = E.needs_yes(it, "click", here)
+            does = E.needs_yes(it, "click", scene)
             if not allowed(does):
                 return False, E.ASK.format(what=what, does=does, name=it["name"][:60])[len("Not pressed: "):], 2, False
             say = E.said(it, "click", app)
@@ -308,17 +309,17 @@ def run(E, w, o, text):
                 return False, "a password field is there: never read, pressed or typed in", 2, False
             does, real = "", it
             if verb != "right":
-                does = E.needs_yes(it, "click", here) if it and it["name"] else ""
+                does = E.needs_yes(it, "click", scene) if it and it["name"] else ""
                 for t in there:                              # (what the window tells at the point itself, the list aside)
                     if does:
                         break
                     if t["name"] and len(t["name"]) <= 60 and (t.get("kind") or t.get("type") in (50020, 50006, 50026)):
-                        does, real = R.pressing(t["name"], t.get("kind") or "button", here), {"kind": t.get("kind") or ("text" if t.get("type") == 50020 else "thing"), "name": t["name"]}
+                        does, real = R.pressing(t["name"], t.get("kind") or "button", scene), {"kind": t.get("kind") or ("text" if t.get("type") == 50020 else "thing"), "name": t["name"]}
                 if not does and verb == "double" and p is at:
-                    does = opens(app, ([it] if it else []) + there)
+                    does = opens(app, ([it] if it else []) + there, title)
                     real = next((t for t in ([it] if it else []) + there if t and t.get("name")), real)
             if does and i not in need:
-                yes = yes or R.grant()
+                yes = yes or R.grant(look=lambda: E.texts(w, hwnd))
                 if not (yes and yes.covers(name)):
                     R.hint(name, does)
                     return False, f"\"{name[:60]}\" is {real.get('kind') or 'thing'} \"{real['name'][:60]}\" and would {does}, and that waits for their spoken yes", 2, False
@@ -360,8 +361,8 @@ def run(E, w, o, text):
                 items, _ = E.collect(w.root(hwnd), w.children, clock=w.clock)
             except Exception:
                 items = []
-            hit = next((it for it in items if it["enabled"] and it["key"].replace(" ", "").lower() in (st["arg"], st["arg"][4:]) and R.consequential(it["name"], it["kind"])), None)
-        does = R.consequential(hit["name"], hit["kind"]) if hit else ""
+            hit = next((it for it in items if it["enabled"] and it["key"].replace(" ", "").lower() in (st["arg"], st["arg"][4:]) and R.consequential(it["name"], it["kind"], scene == R.GAME)), None)
+        does = R.consequential(hit["name"], hit["kind"], scene == R.GAME) if hit else ""
         # (16 Dec 2026: a letter typed while a dialog's button holds the keyboard presses the button of that letter:
         # "y" answered "Delete this file?". So a text is typed only where a field or a document holds the keyboard,
         # when a dialog that cannot be taken back is in the window.)
@@ -372,14 +373,14 @@ def run(E, w, o, text):
                 items, _ = E.collect(w.root(hwnd), w.children, clock=w.clock)
             except Exception:
                 items = []
-            box = next((it for it in items if it.get("dialog") and R.around("ok", "button", "", " ".join(it["dialog"]))), None)
+            box = next((it for it in items if it.get("dialog") and R.around("ok", "button", "", " ".join(it["dialog"]), scene)), None)
             if box and not (hit and R.BACKS_OUT.fullmatch(R.fold(hit["name"]))):
                 return False, f"{'a typed letter' if lettered else st['arg']} would answer a dialog that asks about something that cannot be taken back: press its button by its name instead", 2, False
         if does:
-            yes = yes or R.grant()
+            yes = yes or R.grant(look=lambda: E.texts(w, hwnd))
             if not (yes and yes.covers(hit["name"])):
-                return False, (f"{st['arg']} would press {hit['kind']} \"{hit['name'][:60]}\", which would {does}, and that waits for their spoken yes. Say what you are "
-                               f"about to press and ask, then press it alone and by its name: elements.py press \"{hit['name'][:60]}\""), 2, False
+                return False, (f"{st['arg']} would press {hit['kind']} \"{hit['name'][:60]}\", which would {does}, and that waits for their spoken yes. Press "
+                               f"it alone and by its name, and the app asks them: elements.py press \"{hit['name'][:60]}\""), 2, False
             yes.use()
             used = True
         if i in need:
@@ -399,7 +400,7 @@ def run(E, w, o, text):
         return c == 0, line, c, True
 
     for i, st in enumerate(steps):
-        n, verb, here = i + 1, st["verb"], cart and R.still_cart(steps, i)      # (here: is it still the cart's page?)
+        n, verb = i + 1, st["verb"]
         if ended:
             tell(f"{n} not run" + (": the window changed" if ended == "window" else ""))
             count["not_run"] += 1

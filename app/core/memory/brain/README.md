@@ -88,6 +88,7 @@ This folder is only the way in. In [`../read`](../read) is what looks at the pag
 | `links.py` | What has to do with each other across the groups, though no page says so. It looks first at pages with no link or one, and at pages that name a person, an organisation, a system or a project without a link to it. |
 | `still.py` | What on a page something newer, elsewhere, made untrue. |
 | `computer.py` | What is on this computer, seen by the program itself, without an AI, and linked to the pages there are on what it lists. Off until you turn it on. A program or a game is linked to a page by what the page is called, also by the short name in brackets in its title ("Pier Brokers (PBKR)"); the words a page is only found by are everyday words, so they lead to a firm alone, and to none where a name fits any page. |
+| `mains.py` | Then a thing that several pages are about, or that comes up on several pages and days, and that has no page of its own gets a main page over them (below). At most four a night. |
 | `projects.py` | Every project on one page, `projects`: each lies with its subject, and here they are found together. A list the program keeps. A view of your own called so is kept in step with it, by adding only. |
 | `locked.py`, `appointments.py`, `history.py`, `mail.py` | What stays secret, locked by Windows; the calendar; the sites and bookmarks of Chrome and Edge; whom they write mail with and about what. Each is off until a yes in the window. A new source is one file beside them: what it must have is at the top of `documents.py`, and nothing else is changed. |
 | `lookup.py`, `documents.py` | What it may read by itself, so that it knows you from what is there already: your documents (below). Off until you turn it on. |
@@ -126,6 +127,9 @@ This folder is only the way in. In [`../read`](../read) is what looks at the pag
   `tend.py` writes memory questions of its own in `checks.jsonl`, and adds to a page the words
   it was asked by in vain, in those questions and by Not Skynet's own assistant. Code checks every step, a second reading looks at what would go or be joined, and nothing is
   written that makes a question fail that was answered before.
+- **A thing gets its own main page.** Once three pages are on a boat, or a town has come up on three pages and more than one day, `mains.py`
+  notices by itself that no page stands for it, asks an AI twice whether it is one thing you would look up by its name, and makes one: a line on
+  what it is, and a list that leads to all there is on it, kept in step each night. No line is moved for it. One you take back or remove is not made again.
 - **It gives itself its shape.** Which groups of pages there are, how many and how deep they lie in one another is nowhere
   written down beforehand: they are in `groups.jsonl`, and a page can be in several. At night an AI proposes changes from
   what the pages are about. What decides is use, which that AI is not shown: a change gets in only if the new shape foretells clearly

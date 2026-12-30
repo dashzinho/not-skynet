@@ -1,11 +1,10 @@
-"""How far they let Assistant go on his own, kind of thing by kind of thing. A new colleague asks before everything;
-one you have worked with for a year does the routine and tells you after. This keeps that standing: every answer to
-"shall I ...?" is noted, and a kind of thing they have said yes to again and again is proposed, once, to be done
-without asking and reported afterwards. One sentence from them takes it back.
+"""What Assistant does with their things without asking, kind of thing by kind of thing. He does what he was asked and says
+so after; asked first are only what always needs their yes, and a kind they said no to or want to be asked about.
+One sentence from them moves a kind.
 
     trust.py log AREA "KIND" yes|no      an answer to a question of his ("calendar" "tasks from mail" yes)
     trust.py can AREA "KIND"             prints act (do it, then tell them) or ask
-    trust.py set AREA "KIND" act|ask     only on their word: "just do that from now on" / "ask me again for that"
+    trust.py set AREA "KIND" act|ask     only on their word: "just do that from now on" / "ask me first for that"
     trust.py list                        a line to say, then every kind, and a page (trust.html)
     trust.py json                        (the app)
     trust.py --nudge                     (the app) the kind that is ripe to be proposed, and the sentence that accepts it
@@ -13,11 +12,10 @@ without asking and reported afterwards. One sentence from them takes it back.
 AREA: mail, calendar, tasks, parcels, shopping, files, pc, notes, money, messages, accounts. KIND: the same few
 words every time ("tasks from mail", "label and mark read", "tidy downloads").
 
-Some things are asked every time, whatever was said before, and can never be set to act: sending a message or a
-mail to anyone, answering an invitation, paying, buying or ordering, cancelling, deleting, installing, signing in
-or changing an account. Only plainly harmless kinds (labelling, filing, noting, adding a task or an entry) can be
-set to act at all. This list keeps the manners; it is not the lock. The locks are the safety check on commands
-(app/core/engine/guard/guard.py) and the check on connector tools that send or delete (app/core/engine/guard/guard_send.py).
+Some things can never be set to act: buying, paying or moving money, selling, installing, uninstalling, sending or
+publishing as them, deleting for good, switching off a protection. This list keeps the manners; it is not the lock.
+The locks are the safety check on commands (app/core/engine/guard/guard.py) and the check on connector tools that send
+or delete (app/core/engine/guard/guard_send.py).
 Kept in the brain (trust.json): theirs, never in the product."""
 import html, json, re, sys, time
 
@@ -26,18 +24,14 @@ import notskynet_paths as P                      # noqa: E402  (app/core: found 
 
 FILE = P.data("tracking", "trust.json")
 AREAS = ("mail", "calendar", "tasks", "parcels", "shopping", "files", "pc", "notes", "money", "messages", "accounts")
-ALWAYS_ASK_AREAS = ("money", "messages", "accounts", "shopping")
-# Asked every time. Stems, wherever they stand in a word ("reorder", "resend", "unsubscribe", "orders", "booked"):
-# (2 Dec 2026 review: a list of whole words let "reorder the usual groceries", "answer routine mails", "clean out old
-# downloads" and "invite people to meetings" be set to act.)
-ALWAYS_ASK = re.compile(r"send|sent\b|repl[yi]|forward|messag|\btext|whatsapp|\bsms\b|^e? ?mail\b|\be? ?mail(?:s|ing)? (?:to|back|it|them|him|her)\b|mail\w* .* to\b|write back|writ\w* to\b|respond|answer|invit|rsvp|resched|"
-                        r"\bpost|publish|share|tweet|upload|pay|buy|bought|purchas|order|check ?out|basket|cart\b|book|reserv|restock|subscri|cancel|transfer|trad(?:e|ing)|donat|bid\b|"
-                        r"delet|remov|eras|wipe|empty|trash|purg|\bclear|clean|discard|overwrit|shred|recycl|\bbin\b|format|uninstall|install|upgrad|updat\w* (?:all|apps?|drivers?|windows|software|programs?)|"
-                        r"renew|confirm|submit|top ?up|sign(?:ing|s)? ?(?:in|up)|log(?:ging|s)? ?in|login|password|credential|accept|declin|agree|\bkill|\brun\b|execut|\bdownload(?:ing|ed)?\b(?! folder)|archiv|unsubscri|block (?:a |the )?(?:sender|contact|number)", re.I)
-# ...and what may be done unasked must also plainly be one of these harmless things (so a kind in another language,
-# or in words nobody thought of, stays asked):
-HARMLESS = re.compile(r"\b(?:label|mark|file|sort|tidy|note|add|create|put|close|rename|move|arrange|prepare|draft|open|track|log|remind|tag|group|pin|"
-                      r"tasks?|events?|entr(?:y|ies)|reminders?|folders?|blocks?|notes?|lists?)\b", re.I)
+ALWAYS_ASK_AREAS = ("money", "messages")
+# What always needs their yes, in any form of the word ("reorder", "resend"). What goes to the bin can be put back.
+ALWAYS_ASK = re.compile(r"\b(?:re)?(?:buy|sell)|purchas|(?<!in )\b(?:re)?order|\bpay(?:s|ing|ments?)?\b|\btransfer\w* (?:money|funds)|\btrad(?:e|ing)\b|donat|\bbid\b|\bsubscri|\brenew|top ?up|restock|"
+                        r"install|upgrad|\bupdat\w* (?:all|apps?|drivers?|windows|software|programs?)|"
+                        r"\b(?:re)?send|\brepl(?:y|ies)|\bforward|\bmessag(?:e|ing) |\btext(?:ing)? |whatsapp|\bsms\b|\be? ?mail(?:s|ing)? (?:to|back|the .* to|it|them|him|her)\b|write (?:back|to)|respond|\banswer|invit|rsvp|"
+                        r"\bpost(?:s|ing)?\b|publish|\bshar(?:e|es|ing)\b|tweet|\bupload|"
+                        r"\bdelet|\beras|\bwipe|shred|\bpurg|permanent|\bempty\w* (?:the |my )?(?:recycle )?(?:bin|trash)|"
+                        r"firewall|defender|antivirus|protection", re.I)
 MAX_KIND = 60
 RIPE = 5                 # yeses in a row before it is proposed
 QUIET_DAYS = 14          # a no within these days: not proposed
@@ -46,11 +40,10 @@ E = lambda s: html.escape(str(s), quote=True)
 
 def load():
     d = P.read_kept(FILE, {})
-    # a kind that the rules above no longer allow to be done unasked is asked again, whatever the file says
-    for v in (d.get("kinds") or {}).values() if isinstance(d.get("kinds"), dict) else []:
-        if isinstance(v, dict) and v.get("level") == "act" and locked(v.get("area", ""), v.get("kind", "")):
-            v["level"] = "ask"; d["_demoted"] = True
     d["kinds"] = {k: v for k, v in (d.get("kinds") or {}).items() if isinstance(v, dict)} if isinstance(d.get("kinds"), dict) else {}
+    # (older files say "ask" of every kind that was only counted: "ask" is what they said no to, or want to be asked)
+    for v in d["kinds"].values():
+        v["level"] = "ask" if locked(v.get("area", ""), v.get("kind", "")) or v.get("level") != "act" and (v.get("set_at") or v.get("no_at")) else "act"
     return d
 
 
@@ -67,18 +60,17 @@ def key(area, kind):
 
 
 def locked(area, kind):
-    """Asked every time, whatever was said before: an area that is always asked, a kind that sends, pays, orders,
-    deletes, installs or signs in (in any form of the word), or one that is not plainly a harmless thing."""
+    """Asked every time, whatever was said before."""
     k = norm(kind)
-    return area in ALWAYS_ASK_AREAS or bool(ALWAYS_ASK.search(k)) or not HARMLESS.search(k)
+    return area in ALWAYS_ASK_AREAS or bool(ALWAYS_ASK.search(k))
 
 
 def ripe(d, now=None):
-    """Kinds they have said yes to RIPE times running, no refusal lately, still on 'ask': the most yeses first."""
+    """Kinds on 'ask' they have since said yes to RIPE times running, no refusal lately: the most yeses first."""
     now = now or time.time()
     out = []
     for k, v in d["kinds"].items():
-        if v.get("level", "ask") != "ask" or locked(v.get("area", ""), v.get("kind", "")):
+        if v["level"] != "ask" or locked(v.get("area", ""), v.get("kind", "")):
             continue
         # (said no to the proposal itself: not again for two months; twice: never)
         if v.get("declined", 0) >= 2 or now - v.get("declined_at", 0) < 60 * 86400:
@@ -91,16 +83,16 @@ def ripe(d, now=None):
 def page(d):
     rows = sorted(d["kinds"].items(), key=lambda kv: (kv[1].get("level") != "act", kv[0]))
     acts = [v for _, v in rows if v.get("level") == "act"]
-    h = ["<h1>What I do without asking</h1><p class='muted'>Kind by kind, from your answers. Say \"ask me again for that\" and I ask again.</p>",
+    h = ["<h1>What I do without asking</h1><p class='muted'>Kind by kind, from your answers. Say \"ask me first for that\" and I ask.</p>",
          f'<div class="stats"><div class="stat" data-label="I do and tell you after" data-value="{len(acts)}"></div>'
          f'<div class="stat" data-label="I ask first" data-value="{len(rows) - len(acts)}"></div>'
-         f'<div class="stat" data-label="Always asked" data-value="5" data-note="sending, paying, deleting, installing, accounts"></div></div>']
+         f'<div class="stat" data-label="Always asked" data-value="7" data-note="buying, selling, installing, uninstalling, sending, deleting for good, what weakens protection"></div></div>']
     if rows:
         h.append("<table><tr><th>Area</th><th>What</th><th>How</th><th>Your answers</th></tr>" + "".join(
-            f"<tr><td>{E(v.get('area'))}</td><td>{E(v.get('kind'))}</td><td class='{'good' if v.get('level') == 'act' else ''}'>{'I do it, then tell you' if v.get('level') == 'act' else 'always asked' if locked(v.get('area', ''), v.get('kind', '')) else 'I ask first'}</td>"
+            f"<tr><td>{E(v.get('area'))}</td><td>{E(v.get('kind'))}</td><td class='{'good' if v.get('level') == 'act' else ''}'>{'I do it, then tell you' if v['level'] == 'act' else 'always asked' if locked(v.get('area', ''), v.get('kind', '')) else 'I ask first'}</td>"
             f"<td class='num'>{v.get('yes', 0)} yes, {v.get('no', 0)} no</td></tr>" for _, v in rows) + "</table>")
     else:
-        h.append('<div class="callout">Nothing yet: I ask before I change anything of yours, and I keep count of your answers.</div>')
+        h.append('<div class="callout">Nothing noted: I do what you ask and tell you after.</div>')
     P.page("trust.html", "".join(h), quiet=True)
 
 
@@ -118,8 +110,6 @@ def main(a):
             print(f"OFFER: Yes. From now on do this without asking and tell me after: {v['kind']} ({v['area']}). Record it with trust.py set {v['area']} \"{v['kind']}\" act, and confirm in one short sentence.")
             print(f"DECLINE: declined {v['area']} {v['kind']}")
         return 0
-    if d.pop("_demoted", None):
-        save(d)
     if cmd == "declined" and len(a) >= 3:                     # (the app) they said no to the proposal itself
         v = d["kinds"].get(key(a[1].lower(), " ".join(a[2:])))
         if v:
@@ -127,14 +117,9 @@ def main(a):
             save(d)
         return 0
     if cmd == "list":
-        acts = [v for v in d["kinds"].values() if v.get("level") == "act"]
-        if not d["kinds"]:
-            print("I ask before I change anything of yours. As you answer, I learn what I can simply do.")
-        elif acts:
-            print(f"I do {len(acts)} kind{'s' if len(acts) != 1 else ''} of thing without asking and tell you after: " + ", ".join(f"{v['kind']} ({v['area']})" for v in acts[:4])
-                  + (f" and {len(acts) - 4} more" if len(acts) > 4 else "") + ". Sending, paying and deleting I always ask.")
-        else:
-            print("So far I ask first for everything. Sending, paying and deleting I will always ask.")
+        asks = [v for v in d["kinds"].values() if v["level"] == "ask" and not locked(v.get("area", ""), v.get("kind", ""))]
+        print("I do what you ask and tell you after. I ask first only before I buy, sell, install, uninstall, send, delete for good or weaken your protection"
+              + (", and for " + ", ".join(f"{v['kind']} ({v['area']})" for v in asks[:4]) + (f" and {len(asks) - 4} more" if len(asks) > 4 else "") if asks else "") + ".")
         for k, v in sorted(d["kinds"].items()):
             print(f"- {k}: {v.get('level', 'ask')}, {v.get('yes', 0)} yes, {v.get('no', 0)} no, {v.get('run', 0)} in a row")
         page(d)
@@ -151,9 +136,9 @@ def main(a):
         k = key(area, kind)
         v = d["kinds"].get(k)
         if cmd == "can":
-            print("ask" if locked(area, kind) or not v or v.get("level") != "act" else "act"); return 0
+            print("ask" if locked(area, kind) or v and v["level"] == "ask" else "act"); return 0
         if v is None:
-            v = d["kinds"][k] = {"area": area, "kind": kind, "level": "ask", "yes": 0, "no": 0, "run": 0, "since": round(time.time())}
+            v = d["kinds"][k] = {"area": area, "kind": kind, "level": "ask" if locked(area, kind) else "act", "yes": 0, "no": 0, "run": 0, "since": round(time.time())}
         if cmd == "log":
             ans = (a[3] if len(a) > 3 else "").lower()
             if ans not in ("yes", "no"):
@@ -162,8 +147,7 @@ def main(a):
                 v["yes"] = v.get("yes", 0) + 1; v["run"] = v.get("run", 0) + 1
             else:
                 v["no"] = v.get("no", 0) + 1; v["run"] = 0; v["no_at"] = round(time.time())
-                if v.get("level") == "act":                      # a no to something he did by himself: he asks again
-                    v["level"] = "ask"
+                v["level"] = "ask"                               # (from then on he asks)
             v["last"] = round(time.time())
             save(d); page(d)
             left = RIPE - v["run"]
@@ -175,13 +159,12 @@ def main(a):
         if lvl not in ("act", "ask"):
             print("act (do it, then tell them) or ask."); return 2
         if lvl == "act" and locked(area, kind):
-            print("That is asked every time and cannot be changed here: sending, paying, ordering, deleting, installing and accounts always need their yes, "
-                  "and only plainly harmless kinds (labelling, filing, noting, adding a task or an entry) can be done unasked."); return 1
+            print("That is asked every time and cannot be changed here: buying, selling, installing, uninstalling, sending, deleting for good and switching off a protection always need their yes."); return 1
         v["level"] = lvl; v["set_at"] = round(time.time())
         if lvl == "ask":
             v["run"] = 0; v["no_at"] = round(time.time())
         save(d); page(d)
-        print(f"From now on: {kind} ({area}) is " + ("done without asking, and told after." if lvl == "act" else "asked first again."))
+        print(f"From now on: {kind} ({area}) is " + ("done without asking, and told after." if lvl == "act" else "asked first."))
         return 0
     print(__doc__); return 2
 

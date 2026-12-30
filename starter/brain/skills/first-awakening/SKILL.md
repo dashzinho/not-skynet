@@ -41,6 +41,11 @@ put three or four ordinary sentences on a floater, say "Read the lines on screen
 run `PY {PRODUCT}/app/features/ears/voice.py enroll` right after saying it. Tell them it worked, or why not (too little voice, a
 noisy room) and offer to try again. If they say no, carry on; they can say "learn my voice" any time.
 
+## Learning from himself (once, in passing, when the basics are known)
+Say that you can look over your own day every night, learn from what went wrong, and that it uses some of their AI plan. On a yes add
+`{"name": "Self-review", "at": "03:10", "days": "daily", "wall": false, "prompt": "Run your self-improve skill."}` to
+`{CONFIG}/schedule.json` (a list; keep what is in it). On a no, leave it: they can ask any day.
+
 ## Then show them around (only if they want)
 Put a short floater page up: three or four things they can say right away, chosen from what they told you
 (`wants`) and the abilities you have (ABILITIES). Speak one example, not the list.

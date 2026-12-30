@@ -1,6 +1,6 @@
 """15 Dec 2026: windows that tell nothing of what is in them are worked from a picture (app/features/abilities/pc/look.py). A click at a
 point says nothing of what it presses, so each carries a name, and what is refused or held is shown here on a made-up
-window: a name that deletes, a sign ("trash icon"), an OK that nobody can read the question of, what the window does
+window: a name that deletes, a sign ("trash icon"), what the window does
 tell of that point, a password field, a picture that is old, of another window, or no longer true at that point.
 Nothing real is looked at, pressed or typed."""
 import contextlib, io, json, os, sys
@@ -54,11 +54,11 @@ def run(check):
         check("a click lands where the point of the picture is on the screen", code == 0 and w.did == [("click", 350, 320, None)], str((code, w.did, t)))
         w = W(); w.point = lambda *a, **k: (0, ""); code, t = go(w, "click 250,220 'Play'")
         check("...and it is said when nothing looks different after it", "nothing in the window looks different" in t, t)
-        for name in ("Delete", "trash icon", "OK", "paper plane icon", "Empty recycle bin"):
+        for name in ("Delete", "trash icon", "paper plane icon", "Empty recycle bin"):
             w = W(); code, t = go(w, f"click 250,220 '{name}'")
             check(f"{name}: not clicked without a spoken yes", code == 2 and not w.did, str((code, w.did)))
             check(f"{name}: ...and the guard holds it as well", bool(R.command_reason(f"python elements.py do \"click 250,220 '{name}'\"")))
-        check("what is harmless is not held", not R.command_reason("python elements.py do \"click 250,220 'Play'; drag 1,2>3,4 'volume knob'; scroll down 3\""))
+        check("what is harmless is not held", not R.command_reason("python elements.py do \"click 250,220 'Play'; click 250,220 'OK'; drag 1,2>3,4 'volume knob'; scroll down 3\""))
         w = W([S.N(50000, "Send", rect=(300, 300, 400, 340))]); code, t = go(w, "click 250,220 'round button'")
         check("the window tells it is Send, whatever the picture seemed: held, and the guard is told", code == 2 and not w.did and ("round button", "send") in hints, str((code, w.did, hints)))
         w = W([S.N(50004, "Pin", password=True, rect=(300, 300, 400, 340))]); code, t = go(w, "click 250,220 'box'")

@@ -53,4 +53,4 @@ def run(check):
     ins = open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read()
     check("he is told: one question before handing out what can be read two ways, who is on what, each request on its own",
           "understand first" in ins and "never a second" in ins and "say in one sentence who is on what" in ins and "Each new request is a job of its own" in ins)
-    check("...and that a helper is never given a yes: he runs the held step himself", "A helper cannot be given a yes" in ins and "send that same helper a message to run" not in ins)
+    check("...and that a helper's step is asked about like any other, once", "A helper's step is asked the same way: it waits with `askctl.py wait`" in ins and "send that same helper a message to run" not in ins)

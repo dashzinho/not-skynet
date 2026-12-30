@@ -20,11 +20,9 @@ sys.path.append(os.path.join(sys.argv[1], "..", "..", "..", "..", "tests"))
 import notskynet_paths
 import appkit as K, spoken
 home = os.environ["NOTSKYNET_HOME"]
-raw = os.path.join(home, "brain", "raw"); os.makedirs(raw, exist_ok=True)
-day = os.path.join(raw, time.strftime("%Y-%m-%d") + ".jsonl")
-def say(text, dt=1):
-    with open(day, "a", encoding="utf-8") as f:
-        f.write(json.dumps(spoken.line({"kind": "turn", "role": "user", "t": time.time() + dt, "text": text})) + "\n")
+raw = os.path.join(home, "brain", "raw")
+def say(how, words, dt=1):                     # (their answer, as the app writes it)
+    spoken.answer(os.path.join(home, "state"), raw, words, how, t=time.time() + dt)
 out = {}
 def tries(gate, pid):
     try: return gate.take(pid)
@@ -33,16 +31,16 @@ g = K.Confirm("demo", state=os.path.join(home, "state"))
 p = g.prepare({"chat": "Zoë", "text": "Good morning!"}, ask='Send "Good morning!" to Zoë?', command="demo.py send")
 out["ask"] = p["ask"]
 out["unanswered"] = tries(g, p["prepared"])
-say("no, wait", 1)
+say("no", "no, wait")
 out["no"] = tries(g, p["prepared"])
 p = g.prepare({"chat": "Zoë", "text": "Good morning!"}, ask="?")
 out["wrong_id"] = tries(g, "deadbeef")
-say("yes, send it", 2)
+say("yes", "yes, send it", 2)
 out["yes"] = tries(g, p["prepared"])
 out["again"] = tries(g, p["prepared"])
 p = g.prepare({"chat": "x", "text": "y"}, ask="?")
 st = json.load(open(g.file, encoding="utf-8")); st["at"] -= 3600; json.dump(st, open(g.file, "w", encoding="utf-8"))
-say("yes", 3)
+say("yes", "yes", 3)
 out["late"] = tries(g, p["prepared"])
 out["said"] = [K.said_yes(t) for t in ["yes", "Assistant, yes please", "sim", "oui vas-y", "[Context: x] yes", "no", "yes but change it", "wait", "what?", "yeah no",
                                               "absolutely not", "ok, forget it", "sure, another time", "yes if you take out the network part", "right, what does it do?", "yeah right"]]
@@ -91,7 +89,7 @@ def run(check):
         check("the confirmation gate ran", False, (r.stderr or r.stdout)[-400:]); return
     check("prepared: the question to ask him says exactly what will happen", o["ask"] == 'Send "Good morning!" to Zoë?', o["ask"])
     check("nothing is done before he answers", o["unanswered"].startswith("refused") and "not answered" in o["unanswered"], o["unanswered"])
-    check("nothing is done when he says no", o["no"].startswith("refused") and "not a clear yes" in o["no"], o["no"])
+    check("nothing is done when he says no", o["no"].startswith("refused") and "no yes to this" in o["no"], o["no"])
     check("an id that is not the one prepared is refused", o["wrong_id"].startswith("refused"), o["wrong_id"])
     check("after his yes, exactly what was prepared is done", o["yes"] == {"chat": "Zoë", "text": "Good morning!"}, str(o["yes"]))
     check("...and only once", str(o["again"]).startswith("refused"), str(o["again"]))

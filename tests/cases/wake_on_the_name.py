@@ -27,7 +27,7 @@ def run(check):
     check("a near miss is checked", W.near_miss(0.1, 0.35) and not W.near_miss(0.02, 0.35) and not W.near_miss(0.4, 0.35))
     src = open(os.path.join(ROOT, "app", "features", "ears", "listener.py"), encoding="utf-8").read()
     # 22 Dec 2026: the check read 1.6 s, so "are you coming on Friday, or" reached it as "Friday, or"
-    check("the words before the name are heard too: over a second of them", W.BLOCKS * 0.08 - 8 * 0.08 - 0.6 >= 1.2 and "list(namebuf), None, time.monotonic()" in src and "namebuf[-wakename.BLOCKS:]" in src)
+    check("the words before the name are heard too: over a second of them", W.BLOCKS * 0.08 - 8 * 0.08 - 0.6 >= 1.2 and "else wakename.BLOCKS):], None, time.monotonic()" in src)
     import wakeengine as E
     low = 0.1                                    # the most sensitive the settings allow (engine/settings/settings.js)
     check("a name without a trained wake word is only checked by its words, at every sensitivity", W.near_miss(E.NEAR_HIT, low) and "sensitivity: [0.35, 0.1, 0.9]" in open(os.path.join(ROOT, "app", "core", "engine", "settings", "settings.js"), encoding="utf-8").read())

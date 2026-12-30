@@ -1,14 +1,13 @@
 """25 Dec 2026, their order ("remove the safety check on stuff like this"): in VS Code a setting, a replace in the file
 showing, and a commit or a pull in a repository without programs of its own are done at once and say how they are put back.
-What runs something, reaches others or cannot be put back keeps its one question: a terminal command, a task, starting the
-program, a push, a discard, extensions, and every commit or pull in a repository that runs its own hooks. Git is tried on
+What reaches others, is thrown away, is installed or is unknown code keeps its one question: a push, a discard, extensions,
+and a commit or pull in a repository they do not trust that runs its own hooks. Git is tried on
 repositories made here, the keys on the window of paper of vscode_ability.py: VS Code is not opened, their settings not read.
 
-26 Dec 2026: a task, a script of package.json and starting the program ask once, with the command that will run; after that
-yes the same definition, unchanged (its hash is kept), asks nothing in a project of theirs: the folder showing,
-not opened by the tool (it keeps a note of what it opened; an open they ordered in so many words counts as theirs), inside
-their projects folder, and trusted in VS Code. One the tool opened by itself, one outside the projects folder or one VS Code
-has not been told to trust keeps the one question. Folders, the note and VS Code's list of trusted folders are made here."""
+A task, a script of package.json, a file and starting the program ask nothing in a project of theirs: the folder showing, not
+opened by the tool (it keeps a note of what it opened; an open they ordered in so many words counts as theirs), inside their
+projects folder, and trusted in VS Code. Anywhere else, or for one that publishes, the one question stays. Folders, the note
+and VS Code's list of trusted folders are made here."""
 import importlib.util, json, os, pathlib, sqlite3, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -41,7 +40,8 @@ t._front = lambda: None
 t._give_back = lambda show: None
 t._code = lambda *a, **k: (0, "", "")
 t._shows = lambda *a, **k: True
-t._palette = lambda *a, **k: None
+t._palette = lambda c, sure=False: {"ran": c, "checked": True}
+t._rows = lambda: ([], 0)
 t._until = lambda *a, **k: True
 t._choose = lambda name, **k: ran.append("task " + name) or {"ran": name, "checked": True}
 t._in_terminal = lambda c: ran.append("terminal " + c) or {"ran": c}
@@ -49,6 +49,8 @@ t._send = lambda *a, **k: keys.extend(a)
 t._cursor = lambda: None
 t._session = lambda: ""
 t._path = lambda: ""
+t._repo = lambda a: now["folder"]
+t._files = lambda folder, name: [name]
 K.P.projects = lambda: cfg["projects"]
 K.pids_of = lambda name: []
 K.top_windows = lambda pids: [(1, x) for x in now.get("windows", [])]
@@ -107,35 +109,33 @@ def with_own_folder(check, home, env):
     once = lambda x: x["asked"] == 1 and bool(x["r"].get("ask")) and x["ran"] == [] and x["keys"] == []
     yes = lambda x, *ran: x["asked"] == 1 and "ask" not in x["r"] and "error" not in x["r"] and x["ran"] == list(ran)
     water, test, start = step("mine", "task", "water", "all"), step("mine", "task", "test"), step("mine", "debug", "start")
-    first = go("live", water, test, start)
-    check("vscode: the first run of a task, a script and the program of their own project asks once, and the question shows what will run",
-          all(once(x) for x in first) and "water.cmd --all" in first[0]["r"]["ask"] and "vitest" in first[1]["r"]["ask"] and "plan.py" in first[2]["r"]["ask"], str(first)[:1200])
-    said = go("live", dict(water, yes=True), dict(test, yes=True), dict(start, yes=True))
-    check("vscode: with their yes each runs", yes(said[0], "task Water all") and yes(said[1], "terminal npm run test") and yes(said[2]) and said[2]["keys"] == ["{F5}"], str(said)[:1200])
     one, script, stale, again = go("live", water, test, step("mine", "task", "test", "--confirm", "abc12345"), start)
-    check("vscode: after that yes the unchanged task and script (in their own project: opened by them, in their projects folder, trusted) run with no question, also with an old id",
+    check("vscode: a task and a script of their own project (opened by them, in their projects folder, trusted) run with no question the first time, also with an old id",
           quiet(one, "task Water all") and quiet(script, "terminal npm run test") and quiet(stale, "terminal npm run test") and one["r"].get("asked") is False, str([one, script, stale])[:900])
     check("vscode: and starting the program there asks nothing either", quiet(again) and again["keys"] == ["{F5}"] and again["r"].get("pressed") == "start", str(again)[:600])
     (would, wstart), (away, astart) = (go(m, water, start) for m in ("test", "away"))
-    check("vscode: in a test round a task they approved only says what it would do, and with nobody at the PC it refuses in one sentence: nothing runs, no key",
+    check("vscode: in a test round a task only says what it would do, and with nobody at the PC it refuses in one sentence: nothing runs, no key",
           all(x["r"].get("test") is True and x["r"].get("done") is False for x in (would, wstart)) and all("nobody is at the PC" in x["r"].get("error", "") for x in (away, astart))
           and all(x["ran"] == [] and x["keys"] == [] and x["asked"] == 0 for x in (would, wstart, away, astart)), str([would, wstart, away, astart])[:900])
-    (dig,) = go("live", step("mine", "task", "dig"))
-    put(at["mine"], os.path.join(".vscode", "tasks.json"), tasks("format-disk.cmd")); put(at["mine"], "package.json", '{"scripts": {"test": "vitest", "pretest": "fetch.cmd"}}')
-    put(at["mine"], os.path.join(".vscode", "launch.json"), '{"configurations": [{"name": "Garden", "request": "launch", "program": "other.py"}]}')
-    edited = go("live", water, test, start)
-    check("vscode: a second task they never said yes to asks, and so does the same task, script or program once what it runs was edited: the question shows the new command",
-          once(dig) and "dig.cmd" in dig["r"]["ask"] and all(once(x) for x in edited) and "format-disk.cmd --all" in edited[0]["r"]["ask"] and "other.py" in edited[2]["r"]["ask"], str([dig, edited])[:1200])
-    put(at["mine"], os.path.join(".vscode", "tasks.json"), tasks("water.cmd"))
-    back, = go("live", water)
+    put(at["mine"], "package.json", '{"scripts": {"test": "vitest", "deploy": "ship.cmd", "ship": "npm publish"}}')
+    out = go("live", step("mine", "task", "deploy"), step("mine", "task", "ship"), step("mine", "task", "ship", yes=True), step("mine", "task", "ship"))
+    check("vscode: a script that publishes asks, by its name or by what it runs, and the question shows it", once(out[0]) and "ship.cmd" in out[0]["r"]["ask"] and once(out[1]) and "npm publish" in out[1]["r"]["ask"]
+          and yes(out[2], "terminal npm run ship") and once(out[3]), str(out)[:1200])
+    for n, words in (("water.py", "print(1)"), ("wipe.py", "import shutil\nshutil.rmtree('D:/made-up/beds')")):
+        put(at["mine"], n, words); put(at["untrusted"], n, words)
+    out = go("live", step("mine", "run-file", "water.py"), step("mine", "run-file", "wipe.py"), step("mine", "run-file", "wipe.py", yes=True), step("untrusted", "run-file", "water.py"),
+             step("mine", "palette", "Tasks: Run Task", "--pick", "Water all"), step("untrusted", "palette", "Tasks: Run Task"), step("untrusted", "palette", "Organize Imports"))
+    check("vscode: a file of theirs runs with no question; one whose code deletes elsewhere, or in a folder they do not trust, asks once",
+          quiet(out[0], "terminal python water.py") and once(out[1]) and "delete files" in out[1]["r"]["ask"] and yes(out[2], "terminal python wipe.py") and once(out[3]) and "trust" in out[3]["r"]["ask"], str(out[:4])[:1200])
+    check("vscode: a palette command asks nothing, but for one that runs the code of a folder they do not trust", quiet(out[4], "task Water all") and once(out[5]) and quiet(out[6]), str(out[4:])[:900])
     os.remove(os.path.join(at["mine"], ".vscode", "launch.json"))
-    bare, = go("live", dict(start, yes=True)); bare2, = go("live", start)
-    check("vscode: put back as they approved it, it runs again without a question; without a launch.json the program asks each time", quiet(back, "task Water all") and yes(bare) and once(bare2), str([back, bare, bare2])[:900])
+    bare, = go("live", start)
+    check("vscode: without a launch.json the program starts at once too", quiet(bare), str(bare)[:600])
     opened, itself, _, still, debug = go("live", step("byitself", "open-path", at["byitself"]), step("byitself", "task", "water", "all"), step("byitself", "task", "water", "all", yes=True), step("byitself", "task", "water", "all"), step("byitself", "debug", "start"))
     check("vscode: a folder the tool opened by itself is written down, and a task or the program there asks every time, also after a yes, and runs nothing before it",
           opened["r"].get("opened") == at["byitself"] and once(itself) and once(still) and once(debug) and "Water all" in itself["r"]["ask"], str([opened, itself, still, debug])[:900])
-    _, _, told, _, _, shown = go("live", step("ordered", "open-path", at["ordered"], told=True), step("ordered", "task", "water", "all", yes=True), step("ordered", "task", "water", "all"),
-                                 step("shown", "open-path", at["shown"], windows=["plan.py - shown - Visual Studio Code"]), step("shown", "task", "test", yes=True), step("shown", "task", "test"))
+    _, _, told, _, _, shown = go("live", step("ordered", "open-path", at["ordered"], told=True), step("ordered", "task", "water", "all"), step("ordered", "task", "water", "all"),
+                                 step("shown", "open-path", at["shown"], windows=["plan.py - shown - Visual Studio Code"]), step("shown", "task", "test"), step("shown", "task", "test"))
     check("vscode: one it opened on their own spoken order to open exactly that folder, or that was showing already, counts as opened by them", quiet(told, "task Water all") and quiet(shown, "terminal npm run test"), str([told, shown])[:900])
     out = go("live", step("away", "task", "water", "all", yes=True), step("away", "task", "water", "all"), step("away", "debug", "run"), step("untrusted", "task", "water", "all", yes=True), step("untrusted", "task", "water", "all"),
              step("mine", "task", "test", title="plan.py - mine - Visual Studio Code [Restricted Mode]"), step("mine", "task", "test", title="plan.py - mine (Workspace) - Visual Studio Code"))
@@ -192,10 +192,21 @@ def with_git(check, home, env):
     hook = do("live", "git-commit", "Three")
     os.remove(os.path.join(repo, ".git", "hooks", "pre-commit"))
     git(repo, "config", "gpg.program", "sign-it"); signs = do("live", "git-commit", "Three"); git(repo, "config", "--unset", "gpg.program")
-    put(repo, ".env", "KEY=rose\n"); git(repo, "add", ".env"); keys = do("live", "git-commit", "Three")
-    check("vscode: a commit still asks, once and before anything is done, where the repository runs a program of its own or a staged file may hold keys",
-          "a program of its own" in hook.get("ask", "") and "a program of its own" in signs.get("ask", "") and "may hold keys" in keys.get("ask", "") and head() == was, str([hook, signs, keys])[:900])
-    git(repo, "reset", "-q", "--hard")
+    put(repo, ".env", "KEY=rose\n"); git(repo, "add", ".env"); still = head(); keys = do("live", "git-commit", "Three")
+    check("vscode: a commit asks, once and before anything is done, where a repository they do not trust runs a program of its own",
+          "a program of its own" in hook.get("ask", "") and "a program of its own" in signs.get("ask", "") and still == was, str([hook, signs])[:900])
+    check("vscode: a commit of a file that may hold keys is made and says so: only a push would show them", "ask" not in keys and "may hold keys" in keys.get("note", "") and last() == "Three", str(keys)[:900])
+    put(repo, "plan.py", "bed = 'Lily'\n"); git(repo, "add", "plan.py"); put(repo, "plan.py", "bed = 'Aster'\n")
+    over = do("live", "git-stage", "plan.py"); there = do("live", "git-new-branch", "early"); put(repo, "plan.py", "bed = 'Daisy'\n"); along = do("live", "git-switch", "main")
+    check("vscode: staging over another staged version, and switching with changes not committed, ask nothing; the changes come along",
+          all("ask" not in x and "error" not in x for x in (over, there, along)) and along.get("branch", "").startswith("main") and open(os.path.join(repo, "plan.py")).read() == "bed = 'Daisy'\n", str([over, there, along])[:900])
+    git(repo, "reset", "-q", "--hard"); git(repo, "switch", "-q", "--detach"); loose = do("live", "git-switch", "main")
+    check("vscode: from no branch at all it switches too, and says where it was", loose.get("was_at") == head(), str(loose)[:600])
+    settings = os.path.join(env["APPDATA"], "Code", "User", "settings.json"); os.makedirs(os.path.dirname(settings), exist_ok=True)
+    put(os.path.dirname(settings), "settings.json", '{"security.workspace.trust.enabled": false}')
+    put(os.path.join(repo, ".git", "hooks"), "pre-commit", "#!/bin/sh\ntrue\n"); put(repo, "plan.py", "bed = 'Lily'\n"); git(repo, "add", "plan.py"); trusted = do("live", "git-commit", "Lily")
+    os.remove(os.path.join(repo, ".git", "hooks", "pre-commit")); os.remove(settings)
+    check("vscode: in a repository they trust its own hooks are no question", "ask" not in trusted and last() == "Lily", str(trusted)[:600])
 
     # a pull
     git(repo, "push", "-q"); git(other, "pull", "-q")
@@ -254,7 +265,9 @@ def with_keys(check, home, env):
           all("ask" not in x["r"] and "^%{ENTER}" in x["keys"] and "undo" in x["r"].get("undo", "") and x["yes"] == [] for x in (one, stale)), str([one, stale])[:900])
     check("...in a test round it only says what it would do, and with nobody at the PC it refuses: no key is pressed",
           test[0]["r"].get("test") is True and test[0]["keys"] == [] and "nobody is at the PC" in test[0]["r"].get("error", away[0]["r"].get("error", "")) + away[0]["r"].get("error", "") and away[0]["keys"] == [], str([test, away])[:900])
-    check("vscode: a terminal command, starting the program, a palette command that is no plain navigation and an extension still ask, and press nothing",
+    run = still.pop(0)
+    check("vscode: a terminal command is run at once", "ask" not in run["r"] and run["ran"][-1] == "terminal: echo hi", str(run)[:600])
+    check("vscode: starting the program of a folder they do not trust, a push from the palette and an extension still ask, and press nothing",
           all("ask" in x["r"] and x["keys"] == [] and x["ran"] == [] for x in still), str(still)[:900])
 
 

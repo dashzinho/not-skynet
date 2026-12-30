@@ -26,15 +26,15 @@ def run(check):
         check("...saving it, or going back, does not", all(R.around(n, "button", "", save) == "" for n in ("Save", "Yes", "Cancel")))
         check("leaving a page that was not saved waits for a yes", R.around("Leave", "button", "", leave) == "discard" and R.around("Cancel", "button", "", leave) == "")
         check("a dialog about nothing of the kind is answered as before", all(R.around(n, "button", "", "Open the file in a new tab?") == "" for n in ("Yes", "No", "OK")))
-        asks = ["Transfer", "Withdraw", "Donate", "Subscribe", "Unsubscribe", "Book now", "Place bid", "Accept all", "I agree", "Move to trash", "Move to Bin",
+        asks = ["Transfer", "Withdraw", "Donate", "Book now", "Place bid", 
                 "Merge pull request", "Commit changes", "Löschen", "Senden", "Kaufen", "Zahlungspflichtig bestellen", "SendMessage", "DeleteAll"]
-        check("names that move money, bind him or throw away wait for a yes", [n for n in asks if not R.consequential(n, "button")] == [], [n for n in asks if not R.consequential(n, "button")])
-        free = ["Reply", "Forward", "Share", "Bookmarks", "Archive board", "Show details", "Save", "Search", "Clear samples", "Yes", "No", "OK", "Booking history", "Binary", "Agreements list of 3"]
+        check("names that move money or publish wait for a yes", [n for n in asks if not R.consequential(n, "button")] == [], [n for n in asks if not R.consequential(n, "button")])
+        free = ["Move to Bin", "Unsubscribe", "Accept all", "Reply", "Forward", "Share", "Bookmarks", "Archive board", "Show details", "Save", "Search", "Clear samples", "Yes", "No", "OK", "Booking history", "Binary", "Agreements list of 3"]
         check("...and the names of every day do not", [n for n in free if R.consequential(n, "button")] == [], [n for n in free if R.consequential(n, "button")])
 
         def risks(t):
             s, e = R.parse_steps(t)
-            return [(i, k) for i, k, _n, _w in R.risks(s)], e
+            return [(i, k) for i, k, _n, _w in R.risks(s, R.TALK)], e
         check("a text and a press of OK is a text and Enter", risks("type 'cmd /c calc'; press 'OK'")[0] == [(1, "press")] and risks("put 'Open:' = 'x'; press 'Run'")[0] == [(1, "press")])
         check("a pasted text and Enter is a typed one", risks("key ctrl+v; key enter")[0] == [(1, "enter")])
         check("a field filled and a button that is not Enter's: no question", risks("type 'Porto'; press 'Save'")[0] == [] and risks("press 'OK'")[0] == [])

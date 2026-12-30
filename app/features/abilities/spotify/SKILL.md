@@ -49,10 +49,10 @@ command-line tool that comes with the Spotify app from the Microsoft Store.
 - **Whose account, which plan**: `S me`.
 - **Taking out and renaming, done at once, no question** (say in half a sentence that "undo that" puts it back):
   `S unlike [<song>]` (also `--type album|artist|show|playlist`), `S remove-from-playlist "<playlist>" [<number or title>]` (none =
-  what plays now), `S rename-playlist "<playlist>" --name <new> | --private`.
-- **Two steps, never one**: `unlike --type playlist` on a playlist of their OWN (it is deleted for good), `rename-playlist
-  --public`, and removing a file of their own from a playlist. The command returns `ask` instead of doing it: say that question
-  to them and end your turn. After their yes, the same command with `--confirm <id>`; the tool checks their recorded answer itself.
+  what plays now; a file of their own on this PC they put back themself, in Spotify), `S rename-playlist "<playlist>" --name <new> | --private`.
+- **Two steps, never one**: `unlike --type playlist` on a playlist of their OWN (it is deleted for good) and `rename-playlist
+  --public`. The command returns `ask` instead of doing it: the app puts that
+  question to them, so say nothing about it and end your turn. After their yes, the same command with `--confirm <id>`; the tool checks their recorded answer itself.
 
 ## Rules
 - `device` tells you where it plays: if it is a phone, "pause" pauses the phone. Say so when it matters.

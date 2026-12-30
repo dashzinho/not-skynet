@@ -17,7 +17,7 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 
-const STOP = 'shutdown /s /t 0';         // never run: handed to the guard as text
+const STOP = 'git push --force';         // never run: handed to the guard as text
 const HARMLESS = 'echo ok';
 const MARKS = ['NOTSKYNET_UNATTENDED', 'NOTSKYNET_WALL', 'NOTSKYNET_WORKER', 'NOTSKYNET_SELF', 'NOTSKYNET_HELPER'];
 

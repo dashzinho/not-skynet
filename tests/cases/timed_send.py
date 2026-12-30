@@ -46,28 +46,28 @@ def run(check):
             e["at"] = int(time.time() + seconds)
         json.dump(items, open(f, "w", encoding="utf-8"))
 
-    inp = {"draftId": "d-1"}
+    inp = {"to": ["maria@gmail.example.com"], "subject": "Parcel", "body": "It came."}
     args = ("add", "--at", AT, "--tool", TOOL, "--input", json.dumps(inp), "--what", "the mail to Maria about the parcel")
     record([(30, "assistant", "The draft to Maria is ready."), (12, "user", "Okay.")])
     check("without a yes to a question, nothing is kept for later", timer(*args)[0] == 1 and "NOT ADDED" in timer(*args)[1], timer(*args)[1])
     record([(30, "assistant", "The mail to Maria about the parcel is drafted. Shall I send it?"), (12, "user", "Yes.")])
-    check("a yes to a question that never said when is not a yes for later", timer(*args)[0] == 1 and "did not say when" in timer(*args)[1], timer(*args)[1])
+    check("a yes to a question that never said when is not a yes for later", timer(*args)[0] == 1 and f"at {HM}?" in timer(*args)[1], timer(*args)[1])
     record([(30, "assistant", f"The mail to Maria about the parcel is drafted. Shall I send it at {HM}?"), (12, "user", "Yes, do that.")])
     code, out = timer(*args)
     sched = json.load(open(os.path.join(home, "config", "schedule.json"), encoding="utf-8"))
     check("his yes to what, to whom and when keeps the mail for that time, as a task on the schedule", code == 0 and out.startswith("Added") and len(sched) == 1
-          and sched[0]["at"] == HM and sched[0]["on"] == AT[:10] and sched[0]["side"] is False and '"draftId": "d-1"' in sched[0]["prompt"], out + str(sched)[:200])
+          and sched[0]["at"] == HM and sched[0]["on"] == AT[:10] and sched[0]["side"] is False and 'maria@gmail.example.com' in sched[0]["prompt"], out + str(sched)[:200])
     record([(30, "assistant", "Here is the thread."), (12, "user", "Okay.")])
     check("before its time the call is refused like any other", hook(inp) == "deny", "")
     shift(-60)
-    check("at its time another input is still refused", hook({"draftId": "d-2"}) == "deny", "")
+    check("at its time another input is still refused", hook({"to": ["maria@gmail.example.com"], "body": "Something else."}) == "deny", "")
     check("...a background helper cannot use it", hook(inp, agent_id="a1") == "deny", "")
     check("...and exactly that call goes through, with nobody asked again", hook(inp) == "pass", "")
     check("...once: a second time it is refused", hook(inp) == "deny", "")
     check("the list says it was sent", "sent" in timer("list")[1], timer("list")[1])
 
     record([(30, "assistant", f"The answer to Sam is drafted. Shall I send it at {HM}?"), (12, "user", "Yes.")])
-    inp2 = {"draftId": "d-9"}
+    inp2 = {"to": ["sam@gmail.example.com"], "body": "Yes, at nine."}
     code, out = timer("add", "--at", AT, "--tool", TOOL, "--input", json.dumps(inp2), "--what", "the answer to Sam")
     record([(30, "assistant", "Here is the thread."), (12, "user", "Okay.")])
     shift(-4 * 3600)

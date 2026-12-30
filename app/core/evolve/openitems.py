@@ -1,32 +1,29 @@
-"""What the nightly review found and could not settle yet, carried from night to night, so a problem seen "again"
-does not start from nothing each time (23 Nov 2026: "the hook blocked a chained Bash call, a false positive again",
-and the report still ended "nothing to merge"; nothing carried it to the next night).
+"""What is wrong or missing and not settled yet, carried from day to day, so a problem seen "again" does not start from
+nothing each time (23 Nov 2026: "the hook blocked a chained Bash call, a false positive again", and nothing carried it on).
 
   openitems.py list                                     every open one, the oldest and most seen first
-  openitems.py seen KEY "the problem" [--evidence "numbers, an example"] [--needs him]
-                                                        tonight's review saw it (again): added, or counted once more
-                                                        (once a night at most); --needs him: it waits for his decision
+  openitems.py seen KEY "the problem" [--evidence "numbers, an example"] [--needs him] [--framework]
+                                                        seen (again): added, or counted once more (once a day at most);
+                                                        --needs him: it waits for his decision;
+                                                        --framework: it is for the product itself, which the assistant never
+                                                        changes: a fault in it, or something made for this person that
+                                                        others could use too
+  openitems.py framework                                that list: what a person who works on the product can pick from
   openitems.py close KEY --how fixed|asked|refused|dropped ["what was done"]
-                                                        refused: they said no, and it stays closed for good (fixes.py
-                                                        refuse does this too); dropped: it turned out to be nothing
-  openitems.py due                                      what must not wait any longer: seen on three nights or more
-                                                        (write its failing test tonight, or put the question to him),
-                                                        and what waits for him
+                                                        refused: they said no, and it stays closed for good; dropped: it
+                                                        turned out to be nothing
+  openitems.py reopen KEY                               they took their no back
+  openitems.py due                                      what must not wait any longer: seen on three nights or more (settle
+                                                        it tonight, or put the question to him), and what waits for him
 
-A problem is not a fix: which fixes wait for a yes is in the record of fixes (fixes.py waiting) and nowhere here.
-KEY is a short stable name for the problem (guard-chained-bash, idle-after-5-min). Kept in the brain
-(open-items.json): his, never in the product. Prints one line of JSON."""
-import datetime as dt, glob, json, os, re, sys, time
+KEY is a short stable name for the problem (guard-chained-bash, idle-after-5-min). Kept in the person's own folder
+(open-items.json), never in the product. Prints one line of JSON."""
+import datetime as dt, json, os, re, sys, time
 import notskynet_paths as P  # noqa: E402  (app/core: found through notskynet.pth or PYTHONPATH)
 
 FILE = P.data("open-items.json")
 DUE_AFTER = 3            # nights a problem may be seen before it must be acted on
 KEEP_CLOSED = 60         # days a closed one is kept (so a problem that comes back is recognised)
-
-
-# a sentence that offers a fix: how a fix stands is in the record of fixes (fixes.py), and what a list or a note said
-# of it once is not read as an offer any more (26 Dec 2026)
-OFFER = re.compile(r"\b(?:keep|merge|accept|apply|approve)\b.{0,60}\bfix(?:es)?\b|\bfix(?:es)?\b.{0,60}\b(?:wait(?:s|ing)?|pending|to be merged)\b", re.I)
 
 
 class Unreadable(Exception):
@@ -60,22 +57,6 @@ def load():
     return out
 
 
-def peek():
-    """The items for another tool that only looks (fixes.py): a file that cannot be read is said, and left where it is."""
-    if not os.path.exists(FILE):
-        return []
-    try:
-        with open(FILE, encoding="utf-8-sig") as f:
-            return [x for x in json.load(f) if isinstance(x, dict) and x.get("key")]
-    except (OSError, ValueError, TypeError) as e:
-        raise Unreadable(f"open-items.json could not be read ({e})")
-
-
-def set_aside():
-    """The damaged copies of the list nobody has looked at yet (load, above): a no may be in one."""
-    return [P.fwd(f) for f in sorted(glob.glob(glob.escape(FILE) + ".unreadable-*"))]
-
-
 def attended():
     return os.environ.get("NOTSKYNET_UNATTENDED") != "1"
 
@@ -90,39 +71,17 @@ def final(x):
     return x.get("status") == "closed" and (x.get("how") == "refused" or (x.get("how") == "dropped" and bool(x.get("needs_him"))))
 
 
-def refuse(key, problem="", said="", today=None):
-    """They said no to this problem (fixes.py refuse): closed for good, noted first when it was not on the list."""
-    if not attended():
-        return
-    today = today or dt.date.today().isoformat()
-    items, key = load(), slug(key)
-    it = next((x for x in items if x["key"] == key), None)
-    if it is None:
-        it = {"key": key, "problem": one_line(problem, 400), "first": today, "nights": [], "evidence": []}
-        items.append(it)
-    it.update(status="closed", closed=today, how="refused", note=one_line(said, 300))
-    save(items)
-
-
 def reopen(key):
-    """They took their no back (fixes.py reopen)."""
     if not attended():
-        return
+        return {"ok": False, "error": NOT_THEIRS}
     items, key = load(), slug(key)
-    for x in items:
-        if x["key"] == key and final(x):
-            x.update(status="open", closed=None, how=None)
-            x.pop("needs_him", None)
+    it = next((x for x in items if x["key"] == key and final(x)), None)
+    if it is None:
+        return {"ok": False, "error": f"they said no to nothing called {key!r}"}
+    it.update(status="open", closed=None, how=None)
+    it.pop("needs_him", None)
     save(items)
-
-
-def fix_of(x):
-    """How the fix of this problem stands, from the record of fixes, or None."""
-    import fixes
-    try:
-        return fixes.state_of(x["key"])
-    except fixes.Unreadable:
-        return "cannot be read"
+    return {"ok": True, "reopened": key}
 
 
 def save(items):
@@ -176,13 +135,11 @@ def one_line(text, limit):
     return re.sub(r"\s+", " ", str(text or "")).strip()[:limit]
 
 
-def seen(key, problem, evidence="", needs_him=False, today=None):
+def seen(key, problem, evidence="", needs_him=False, today=None, framework=False):
     today = today or dt.date.today().isoformat()
     items, key, problem = load(), slug(key), one_line(problem, 400)
     if not key:
         return {"ok": False, "error": "a key is needed (letters and digits)"}
-    if OFFER.search(problem):
-        return {"ok": False, "error": "say what goes wrong, not that a fix waits: a fix is offered from its own record only (change.py keep, fixes.py waiting)"}
     it = next((x for x in items if x["key"] == key), None)
     if it is None:
         if not problem:
@@ -206,10 +163,14 @@ def seen(key, problem, evidence="", needs_him=False, today=None):
         it["evidence"] = (it.get("evidence") or [])[-4:] + [f"{today}: {one_line(evidence, 300)}"]
     if needs_him:
         it["needs_him"] = True
+    if framework:
+        it["framework"] = True
     save(items)
     n = len(it["nights"])
+    if it.get("framework"):
+        return {"ok": True, "key": key, "nights": n, "due": False, "say": "On the list for the framework. A person makes that change, and it comes with an update: do not promise when."}
     return {"ok": True, "key": key, "nights": n, "due": n >= DUE_AFTER or asks_him(it),
-            "say": (f"Seen on {n} nights: it must not wait any longer. Write its failing test tonight, or put the question to them."
+            "say": (f"Seen on {n} nights: it must not wait any longer. Settle it tonight, or put the question to them."
                     if n >= DUE_AFTER else f"Noted ({n} night{'s' if n != 1 else ''}).")}
 
 
@@ -234,31 +195,25 @@ def open_items():
 
 
 def due():
-    # (one whose fix waits for an answer is asked about there, once: fixes.py waiting)
-    return [x for x in open_items() if (len(x.get("nights", [])) >= DUE_AFTER or asks_him(x)) and fix_of(x) != "waiting"]
+    return [x for x in open_items() if asks_him(x) or len(x.get("nights", [])) >= DUE_AFTER and not x.get("framework")]
 
 
 def asks_him(x):
-    """A question of its own waits for them. An old entry that only offered a fix does not."""
-    return bool(x.get("needs_him")) and not OFFER.search(str(x.get("problem") or ""))
+    """A question waits for them."""
+    return bool(x.get("needs_him")) and not x.get("framework")
 
 
 def asked_of_them():
-    """What waits for their decision, for what is told on their return and of the day (features/presence/homecoming.py, dayreport.py):
-    the questions the review left, and the fixes, those only as their own record says at this moment."""
-    out = []
-    try:
-        out = [x for x in peek() if x.get("status", "open") == "open" and not x.get("closed") and asks_him(x) and fix_of(x) != "waiting"]
-        import fixes
-        out += [{"key": x["key"], "problem": f"a fix of yours, tested, to keep or not. What goes wrong without it: {x['problem']}"} for x in fixes.waiting()["waiting"]]
-    except Exception:                                     # (a list or a git that cannot be read offers nothing)
-        pass
-    return out
+    """What waits for their decision, for what is told on their return and of the day (features/presence/homecoming.py, dayreport.py)."""
+    try:                                                  # (only looks: a list that cannot be read asks nothing, and is left where it is)
+        with open(FILE, encoding="utf-8-sig") as f:
+            return [x for x in json.load(f) if isinstance(x, dict) and x.get("key") and x.get("status", "open") == "open" and not x.get("closed") and asks_him(x)]
+    except (OSError, ValueError, TypeError):
+        return []
 
 
 def brief(x):
-    fix = fix_of(x)
-    return {**({"fix": fix} if fix else {}), "key": x["key"], "problem": x["problem"], "nights": len(x.get("nights", [])), "first": x.get("first"),
+    return {**({"framework": True} if x.get("framework") else {}), "key": x["key"], "problem": x["problem"], "nights": len(x.get("nights", [])), "first": x.get("first"),
             "needs_him": asks_him(x), "evidence": (x.get("evidence") or [])[-2:]}
 
 
@@ -270,7 +225,7 @@ def main(a):
             del a[i:i + 2]
             return v
         return ""
-    if not a or a[0] not in ("list", "seen", "close", "due"):
+    if not a or a[0] not in ("list", "seen", "close", "due", "framework", "reopen"):
         print(__doc__)
         return 2
     cmd = a.pop(0)
@@ -278,8 +233,13 @@ def main(a):
         out = {"ok": True, "open": [brief(x) for x in open_items()]}
     elif cmd == "due":
         out = {"ok": True, "due": [brief(x) for x in due()]}
+    elif cmd == "framework":
+        out = {"ok": True, "framework": [brief(x) for x in open_items() if x.get("framework")]}
+    elif cmd == "reopen":
+        out = reopen(a[0]) if a else {"ok": False, "error": "usage: reopen KEY"}
     elif cmd == "seen":
-        needs = False
+        needs, general = False, "--framework" in a
+        a[:] = [x for x in a if x != "--framework"]
         for i, x in enumerate(list(a)):                   # --needs him, --needs, --needs-him, --needs=him
             if x.lower() in ("--needs", "--needs-him", "--needs=him"):
                 j = a.index(x)
@@ -289,9 +249,9 @@ def main(a):
         ev = opt("--evidence")
         bad = [x for x in a if x.startswith("--")]
         if bad or len(a) < 1 or len(a) > 2:
-            out = {"ok": False, "error": (f"unknown option {bad[0]}: " if bad else "") + 'usage: seen KEY "the problem in quotes" [--evidence "..."] [--needs him]'}
+            out = {"ok": False, "error": (f"unknown option {bad[0]}: " if bad else "") + 'usage: seen KEY "the problem in quotes" [--evidence "..."] [--needs him] [--framework]'}
         else:
-            out = seen(a[0], a[1] if len(a) > 1 else "", ev, needs)
+            out = seen(a[0], a[1] if len(a) > 1 else "", ev, needs, framework=general)
     else:
         how = opt("--how")
         if not a or how not in ("fixed", "asked", "refused", "dropped"):
@@ -304,7 +264,7 @@ def main(a):
 
 def guarded(a):
     try:
-        if a and a[0] in ("seen", "close"):
+        if a and a[0] in ("seen", "close", "reopen"):
             with _Lock():
                 return main(a)
         return main(a)

@@ -26,15 +26,35 @@ let globe = 1.23;            // how far out the outermost lies
 export const size = () => globe;
 // near: all it is linked to; tied: without what only a list the program keeps leads to (`listed` in reader.py). Such a link is
 // there to be seen and pressed, and says nothing about what matters or belongs together: only `tied` weighs and pulls.
-const weight = (n) => [...n.tied].reduce((s, m) => s + (m.tied.size < n.tied.size ? 2 : 1), 0);
+// A page lies under the wider page it is tied to, so a topic, what is in it and the details of that are layers, each further out
+// than the one before (30 Dec 2026: counted by its own links alone, a part with many details lay as deep and was as big as the
+// topic it is part of). Wider: a page on the person's life that leads to several before any other, and a day's notes last; then a main
+// page (mains.py) over its parts, and the first page of a group that holds the other's; then the one with more links. Of several, the one in its own group, else the one most of its group is tied to.
+const UNDER = .14, FULL = 40;          // UNDER: so much further out at least; FULL: in a brain where nothing weighs more than this, nothing has the full size yet
+const rank = (n) => (n.page.type === 'log' ? 0 : n.page.type === 'me' && n.tied.size > 2 ? 2 : 1), holds = (a, b) => a.page.parts?.includes(b.id) || b.page.parent === a.id || a.first && a.of !== b.of && [b.page.within, ...b.page.around || []].includes(a.page.group);
+const wider = (a, b) => rank(a) - rank(b) || holds(a, b) - holds(b, a) || a.tied.size - b.tied.size;
+function weigh() {
+  const of = {}; for (const n of nodes) { n.under = null; (of[n.of] ||= []).push(n); }
+  for (const n of nodes) n.first = groups[n.of] && !of[n.of].some((m) => rank(m) - rank(n) > 0 || rank(m) === rank(n) && m.tied.size > n.tied.size);
+  const kin = (m, n) => (groups[n.of] ? m.of === n.of ? Infinity : of[n.of].filter((x) => x.tied.has(m)).length : 0), below = (m, n) => { for (let x = m; x; x = x.under) if (x === n) return true; return false; };
+  for (const n of [...nodes].sort((a, b) => wider(b, a) || (a.id < b.id ? -1 : 1))) if (!n.page.list) {
+    n.under = [...n.tied].filter((m) => !m.page.list && wider(m, n) > 0 && !below(m, n)).map((m) => [m, kin(m, n)])
+      .sort(([a, x], [b, y]) => (x === y ? 0 : y - x) || wider(b, a) || (a.id < b.id ? -1 : 1))[0]?.[0] || null;
+  }
+  const parts = new Map(nodes.map((n) => [n, []])), w = new Map(); for (const n of nodes) if (n.under) parts.get(n.under).push(n);
+  const all = (n) => { if (!w.has(n)) w.set(n, n.tied.size + parts.get(n).reduce((s, m) => s + all(m), 0)); return w.get(n); };          // its links and all that lies under it: always more than any part of it
+  nodes.forEach(all); return w;
+}
 function layer() {
-  const w = new Map(nodes.map((n) => [n, weight(n)])), most = Math.max(FEW, ...w.values());
+  const w = weigh(), most = Math.max(FEW, ...w.values()), full = Math.log2(1 + Math.max(FULL, most));
+  for (const n of nodes) n.r = n.page.list ? 14 : 2 + 24 * (Math.log2(1 + w.get(n)) / full) ** 1.6;         // the more it is linked to and holds, the bigger, to be seen at a glance
   for (const n of nodes) if (n.page.list) w.set(n, most);          // (the lists the program keeps lead to much: deep, one above the heart, one below)
   const order = [...nodes].sort((a, b) => w.get(b) - w.get(a) || (a.id < b.id ? -1 : 1));
   for (globe = YOUNG; ; globe = Math.min(LIMIT, globe + .03)) {
     const there = [], by = globe / EDGE, deep = CORE * Math.max(1, by), top = SURFACE * by; let tightly = 0;
     for (const n of order) {
       let out = (n.tied.size || n.page.group || n.page.list ? top - (top - deep) * (Math.log2(1 + w.get(n)) / Math.log2(1 + most)) ** 1.6 : 1.2 * by) + (chance(`${n.id} `)() - .5) * .06;
+      if (n.under) out = Math.max(out, len(n.under.home) + UNDER * by);          // (it was placed before: it weighs more)
       const near = there.filter((m) => dot(m.d, n.d) > .8), tight = () => near.some((m) => Math.hypot(...m.home.map((v, k) => v - n.d[k] * out)) < APART);
       while (tight()) { if (out >= globe) { tightly++; break; } out = Math.min(globe, out + .03); }
       n.home = scale(n.d, Math.min(globe, out)); there.push(n);
@@ -108,7 +128,6 @@ export function setPages(pages, changed, given) {
   for (const n of nodes) {
     const rnd = chance(n.id);
     n.at = n.at || (first ? n.home.slice() : [0, 0, 0]);          // a new thought comes out of the heart
-    n.r = Math.min(26, 2 + (n.page.list ? 8 : n.tied.size) * 1.5);         // the more it is linked to, the bigger, to be seen at a glance
     n.specks = Array.from({ length: Math.min(12, n.page.points) }, () => [rnd() * TAU, 2.5 + rnd() * 2.6, .5 + rnd() * .8]);
   }
   for (const n of nodes) if (groups[n.of]) middle[n.of] = null;

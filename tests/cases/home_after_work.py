@@ -258,4 +258,4 @@ def run(check):
           "admin.py add" in sk("inbox-watch") and "inbox-needs.json" in sk("inbox-watch") and "It is sent only after his yes to those" in sk("inbox-watch") and "admin.py due --days 3" in sk("daily-round"), "")
     ins = open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read()
     check("his instructions say what the notes mean and that he never pays, renews or cancels without a yes",
-          "[They have just come back ...]" in ins and "[Close of day ...]" in ins and "Never pay, renew or cancel anything without their yes" in ins and "say plainly what you went by" in ins and '"stateReading": false' in ins, "")
+          "[They have just come back ...]" in ins and "[Close of day ...]" in ins and "Never pay or renew anything without their yes" in ins and "say plainly what you went by" in ins and '"stateReading": false' in ins, "")

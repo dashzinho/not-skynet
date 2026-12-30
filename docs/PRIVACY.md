@@ -92,7 +92,7 @@ whatever you answer, and `self` and `state` unless you say yes to deleting them.
 2. **The brain's reader.** Once a day (at 22:00 unless you change it, or when the PC is next on) what was said with him
    and with every AI you plugged in goes to the AI that reads for the brain, with the list of its pages and the text of
    the closest ones. Then comes the upkeep: up to eight pages a night with lines like theirs from other pages, the
-   memory questions, and the list of all pages with what was asked in vain; and up to two long lists that may get headings; and the titles and summaries of all pages with the groups they are in.
+   memory questions, and the list of all pages with what was asked in vain; and up to two long lists that may get headings; and the titles and summaries of all pages with the groups they are in, with a few lines on each name that comes up on several pages and has none.
    Papers go there too, if you turned them on. The reader is Claude Code (Anthropic) or Codex
    (OpenAI), under your own account, or a model on this PC, and then none of this leaves it. A new install takes the AI you
    chose to think with; while full local is on, it is the local model. So what you said to one AI can reach the provider

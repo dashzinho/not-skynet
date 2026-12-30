@@ -1,7 +1,7 @@
 // Assistant's safety guard for OpenCode: the same rules as app/core/engine/guard/guard.py, which Claude Code runs as a PreToolUse hook.
 // Before every tool call in a Assistant session (ASSISTANT=1), the call is passed to guard.py in Claude Code's hook format;
 // if it says "deny", the call is stopped and OpenCode gets the reason ("say out loud what you are about to do, wait
-// for his yes, then run it again with # assistant-confirmed"). Outside Assistant it does nothing.
+// for his yes, the app asks them"). Outside Assistant it does nothing.
 // A tool that is not one of OpenCode's own is a connector's (a mail sent, an invitation answered, a file shared or
 // deleted): those go to the lock for what goes out (app/core/engine/guard/guard_send.py), under the name Claude Code would give.
 // OpenCode 2 plugin (id assistant.guard): loaded as a directory, app/features/models/opencode/guard, by the config Assistant

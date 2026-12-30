@@ -11,8 +11,10 @@ const { ack, timeWords, dateWords } = require('../../features/voice/phrasing');
 const PY = P.PY;
 
 // ---------------- quiet / focus mode ----------------
-const QUIET_FILE = P.data('quiet');
-function isQuiet() {
+const QUIET_FILE = P.data('quiet'), ASLEEP = P.data('asleep');
+// (told to sleep he is as quiet, engine/run/idle.js; set: only what was set as quiet)
+function isQuiet(set) {
+  if (!set) try { if (fs.readFileSync(ASLEEP, 'utf8') !== 'awake') return true; } catch {}
   try {
     const v = fs.readFileSync(QUIET_FILE, 'utf8').trim();
     if (v && Number(v) && Number(v) < Date.now() / 1000) { fs.unlinkSync(QUIET_FILE); return false; }
@@ -581,22 +583,36 @@ function takeLocal() {
 // (26 Dec 2026: "take the screen" worked, "Computer, take the screen" and "No, I said take back the screen" did not)
 // (27 Dec 2026: "Uh, go to sleep." was no command, for its "uh")
 const UH = /^\s*(?:(?:u+h+|u+m+|e+r+m?|a+h+|h+m+)\b[\s,.…-]*)+(?=\w)|^\s*(?:ok|okay|so|well|now)\s*,\s*(?=(?:can|could|would|will) you\b|please\b)/i;
-const IDLE = /^(?:(?:you can |you may )?(?:go|get|switch|change|turn|enter|put yourself|set yourself)(?: back)?(?: to| in| into| on)? (?:the )?(?:idle|idol|idyll|sleep|standby)(?: mode)?|turn (?:on )?(?:idle|standby)(?: mode)?(?: on)?|(?:idle|standby) mode(?: on)?|(?:you can )?sleep|have a rest|nap time)(?: assistant| again| now| please)*$/;
 const LEAD = /^\s*(?:(?:no\W+)?(?:i|we) said\W+(?=\w+\W+\w))?(?:(?:hey |ok |okay )?(?:assistant|computer)\s*,\s*(?:you can )?)?/i;
-// (28 Dec 2026: "No Nova, go to sleep please.", "Go to sleep Nova." and "No, don't do that. Just go idle, please." were no command,
-// for the name in them or the no before them: five tries before he went. The name counts for nothing here, wherever it stands,
-// and neither does a no; anything else asked for before it does.)
-function idleAsked(said) {
-  const own = String(P.assistant()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), name = new RegExp(`[\\s,]*(?<![\\p{L}\\p{N}])(?:hey |ok |okay )?(?:${own}|assistant)(?![\\p{L}\\p{N}'])[\\s,]*`, 'giu');
-  const all = said.replace(name, ' ').split(/[.!?]+(?:\s+|$)/).map((s) => s.trim().toLowerCase()).filter(Boolean), last = all.pop() || '';
-  if (!all.every((s) => IDLE.test(norm(s)) || /^(?:no|nope|don'?t|do not|stop|never ?mind|ok|okay|thanks|thank you|uh|um)\b/.test(s))) return false;
-  let t = last.replace(/,/g, ' ').replace(/\s+/g, ' '); for (let was = ''; was !== t;) { was = t; t = t.replace(UH, '').replace(/^(?:no|nope|ok|okay|so|now|then|just|please|and|can you|could you|would you)\b[\s,]*/, ''); }
-  return IDLE.test(norm(t).replace(/^(.{4,40}?)(?: (?:and |please )?\1)+(?= |$)/, '$1'));       // (29 Dec 2026: "go to sleep, go to sleep, please")
+// "Go to sleep", "mute yourself", or both in one breath. The sentence is cut into its parts; his name, a yes or a no and the small
+// words round each part are taken off, and every part must itself be one of the two: with anything else asked for, it is the mind's.
+// (A name in it, a no before it, a yes or an "and" once made such a sentence no command at all.)
+const SLEEP = /^(?:you (?:can|may) )?(?:(?:go|get|switch|change|turn|enter|put yourself|set yourself)(?: back)?(?: to| in| into| on)? (?:the )?(?:idle|idol|idyll|sleep|standby)(?: mode)?|turn (?:on )?(?:idle|standby)(?: mode)?(?: on)?|(?:idle|standby|sleep) mode(?: on)?|sleep|have a rest|nap time)$/;
+const HUSHED = /^(?:you (?:can|may) )?(?:(?:mute|meet|moot) (?:yourself|your self)|mute your(?: own)? voice|(?:turn|switch) your(?: own)? voice off|(?:be|stay|go) muted?)$/;      // ("meet yourself": how it was heard)
+const ROUND = /^(?:yes|yeah|yep|sure|no|nope|ok|okay|alright|all right|right|well|so|now|then|just|please|and|also|uh+|um+|thanks|thank you|(?:can|could|would|will) you)(?: |$)/;
+const TAIL = /(?:^| )(?:please|now|again|for now|for a (?:bit|while)|too|as well|thanks|thank you)$/;
+function restAsked(said) {
+  const own = String(P.assistant()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const name = `(?<![\\p{L}\\p{N}])(?:hey |ok |okay )?(?:${own}|assistant)(?![\\p{L}\\p{N}'])`;
+  const text = String(said || '').replace(/[\u2018\u2019]/g, "'").replace(new RegExp(`\\bmute ${name}`, 'iu'), 'mute yourself').replace(new RegExp(name, 'giu'), ',').toLowerCase();
+  const all = text.split(/[.!?]+(?:\s+|$)/).filter((s) => /\w/.test(s)), got = {};
+  for (const [i, sentence] of all.entries()) {
+    if (i < all.length - 1 && /^\W*(?:no|nope|don'?t|do not|stop|never ?mind)\b/.test(sentence)) continue;      // (what they did not want, said first)
+    for (let p of sentence.split(/[,;:\u2026]+|\s+(?:and|then)\s+/)) {
+      p = p.replace(/\s+/g, ' ').trim();
+      if ((got.pcmode || got.selfMute) && /^(?:no|nope)\b/.test(p)) return null;                                      // ("Go to sleep? No.": taken back)
+      for (let was = null; was !== p;) { was = p; p = p.replace(ROUND, '').replace(TAIL, '').trim(); }
+      p = p.replace(/^(.{4,40}?)(?: (?:please )?\1)+$/, '$1');
+      if (!p || /^(?:don'?t|do not) wake up\b/.test(p)) continue;
+      if (SLEEP.test(p)) got.pcmode = 'idle'; else if (HUSHED.test(p)) got.selfMute = true; else return null;
+    }
+  }
+  return got.pcmode || got.selfMute ? got : null;
 }
 function localIntent(said) {
   const raw = P.asKnown(String(said || '')).replace(UH, '').replace(UH, '').replace(LEAD, '').replace(UH, ''), t = norm(raw);
   if (!t) return /^\W*(?:(?:hey|ok|okay|hi|hello)\W+)?assistant\W*$/i.test(String(raw)) ? { presence: 'here' } : null;
-  if (IDLE.test(t) || idleAsked(String(said))) return { pcmode: 'idle' };
+  { const r = restAsked(said) || restAsked(raw); if (r) return r; }
   // their apps on his screen: before the terminals ("hide Claude" is the app while that is docked) and before "close
   // what is shown". An instant command of their own with the same words still comes first.
   { const dk = dockIntent(t, A.tool('pcctl.py')); if (dk) return (dk.run && dk.run[1] !== 'off' && t.split(/\s+/).length <= 12 && shortcutIntent(t)) || dk; }
@@ -658,7 +674,6 @@ function localIntent(said) {
   // "talk" or "speak" by themselves: nothing shows they are meant that way. While he is muted a whole sentence that
   // asks him to speak again means the same (that week it went to the mind, whose answer nobody heard); when he is
   // not, it is the mind's as ever. Done in mind/local-actions.js, and only for words that were said.
-  if (/^(?:mute yourself|mute your(?: own)? voice|(?:turn|switch) your(?: own)? voice off)(?: please| now)*$/.test(t)) return { selfMute: true };
   if (/^(?:unmute yourself|unmute your(?: own)? voice|(?:turn|switch) your(?: own)? voice(?: back)? on)(?: please| now| again)*$/.test(t)
       || (selfMuted() && /^(?:unmute|(?:i (?:want|need) you to|i(?: would|'d|d) like you to|you can|you may) (?:talk|speak)(?: again| to me| out loud)*)(?: please| now| again)*$/.test(t))) return { selfMute: false };
   // (15 Dec 2026: both went to the one mute key, which only switches: "unmute" with the sound on muted the PC)

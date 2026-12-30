@@ -23,6 +23,7 @@ const root = process.argv[1];
 mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: new Date(2026, 11, 26, 10, 0).getTime() });
 const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 const { unheard } = require(path.join(root, 'app/core/mind/replies.js'));
+const ASKED = 'Switch the kitchen speaker on?';                     // (the app says it, asks.js: not counted among what he said)
 function make(o = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'assistant-question-'));
   const h = {}, said = [], logs = [], shown = [], st = { speaking: false, ended: 0 };
@@ -30,7 +31,7 @@ function make(o = {}) {
     P: { person: () => ({ He: 'They', he: 'they', him: 'them', his: 'their', s: '' }), data: (...p) => path.join(dir, ...p), PRESENCE: path.join(root, 'app', 'features', 'presence'), REMINDERS: path.join(root, 'app', 'features', 'presence'), RUNS: path.join(root, 'app', 'features', 'presence'), EVOLVE: path.join(root, 'app', 'features', 'presence'), PY: 'python' },
     log: (m) => logs.push(m), send: () => {}, setStatus: () => {}, setThinking: () => {},
     on: (e, f) => { (h[e] = h[e] || []).push(f); }, emit: (e, a) => { (h[e] || []).forEach((f) => f(a)); },
-    say: (t) => { said.push(t); return true; }, isMuted: () => false, isSpeaking: () => st.speaking, speechEndedAt: () => st.ended, present: () => true,
+    say: (t) => { if (t !== ASKED) said.push(t); return true; }, isMuted: () => false, isSpeaking: () => st.speaking, speechEndedAt: () => st.ended, present: () => true,
     harness: { handleError: () => false }, lastRequest: () => ({}), isDisplayPath: () => false, walkthroughActive: () => false, lastSpoken: () => '', explore: null,
     healer: { incident: () => {} } };
   J.L.isQuiet = () => false; J.L.busyNow = () => '';
@@ -40,7 +41,7 @@ function make(o = {}) {
   if (o.watch) require(path.join(root, 'app/features/presence/watch.js'))(J);
   const file = J.P.data('ask-pending.json');
   // (as engine/guard/consent.py writes it when a command is held; not looked at here: whoever needs to know has to look)
-  const held = () => fs.writeFileSync(file, JSON.stringify({ at: Date.now() / 1000, until: Date.now() / 1000 + 900, source: 'guard', what: 'switch a speaker on', text: '' }));
+  const held = () => fs.writeFileSync(file, JSON.stringify({ at: Date.now() / 1000, until: Date.now() / 1000 + 900, source: 'guard', what: 'switch a speaker on', text: ASKED }));
   const settled = () => { fs.unlinkSync(file); J.pendingAsk.look(); };
   const asks = (text) => { J.s.lastUserText = text; h.request.forEach((f) => f({ text })); };
   const answer = (text) => { h.harness.forEach((f) => f({ k: 'text', text, final: true })); h.harness.forEach((f) => f({ k: 'end' })); };

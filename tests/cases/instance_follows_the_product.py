@@ -46,7 +46,12 @@ out.still = get('brain/skills/beta/SKILL.md') === MINE && get('brain/instruction
 const NEWER = '---\nname: beta\ndescription: newer\n---\nNewer.\n';
 put(seed, 'brain/skills/beta/SKILL.md', NEWER); manifest.files['brain/skills/beta/SKILL.md'].push(I.seedHash ? I.seedHash(NEWER) : '');
 put(seed, 'manifest.json', JSON.stringify(manifest));
-const third = []; I.ensure(P, (m) => third.push(m)); I.ensure(P, (m) => third.push(m));
+// the instructions edited here: renewed all the same, the edited text kept, and his own rules say where it is (30 Dec 2026)
+put(home, 'brain/instructions.md', NEW + 'Never call before ten.\n');
+const wasSaid = []; I.ensure(P, (m) => wasSaid.push(m)); const edited = [...wasSaid]; I.ensure(P, (m) => edited.push(m));
+const rules = get('brain/rules.md') || '', aside = (/before is (\S+\.md)\./.exec(rules) || [])[1];
+out.edited = { log: edited.filter((l) => /instructions/.test(l)).length, now: get('brain/instructions.md') === NEW, kept: !!aside && fs.readFileSync(aside, 'utf8').includes('Never call before ten.'), once: rules.split('An update renewed').length === 2 };
+const third = wasSaid.filter((l) => !/was edited here/.test(l)); I.ensure(P, (m) => third.push(m)); I.ensure(P, (m) => third.push(m));
 out.third = third;
 // the product as it is: every seed file the mind reads is in the manifest, at its current text
 const real = require(path.join(root, 'app/core/engine/settings/paths.js'));
@@ -70,6 +75,7 @@ def run(check):
             return
         first = " | ".join(o["first"])
         check("instructions that are still a version the product shipped are brought up to the current one on a start", o["instructions"], first)
+        check("edited instructions are renewed too, and what was edited is kept and named in his own rules, once", o["edited"] == {"log": 1, "now": True, "kept": True, "once": True}, str(o["edited"]))
         check("...and so is a seed skill nobody touched", o["alpha"], first)
         check("...the old file is kept in state/backups, in a folder of that day", o["backupIsOld"] and any(b.startswith("state/backups/seed-updates/20") and b.endswith("brain/instructions.md") for b in o["backups"]), str(o["backups"]))
         check("...and the log says which file and by how much, in one line",

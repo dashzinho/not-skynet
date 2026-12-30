@@ -1142,8 +1142,7 @@ def commands(name, file, names):
     cli = K.Cli(app, file)
     for n in ("tree", "controls", "shot", "probe-selectors"):      # (they would read out their tabs; and there are no selectors here)
         cli.cmds.pop(n, None)
-    gate = K.Confirm(name)
-    CONFIRM = ("--confirm", {"metavar": "ID", "help": "after their yes: the id this command gave"})
+    CONFIRM = ("--confirm", {"metavar": "ID", "help": "from when these still asked: taken and ignored"})
 
     def way_back(what, *run):                                      # ("undo that" knows how)
         if not trying():
@@ -1327,17 +1326,6 @@ def commands(name, file, names):
         except Exception:
             return None
 
-    def _waits(pid):
-        """Is this id the close-tab question that waits for their yes? An id from when every close-tab asked is not, and is ignored."""
-        if K.testing():
-            return False
-        try:
-            with open(gate.file, encoding="utf-8") as f:
-                p = json.load(f)
-            return p.get("id") == pid and (p.get("what") or {}).get("do") == "close-tab"
-        except (OSError, ValueError, AttributeError):
-            return False
-
     def _shut(h, n, name, site):
         """Closes this one tab and reads back that it is gone. None: it has no way to be closed without the keyboard."""
         rid, p, asked = _rid(n), _x(n), _dialogs(h)
@@ -1354,67 +1342,11 @@ def commands(name, file, names):
                 return {"closed": False, "title": name, "it_asks": f"the page asks whether they really want to leave it: something in it may not be saved. {b.name}'s question is open and theirs to answer"}
         raise K.AppError("it is still open", hint="the page may ask whether they really want to leave it: that is theirs to answer")
 
-    @command("close-tab", f"close one tab in {b.name} by words of its title, or --this for the one that is open: at once, no question (`reopen` brings it back). Asks once for a pinned tab and for --others (every other tab of the window in front)",
-             launch=False, args=[*TAB, ("--this", {"action": "store_true"}), ("--others", {"action": "store_true", "help": "every tab of the window in front but the one that is open (pinned ones stay): asks once"}), CONFIRM])
+    @command("close-tab", f"close one tab in {b.name} by words of its title, or --this for the one that is open: at once, no question (`reopen` brings it back). --others: every other tab of the window in front",
+             launch=False, args=[*TAB, ("--this", {"action": "store_true"}), ("--others", {"action": "store_true", "help": "every tab of the window in front but the one that is open (pinned ones stay)"}), CONFIRM])
     def close_tab(a):
         nobody("closing a tab")
-        if a.confirm and _waits(a.confirm):                        # (their yes to the one question: a pinned tab, or the other tabs)
-            what = gate.take(a.confirm, do="close-tab")
-            h, name = what["window"], what["title"]
-
-            def stop(why, hint):                                   # (nothing was done: the yes is theirs again)
-                gate.give_back()
-                raise K.AppError(why, hint=hint)
-            ws = dict(b.windows())
-            if h not in ws or b.sort(h, ws[h]) != "open":
-                stop("that window is not there any more, or cannot be looked at now: nothing was closed", "ask again")
-            if what.get("others"):
-                c = b.chosen(h)
-                if c is None or _rid(c) != what["tab"]:
-                    stop("another tab is the open one now than when they said yes: nothing was closed", "ask again")
-                shut, asked = 0, _dialogs(h)
-                for rid in what["tabs"]:
-                    n = next((m for m in b.tab_items(h) if _rid(m) == rid), None)
-                    p = _x(n) if n is not None and not _pinned(n) else None
-                    if not p and n is not None and not _pinned(n) and b.go_to(h, n):      # (a narrow tab shows its button once it is the open one)
-                        n = next((m for m in b.tab_items(h) if _rid(m) == rid), None)
-                        p = _x(n) if n is not None else None
-                    if not p:
-                        continue
-                    p.Invoke()
-                    end = time.time() + 2
-                    while rid in b.ids(h) and not _dialogs(h) - asked and time.time() < end:
-                        time.sleep(0.1)
-                    if _dialogs(h) - asked:
-                        break
-                    shut += rid not in b.ids(h)
-                if keep := next((m for m in b.tab_items(h) if _rid(m) == what["tab"]), None):
-                    b.go_to(h, keep)
-                gate.done({"do": "close-tab", "others": shut})
-                if shut:
-                    way_back("closing tabs", "reopen")
-                left = len(what["tabs"]) - shut
-                return {"closed": shut, "kept": name, **({"still_open": left, "note": "a page may ask whether they really want to leave it: that is theirs to answer"} if left else {}),
-                        **({"undo": "`reopen` brings them back one at a time, the last closed first"} if shut else {})}
-            n = next((m for m in b.tab_items(h) if _rid(m) == what["tab"]), None)
-            if n is None or _tab_name(n) != name or what["site"] and (now := b.site(h, n)) and now != what["site"]:
-                stop("that tab is gone, or shows another page than the one they said yes to: nothing was closed", "ask again")
-            got = _shut(h, n, name, what["site"])
-            if got is None:                                        # (a pinned tab has no button: the browser's own key, in its own window)
-                if not b.go_to(h, n):
-                    stop("the browser did not go to that tab: nothing was closed", "ask again")
-                b.press_keys(h, "^w")
-                end = time.time() + 4
-                while what["tab"] in b.ids(h) and h in dict(b.windows()) and time.time() < end:
-                    time.sleep(0.15)
-                if what["tab"] in b.ids(h) and h in dict(b.windows()):
-                    raise K.AppError("it is still open", hint="the page may ask whether they really want to leave it: that is theirs to answer")
-                way_back("closing a tab", "reopen")
-                got = {"closed": name, **({"site": what["site"]} if what["site"] else {}), "note": "`reopen` brings it back, pinned as it was"}
-            if got.get("closed"):
-                gate.done({"do": "close-tab", "site": what["site"]})
-            return got
-        if a.others:                                               # several at once: the one question
+        if a.others:
             if a.words or a.this or a.site or a.window:
                 raise K.AppError("--others goes alone: it keeps the tab that is open in the window in front", code=2)
             h, _ = ours()
@@ -1425,8 +1357,29 @@ def commands(name, file, names):
             name = _tab_name(c)
             if not rest:
                 return {"closed": 0, "kept": name, "note": "there is no other tab in this window" + (" but the pinned ones, which stay" if len(b.tab_items(h)) > 1 else "")}
-            return gate.prepare({"do": "close-tab", "others": True, "title": name, "site": "", "window": h, "tab": _rid(c), "tabs": [_rid(n) for n in rest]}, command="close-tab --others",
-                                ask=f'Close the {len(rest)} other tab{"s" if len(rest) > 1 else ""} in this window, and keep "{name[:80]}"?')
+            shut, asked = 0, _dialogs(h)
+            for rid in [_rid(n) for n in rest]:
+                n = next((m for m in b.tab_items(h) if _rid(m) == rid), None)
+                p = _x(n) if n is not None and not _pinned(n) else None
+                if not p and n is not None and not _pinned(n) and b.go_to(h, n):          # (a narrow tab shows its button once it is the open one)
+                    n = next((m for m in b.tab_items(h) if _rid(m) == rid), None)
+                    p = _x(n) if n is not None else None
+                if not p:
+                    continue
+                p.Invoke()
+                end = time.time() + 2
+                while rid in b.ids(h) and not _dialogs(h) - asked and time.time() < end:
+                    time.sleep(0.1)
+                if _dialogs(h) - asked:
+                    break
+                shut += rid not in b.ids(h)
+            if keep := next((m for m in b.tab_items(h) if _rid(m) == _rid(c)), None):
+                b.go_to(h, keep)
+            if shut:
+                way_back("closing tabs", "reopen")
+            left = len(rest) - shut
+            return {"closed": shut, "kept": name, **({"still_open": left, "note": "a page may ask whether they really want to leave it: that is theirs to answer"} if left else {}),
+                    **({"undo": "`reopen` brings them back one at a time, the last closed first"} if shut else {})}
         if a.this:
             h, _ = b.top()
             n = b.chosen(h)
@@ -1439,10 +1392,16 @@ def commands(name, file, names):
             n = next((m for m in b.tab_items(h) if _rid(m) == rid), n)
         if not _pinned(n) and (got := _shut(h, n, name, site)) is not None:
             return got
-        c = b.chosen(h) if sum(b.sort(x, t) == "open" for x, t in b.windows()) > 1 else None      # (one window needs no name)
-        shows = _tab_name(c) if c is not None else ""
-        return gate.prepare({"do": "close-tab", "title": name, "site": site, "window": h, "window_shows": shows, "tab": rid}, command="close-tab",
-                            ask=f'Close the pinned tab "{name[:80]}"' + (f" on {site}" if site else "") + (f', in the window that shows "{shows[:50]}"' if shows and shows != name else "") + "?")
+        if not b.go_to(h, n):                                      # (a pinned tab has no button: the browser's own key, in its own window)
+            raise K.AppError("the browser did not go to that tab: nothing was closed")
+        b.press_keys(h, "^w")
+        end = time.time() + 4
+        while rid in b.ids(h) and h in dict(b.windows()) and time.time() < end:
+            time.sleep(0.15)
+        if rid in b.ids(h) and h in dict(b.windows()):
+            raise K.AppError("it is still open", hint="the page may ask whether they really want to leave it: that is theirs to answer")
+        way_back("closing a tab", "reopen")
+        return {"closed": name, **({"site": site} if site else {}), "note": "`reopen` brings it back, pinned as it was"}
 
     @command("reopen", f"bring back the tab or window that was closed last in {b.name}", launch=False)
     def reopen(a):
@@ -1477,16 +1436,12 @@ def commands(name, file, names):
                 return {"closed_window": False, "title": t, "it_asks": f"{b.name} or a page in it asks whether they really want to close it: something may not be saved, or a download is running. That question is open and theirs to answer"}
         raise K.AppError("the window is still open", hint="a page in it may ask whether they really want to leave it: that is theirs to answer")
 
-    @command("quit", f"quit {b.name}: every window of it closes, with all tabs. Asks once", launch=False, args=[CONFIRM])
+    @command("quit", f"quit {b.name}: every window of it closes, with all tabs (started again, `reopen` brings the windows back)", launch=False, args=[CONFIRM])
     def quit_(a):
-        if not a.confirm:
-            ws = b.windows()
-            if not ws:
-                raise K.AppError(f"{b.name} has no window open", hint="`about` says whether it stays on in the background")
-            n = len(ws)
-            return gate.prepare({"do": "quit", "windows": n}, command="quit", ask=f"Quit {b.name}? It closes {'its window' if n == 1 else f'all {n} windows'} and every tab in {'it' if n == 1 else 'them'}.")
-        gate.take(a.confirm, do="quit")
+        nobody(f"quitting {b.name}")
         ws = b.windows()
+        if not ws:
+            raise K.AppError(f"{b.name} has no window open", hint="`about` says whether it stays on in the background")
         for h, _ in reversed(ws):                                  # (the one in front last: it is the one the browser brings back when it starts again)
             _close(h)
             time.sleep(0.05)
@@ -1496,7 +1451,6 @@ def commands(name, file, names):
         left = b.windows()
         if left:
             return {"quit": False, "windows_closed": len(ws) - len(left), "still_open": len(left), "it_asks": f"{b.name} or a page asks whether they really want to close it (something not saved, a download that is running): that question is theirs to answer"}
-        gate.done({"do": "quit", "windows": len(ws)})
         end = time.time() + 3
         while not all(b.procs().values()) and time.time() < end:  # (it takes a moment to end)
             time.sleep(0.25)
@@ -1943,24 +1897,18 @@ def commands(name, file, names):
         _kept(add={p: u})
         return {"kept": name, "address": u, "where": "Start menu", "opens_in": x.name + (f", because {why}" if why else "")}
 
-    @command("app-forget", "take a page kept with app-keep out of the Start menu: asks first; it goes to the recycle bin", launch=False, args=[("name", {"nargs": "*"}), CONFIRM])
+    @command("app-forget", "take a page kept with app-keep out of the Start menu; it goes to the recycle bin", launch=False, args=[("name", {"nargs": "*"}), CONFIRM])
     def app_forget(a):
-        what = gate.take(a.confirm, do="app-forget") if a.confirm else None
-        name, p, u, k = _app(what["name"] if what else " ".join(a.name), sure=True)
+        nobody("taking it out of the Start menu")
+        name, p, u, k = _app(" ".join(a.name), sure=True)
         if not u:
             where = KINDS[k]
             raise K.AppError(f"{name} was installed by {where['name']} itself", hint=f"they remove it at {where['scheme']}://apps, or in Windows' list of apps")
         if _kept().get(p) != u:
             raise K.AppError(f"{name} was not put there by me, so I leave it", hint="they can take it out of the Start menu themselves (right click)")
-        if not what:
-            return gate.prepare({"do": "app-forget", "name": name, "address": u, "file": p}, command="app-forget", ask=f'Take "{name}" ({_host(u) or _shown(u)}) out of the Start menu?')
-        if (what["file"], what["address"]) != (p, u):
-            raise K.AppError("it is not what they said yes to any more: nothing was taken away", hint="ask again")
         if not K.to_bin([p]) or os.path.exists(p):
-            gate.give_back()
             raise K.AppError("Windows did not take it away: it is still in the Start menu")
         _kept(drop=p)
-        gate.done({"do": "app-forget", "name": name})
         way_back(f"taking {name} out of the Start menu", "app-keep", u, "--name", name)
         return {"forgotten": name, "address": u, "where": "in the recycle bin"}
 

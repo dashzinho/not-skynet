@@ -223,10 +223,10 @@ def run(check):
           and a["railtime"] == ["RailtimeNot for your countryoff", False], str(a))
     s = o["safety"]
     check("safety: only what it may see has a light", s["ticks"] == ["Looks at your screen when you ask about itPress to switch off", "Understands \u201cthis\u201d and \u201cthat\u201d when you pointPress to switch off"], str(s["ticks"]))
-    check("safety: each protection is a word, red when it is weaker than it should be", s["bad"] == ["Moving the mouse takes control backoff", "Developer modeLets it change its own program.on"]
+    check("safety: each protection is a word, red when it is weaker than it should be", s["bad"] == ["Moving the mouse takes control backoff", "Developer modeFor who works on the program: a safety file changed by hand is noted, not said.on"]
           and all(x in s["plain"] for x in ("Knows your voiceon", "Escape twice stops iton", "Shows where it will clickon", "Looks before screen workon", "Checks long results againon", "Settings of your other AI program usedno", "Extra start orders1", "Words it need not hide when it shares something4")), str(s))
     check("safety: the only words to press are the two lights, the one that shows the rest, and \"How to change\"", s["shut"] == s["ticks"] + ["Show them all", "How to change"] and s["buttons"] == s["ticks"] + ["Show less", "How to change"], str(s["buttons"]))
-    check("safety: what is weaker than it should be is never folded away", all(x in s["folded"] for x in ("Moving the mouse takes control backoff", "Developer modeLets it change its own program.on", "5 of 6 protections are on.")) and "Knows your voice" not in s["folded"], s["folded"])
+    check("safety: what is weaker than it should be is never folded away", all(x in s["folded"] for x in ("Moving the mouse takes control backoff", "Developer modeFor who works on the program: a safety file changed by hand is noted, not said.on", "5 of 6 protections are on.")) and "Knows your voice" not in s["folded"], s["folded"])
     check("what is wrong is a word in the top sentence that goes to its part", o["wants"] == o["sentence"] and o["jump"] == "Safety", str((o["wants"], o["jump"])))
     p = o["pc"]
     check("this PC: the screen, the use of the PC, what leaves it", all(x in p["ticks"] for x in ("Show the brainOff leaves the small light and pop-ups. \u201cSettings\u201d in the tray brings it up again.:true", "Automatic:true", "Low power:false"))

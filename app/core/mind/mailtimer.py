@@ -76,15 +76,8 @@ def _schedule(change):
 
 
 def recipients(x):
-    out = []
-    if isinstance(x, dict):
-        for k, v in x.items():
-            if str(k).lower() in ("to", "cc", "bcc", "recipient", "recipients", "attendees"):
-                for a in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", json.dumps(v, ensure_ascii=False)):
-                    local, host = a.lower().split("@")
-                    first = host.split(".")[0]
-                    out.append(first if first not in ("gmail", "googlemail", "outlook", "hotmail", "live", "yahoo", "icloud", "me", "proton", "protonmail", "gmx", "bluewin", "sapo") else local)
-    return out
+    import act
+    return act.recipients(x)
 
 
 def add(at, tool, inp, what, now=None, raw_dir=None):
@@ -100,18 +93,23 @@ def add(at, tool, inp, what, now=None, raw_dir=None):
     if not tool.startswith("mcp__") or not isinstance(inp, dict) or not inp:
         return False, "NOT ADDED: give the connector tool's full name and the exact input it will be called with."
     import consent
+    import act
+    name = tool.split("__")[-1].lower().replace("-", "_")
+    if not re.search(r"(?:^|_)(?:send|reply|forward|respond|rsvp)(?:_|$)", name) or re.search(r"order|delete|trash", name):
+        return False, "NOT ADDED: only something that is sent (a mail, an answer) can be timed."
     # (6 Dec 2026: "Shall I schedule it?", "Schedule it." was refused and he was asked a second time "in one go")
-    ok, asked, words = consent.asked_then_yes("later", raw_dir=raw_dir, now=now, names=recipients(inp), also=consent.SCHEDULE_IT, mine=lambda key: "mailtimer" in key)
-    if not ok:
-        return False, ("NOT ADDED: this needs their yes to a question that says what goes out, to whom (by name) and when. Say that in one sentence, ask, "
-                       "end your turn, and run this again only after they said yes.")
-    said_time = when.strftime("%H:%M")
-    hour12 = when.strftime("%I").lstrip("0")
+    ok, asked, words = consent.asked_then_yes("later", raw_dir=raw_dir, now=now, names=recipients(inp), also=consent.SCHEDULE_IT, mine=lambda key: "mailtimer" in key) if not act.hidden(name, inp) else (False, "", "")
+    said_time, hour12 = when.strftime("%H:%M"), when.strftime("%I").lstrip("0")
     numbers = "zero one two three four five six seven eight nine ten eleven twelve".split()
     spoken = [said_time, said_time.lstrip("0"), f"{hour12} ", f"at {hour12}", f" {numbers[int(hour12)]}", "half past", "quarter", "o'clock", "noon", "midnight", "tomorrow", "tonight", "morning",
               "evening", "afternoon"]
-    if not any(s in asked.lower() for s in spoken):
-        return False, "NOT ADDED: the question they said yes to did not say when it goes. Ask again with the time in it."
+    if ok and any(s in asked.lower() for s in spoken):              # (a question that did not say when is none to this)
+        consent.used_up(raw_dir=raw_dir)
+    else:                            # the app asks, and this very command goes on their yes (engine/guard/consent.py)
+        asked = f"{act.letter(name, inp)}{',' if act.hidden(name, inp) else ''} on {when.strftime('%A %d %B')} at {said_time}?"
+        how, words = consent.decide(f"mailtimer {key_of(tool, inp)} {at.strip()}", [{"kind": "send", "target": "", "what": "send something later"}], shown=json.dumps(inp, ensure_ascii=False)[:4000], text=asked)
+        if how != "go":
+            return False, "NOT ADDED. " + words
     entry = {"id": hashlib.sha256(f"{tool}{now}".encode()).hexdigest()[:8], "key": key_of(tool, inp), "tool": tool, "input": inp, "at": int(when.timestamp()),
              "what": str(what or "")[:200], "yes": words[:120], "asked": asked[-300:], "state": "waiting", "made": int(now)}
     items = [e for e in load() if e.get("state") == "waiting" or now - e.get("done", e.get("made", 0)) < 14 * 86400]

@@ -364,7 +364,7 @@ module.exports = function workers(J) {
       J.log(`work done: #${job.id} "${job.name}" in ${secs} s, ${r.calls || 0} calls, ${Math.round((r.tokens || 0) / 1000)}k tokens${Number.isFinite(r.usd) ? `, $${r.usd.toFixed(2)}` : ''}${got.pages.length ? `, pages ${got.pages.join(', ')}` : ''}`);
       save();
       if (J.found) J.found({ id: `w${job.id}`, title: job.name, text: rep.full, steps: whole && (steps.length || !r.calls || r.calls < 2) ? steps : null });      // (into the record, for the brain)
-      const said = rep.text || `The ${lower(job.name)} is done.`, shown = got.first ? [...got.pages.filter((p) => p !== got.first), got.first] : got.pages;
+      const said = (rep.text || `The ${lower(job.name)} is done.`), shown = got.first ? [...got.pages.filter((p) => p !== got.first), got.first] : got.pages;
       const L = J.secondlook;
       if (!L || !L.on()) { tell(job, said, shown); return next(); }
       // (kept as owed while it is looked at: an app that ends in that half minute tells it at its next start)

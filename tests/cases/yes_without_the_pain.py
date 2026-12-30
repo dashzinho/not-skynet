@@ -3,9 +3,24 @@
 "It is okay" and "I'm gonna run it" were not a yes; and a yes to a waiting question opened a briefing topic."""
 import json, os, subprocess, sys, tempfile
 
-import spoken
+import asking, spoken
+
+# what the app hears as the answer to a question (engine/guard/judge.js)
+JUDGE = """const { judge } = require('./app/core/engine/guard/judge.js'), [send, del] = [{ kinds: ['send'], names: ['sam'], text: 'Send "hello" to Sam?' }, { kinds: ['delete'], names: ['letters'], text: 'Delete letters for good?' }];
+console.log(JSON.stringify(JSON.parse(process.argv[1]).map((t) => [t, judge(t, send), judge(t, del)])));"""
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+# an app's tool: prepares a message (no id), or sends what was prepared
+SENDS = """import sys, appkit as K
+g = K.Confirm('letters')
+if not sys.argv[1:]:
+    print(g.prepare({'chat': 'Sam', 'text': 'hello'}, ask='Send "hello" to Sam?')['prepared'])
+else:
+    try:
+        g.take(sys.argv[1]); print('sent')
+    except K.AppError:
+        print('held')"""
 
 
 @spoken.with_key()
@@ -63,29 +78,39 @@ def run(check):
     check("\"Yes, send it now\" heard as \"Yes, send it, no\" is still his yes; a real no, or a yes taken back, is not",
           all(consent.said_yes(t) for t in heard) and not any(consent.said_yes(t) for t in still_no),
           str([t for t in heard if not consent.said_yes(t)]) + str([t for t in still_no if consent.said_yes(t)]))
+    judged = lambda words: json.loads(subprocess.run(["node", "-e", JUDGE, json.dumps(words)], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=60).stdout)
+    # ("yes, cancel the meeting" and "yes, remove it" answer a question about just that)
+    wrong = [x for x in judged(yes + heard[:-2]) if x[1] != "yes"] + [x for x in judged(["yes, remove it"]) if x[2] != "yes"]
+    check("the same words, said to a question that waits, are the yes to it the first time", not wrong, str(wrong))
+    wrong = [x for x in judged(no + still_no) if "yes" in x[1:]]
+    check("...and none of the others is", not wrong, str(wrong))
+    out = []
+    with asking.App() as app:
+        env2 = {**app.env, "PYTHONPATH": os.pathsep.join(os.path.join(ROOT, "app", *p) for p in (("core", "engine", "settings"), ("features", "abilities", "apps")))}
+        tool = lambda *a: subprocess.run([sys.executable, "-c", SENDS, *a], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env2).stdout.strip()
+        for words in ("Yes.", "fine, but not now", "yes but no", "Yes, but don't send it yet.", "yeah but like"):
+            pid = tool(); app.do("look"); app.hear(words, score=0.6); out.append([words, tool(pid)]); app.do("press", yes=False)
+    check("a message goes on a yes, and never as it stands on a yes with a \"but\" or a \"not now\" in it", [x[1] for x in out] == ["sent"] + ["held"] * 4, str(out))
     import importlib, time, datetime as dt
     os.environ["NOTSKYNET_HOME"] = home
     import notskynet_paths
     importlib.reload(notskynet_paths)
     import appkit
     importlib.reload(appkit)
-    brain = os.path.join(home, "brain"); os.makedirs(os.path.join(brain, "raw"), exist_ok=True)
+    brain = os.path.join(home, "brain"); raw = os.path.join(brain, "raw"); os.makedirs(raw, exist_ok=True)
     st = os.path.join(home, "state")
     g = appkit.Confirm("testapp", brain=brain, state=st)
     pid = g.prepare({"chat": "Sam", "text": "hello"}, ask='Send "hello" to Sam?')["prepared"]
-    with open(os.path.join(brain, "raw", f"{dt.date.today().isoformat()}.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps(spoken.line({"t": time.time() + 1, "kind": "turn", "role": "user", "text": "Yes, send it, no."})) + "\n")
-    what = g.take(pid)
-    back = g.give_back()
-    again = g.take(pid)                      # the same action, no second question
-    back2 = g.give_back()
-    check("an action he said yes to that failed before anything was done can be tried again without asking him again, once",
-          what == again == {"chat": "Sam", "text": "hello"} and back and not back2 and not os.path.exists(g.file), str([back, back2]))
+    spoken.answer(st, raw, "Yes, send it, no.")
+    tries = []
+    for _ in range(3):
+        tries.append([g.take(pid), g.give_back()])                # the same action, no second question
+    check("an action he said yes to that failed before anything was done can be tried again without asking him again, three tries at most",
+          tries == [[{"chat": "Sam", "text": "hello"}, x] for x in (True, True, False)] and not os.path.exists(g.file), str(tries))
     # the note "approved" in the waiting file is not proof (anyone can write a file): his yes must be in the record
     g2 = appkit.Confirm("forged", brain=brain, state=st)
     pid2 = g2.prepare({"chat": "Sam", "text": "never approved"}, ask="Send?")["prepared"]
     pj = json.load(open(g2.file, encoding="utf-8"))
-    pj["at"] = time.time() + 5                                   # (after the yes above: nothing was said since)
     pj.update(approved="yes", approved_at=time.time())
     json.dump(pj, open(g2.file, "w", encoding="utf-8"))
     try:
@@ -95,12 +120,11 @@ def run(check):
     # and a no said after the yes takes it back, also for the second try
     g3 = appkit.Confirm("takenback", brain=brain, state=st)
     pid3 = g3.prepare({"chat": "Sam", "text": "hi"}, ask="Send?")["prepared"]
-    pj = json.load(open(g3.file, encoding="utf-8")); t3 = pj["at"]
-    with open(os.path.join(brain, "raw", f"{dt.date.today().isoformat()}.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps(spoken.line({"t": t3 + 1, "kind": "turn", "role": "user", "text": "yes"})) + "\n")
+    spoken.answer(st, raw, "yes")
+    t3 = time.time()
     g3.take(pid3); g3.give_back()
-    with open(os.path.join(brain, "raw", f"{dt.date.today().isoformat()}.jsonl"), "a", encoding="utf-8") as f:
-        f.write(json.dumps(spoken.line({"t": t3 + 2, "kind": "turn", "role": "user", "text": "no, stop, don't send it"})) + "\n")
+    with open(os.path.join(raw, f"{dt.date.today().isoformat()}.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(spoken.line({"t": round(t3 + 2), "kind": "turn", "role": "user", "text": "no, stop, don't send it"})) + "\n")
     try:
         g3.take(pid3); after_no = True
     except appkit.AppError:

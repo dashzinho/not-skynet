@@ -27,7 +27,7 @@ if (mode === 'legacy') {
   out.logs = exists('state', 'logs', 'assistant.log');
   out.migrated = fs.existsSync(path.join(root, 'data.migrated')) && !fs.existsSync(path.join(root, 'data'));
   I.ensure(P, () => {});   // a second start changes nothing
-  out.again = fs.readFileSync(path.join(home, 'brain', 'instructions.md'), 'utf8').startsWith('Old instructions');
+  out.again = fs.readFileSync(path.join(home, 'brain', 'instructions.md'), 'utf8') === fs.readFileSync(path.join(P.STARTER, 'brain', 'instructions.md'), 'utf8');
   I.rollback(P, () => {});
   out.rolledBack = fs.existsSync(path.join(root, 'data', 'settings.json')) && !fs.existsSync(home);
   out.aside = fs.readdirSync(path.dirname(home)).filter((n) => n.startsWith('.notskynet.rolled-back-')).length;

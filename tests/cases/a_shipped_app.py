@@ -114,7 +114,7 @@ def run(check):
         h = next((a for a in ob("health").get("apps", []) if a["app"] == "ghost"), {})
         check("health sees its failures like any app's", h.get("broken") == 1 and "where" in h.get("repair", {}) and h.get("features") == "shipped with the product", str(h))
         r = ob("repair-begin", "ghost")
-        check("a repair of it gives the evidence and says it is a change to the product", r.get("ok") is False and r.get("evidence") and "change.py start" in r.get("hint", ""), str(r))
+        check("a repair of it gives the evidence and says it goes on the framework's list", r.get("ok") is False and r.get("evidence") and "--framework" in r.get("hint", ""), str(r))
         f = ob("feature", "ghost", "add", "a thing")
         check("nor is its feature map kept there", f.get("ok") is False and "shipped" in f.get("error", ""), str(f))
         now = {f: open(os.path.join(d, f), "rb").read() for f in os.listdir(d) if f != "__pycache__"}

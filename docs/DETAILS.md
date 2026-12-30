@@ -9,7 +9,7 @@ Everything the assistant and the screen do and how, part by part. The brain has 
 - **It talks while it works.** Replies are spoken as the model writes them, with short status lines in between ("Checking your email"). Stock phrases never repeat within an hour, and come in the language you spoke.
 - **It shows instead of reading lists aloud.** Numbers, charts, tables and schedules pop up on screen as he explains them, the part he's talking about lighting up. The voice gives the headline.
 - **It never keeps you waiting in silence.** Anything that takes research is answered at once in a sentence; the visual is built in the background and pops up when he starts explaining it.
-- **It acts for you only on your yes.** Sending a message, deleting files, anything that can't be undone: he says exactly what he is about to do and waits for your spoken yes, which the tools check themselves.
+- **Seven things wait for your yes, nothing else does.** Buying or paying, selling, installing, uninstalling, sending or publishing as you, deleting for good, and what weakens your protection (unknown code, private data sent out, a safeguard switched off): he asks once, and the tools check your spoken yes themselves. An order that says to whom and what to send is the yes, and one yes covers the whole job.
 - **It knows what's running.** His mind, hearing, voice, other languages and display each start, load or step aside; he says it like a person ("my voice is still loading", "I'm waiting on my mind to start") instead of going quiet, and "what's running?" gets you the whole picture.
 - **It gets to know you.** The first time, he introduces himself and learns the basics one question at a time; after that, every start begins with a quick check of himself and of what he still doesn't know about you.
 - **It's present, not pushy.** It greets you after a long break with the one thing worth knowing, and stays quiet while you're in a full-screen game, a film or a call.
@@ -164,6 +164,9 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   status). No model runs while he waits. When it comes true he says it once; if he cannot speak then (you are
   talking, quiet mode, night) it is kept and said as soon as he can, and while muted it is shown on his screen.
   A watch lasts a day unless told otherwise, and one that could never come true is refused with the reason.
+  An ability can bring kinds of its own: `match` tells kick-off, goals and full time of one football match
+  (`watch.py add "Fulham v Burnley" match eng.1 "Fulham" "Burnley"`). For anything else, `watch.py new KIND` makes a small
+  ability with a tool to fill in: it prints one line, he says it when it changes, and a look that failed is never news.
   When more than three results waited until he could speak, he says the newest two and how many more there are; all of
   them are on one page, and the others are still there when you ask what else there is.
 - **Files.** He finds files by words in their name or inside them, their kind and their age, through the index
@@ -249,13 +252,12 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   calendar, a reminder, a draft); they become a one-time entry in his schedule, a no cancels them, and anything
   that would need a yes is never done this way. His round thinks before it acts: what is coming that you have not
   seen, what to prepare, which goal has not moved, what he should stop doing. "What's your plan?" shows it.
-- **His standing with you.** `app/core/engine/guard/trust.py` (`self/tracking/trust.json`) keeps, kind by kind, whether he asks first or
-  does it and tells you after. Your answers are counted; five yeses running and no recent no make a kind ripe, and
-  it is proposed once. Only your word moves a kind. Only plainly harmless kinds (labelling, filing, noting, adding a task or an
-  entry) can be set to act; anything that sends, answers, pays, orders, cancels, deletes, installs or touches an
-  account cannot. That list is manners, not the lock: the locks are the safety check on commands
-  (`app/core/engine/guard/guard.py`) and the one on connector tools that send, share or delete (`app/core/engine/guard/guard_send.py`), which
-  refuse the first call and let the same call through only after a spoken yes that came after the question.
+- **His standing with you.** `app/core/engine/guard/trust.py` (`self/tracking/trust.json`) keeps the kinds of thing
+  you want to be asked about; everything else he does and tells you after. A no to something he did, or "ask me first for
+  that", puts a kind on the list; "just do that", or his one proposal after five yeses running, takes it off. The seven
+  things that always need your yes cannot be taken off. That list is manners, not the lock: the locks are the safety check on commands
+  (`app/core/engine/guard/guard.py`) and the one on connector tools that send, share, order or delete (`app/core/engine/guard/guard_send.py`), which
+  let a call through only when you ordered exactly that or said yes to it.
 - **Your desk.** `app/core/mind/desk.py` (`self/tracking/desk.json`): decisions that can wait, each with what he would do, at most
   twelve. Routines put theirs there instead of telling you one at a time; the homecoming says how many wait.
 - **Your week.** `app/features/presence/weekplan.py` (`self/tracking/week.json`): the blocks agreed, the evenings kept free and what
@@ -295,9 +297,8 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   message or web tool of his own, a helper's reading), on every harness: where and when, never what
   (`app/core/engine/guard/guard_trust.py`, `state/outside.json`). In a turn with such a note since their last own words, an edit
   to the profile, persona, instructions, duties, routines, a skill, an ability, the schedule or the settings is
-  refused until their next own words; the same write from a command, starting or finishing a change to the product,
-  and a command that calls an address carrying something along (a query, or a part worked out when it runs) wait
-  for a spoken yes. A helper's reading counts for ten minutes whatever was said since, because its report comes
+  refused until their next own words, and so is the same write from a command, with no question asked; a command that
+  calls an address carrying something along (a query, or a part worked out when it runs) waits for a spoken yes. A helper's reading counts for ten minutes whatever was said since, because its report comes
   back later. The web tools themselves are not held: fetching a page whose address was made up from what was read
   remains possible.
 - **Like a colleague.** `app/features/presence/colleague.py` picks, from his records only, the one thing he would bring up:
@@ -380,16 +381,16 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   off). When you move the mouse or press a key yourself while he is clicking or typing, he stops at once and asks,
   and stays stopped until you speak again (`"takeBack": false` turns it off); text is only typed into the window
   the typing started in (`app/features/abilities/pc/hands.py`). Several steps he already knows go in one call
-  (`elements.py do`, six at most), and a press that cannot be taken back (send, pay, buy, delete, install ...) waits
-  for your spoken yes, like a risky command (`app/core/engine/guard/screenrisk.py`). Taking an item out of a shopping cart does not
-  wait, when the title of the page says that it is a cart; any other "Remove" does. When you ask him to press or fill something
+  (`elements.py do`, six at most), and a press that cannot be taken back (send, pay, buy, sell, delete, install ...) waits
+  for your spoken yes, like a risky command (`app/core/engine/guard/screenrisk.py`). "Remove", "Submit", "Restart" and the like
+  ask nothing, and "Confirm" only on a page that pays. When you ask him to press or fill something
   on the screen, the list of the window in front goes with your request (`"screenPreflight": false` turns it off).
 - **The screen pilot** (`app/core/mind/pilot.js`; since 0.21.0 it is how the screen is worked on, `"screenPilot": "main"`
   switches it off). An order for the
   window in front ("press Save", "type hello in the search box") is done by a small warm session (`"pilotModel"`,
   default `"haiku"`) that has no tools: it is given the list of what is in the window and writes one action per line,
   and each line is carried out as it is written. Every action goes through the same guard as any other, by the name
-  of what is pressed; one that cannot be taken back is asked aloud and waits for your spoken yes. Ten turns and a
+  of what is pressed; one that sends, pays, installs or deletes for good is asked aloud and waits for your spoken yes. Ten turns and a
   minute at most; what it cannot do goes to the main conversation, with a note of what was done. Anything you say
   while it works ends it. What is typed into a window for you is no longer written into the action log.
   It is also told what the fields of that window hold (never a password), so it can fill a form and check that it took.
@@ -412,8 +413,8 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   - *Windows that say nothing of what is in them* (games, some players and drawing programs): he takes a picture of
     that one window and points in it. That needs a better eye, so a second small session does it (`"pilotEyes"`,
     default `"sonnet"`), started only when needed. The picture goes to Claude like anything else you ask, is never
-    taken of a private window, and is deleted when the task ends. An "OK" in such a window always waits for your yes,
-    since nothing tells him what it would do.
+    taken of a private window, and is deleted when the task ends. An "OK" in such a window is named by what it does
+    ("OK, delete 3 files"), and what that says decides whether it waits for your yes.
   - *In the background*: "in the background, in the browser, fill in City with Porto" is done without the window
     coming to the front or the mouse moving. Drop-down lists and keys cannot be done that way and go to the assistant.
   - *Being shown*: "show me where the History tab is", "in the browser, show me how to clear the samples" draws boxes with a
@@ -430,8 +431,8 @@ number of minutes. His nightly self-review waits up to eighteen hours: a night t
 once nobody has touched the PC or spoken to him for ten minutes and no game, film or call is on, and never twice. One with `"run"` (a Python tool and its arguments, with `"at"` and, for one
 day only, `"on"`) is run by the assistant himself at that minute, with no model, whatever else is going on, one after
 another when several are due. If it fails, or its time passed while he was not running, he says so, aloud when he
-can and otherwise in a pause after your next request, never before its answer. A message to someone at a set time uses this: he asks once, naming the
-person, the text and the time, and your spoken yes is what is recorded; without that record nothing is sent.
+can and otherwise in a pause after your next request, never before its answer. A message to someone at a set time uses this: your order
+that names the person, the text and the time, or your yes to his one question, is what is recorded; without that record nothing is sent.
 
 ### His helpers
 
@@ -496,11 +497,11 @@ Whatever shows a page of his (the screen, a pop-up, a card) draws it with the sa
   Absent or failing, the "working on it" line comes after `ackAfter` seconds as before; when no first word is
   coming and a tool is already at work, the line that says what he is doing comes from one and a half seconds on.
   No line of the wait is said while the session is writing words of its answer.
-- **Which question a yes was to** (`app/core/engine/guard/whichyes.js`): while an action waits for your yes, he may ask you
-  something else aloud. Before your yes lets the action go, a small session with no tools reads what was said since
-  and tells which of the two it answered (about 0.7 s). It can only hold the action back, and he then asks once more;
-  absent or late, the yes counts as it would without it. With OpenCode as the only model there is no such reading: its
-  server waits for the guard and cannot answer meanwhile.
+- **When he needs your yes** (`app/core/engine/guard/asks.js`): the app itself says one short question about what will
+  happen, taken from the step and not from the model's words for it, and listens. A plain yes in your voice counts the first
+  time, in several languages; "yes, but only the first" is less than all; what it could not make out is asked once more.
+  One yes is for the whole job: another try, another wording, the steps that follow, a helper's part. He asks again only
+  for what goes beyond it (another person, a higher price, something not named). "Stop" ends it.
 - **The second lane** (`app/core/mind/lane.js`): the session takes nothing in while a tool runs. So while a tool of the
   turn has been at work for more than two seconds, a request of three to twenty-five words goes to another warm
   session with no tools, no memory and none of the app's keys. It answers in a sentence or two within four seconds,
@@ -526,7 +527,9 @@ Whatever shows a page of his (the screen, a pop-up, a card) draws it with the sa
   - "are you there?", "can you hear me?", "restart yourself"
   - what is on your calendar, once he has read it that day
   - "what did you learn about me?"
-  - the PC modes ("low power mode", "full power", "go to sleep")
+  - the PC modes ("low power mode", "full power", "go to sleep"). Told to sleep, he frees what he uses and keeps quiet, also after a restart,
+    until you say "wake up" with his name, say his name twice, press him or type to him. Any accent will do: what only sounds like "wake up"
+    counts beside his name. His name alone, said about him or misheard, does not wake him. (When he rests by himself after `idleAfter`, his name is enough, as ever)
   - switching harness or model ("use OpenCode", "back to Claude")
   - a plain sum: when all that was said is two numbers and one operation ("what is seventeen times twenty-three",
     "15 percent of 80"), in English (`app/core/mind/intents.js`). Anything else (a third number, a unit, a currency,
@@ -542,7 +545,7 @@ Whatever shows a page of his (the screen, a pop-up, a card) draws it with the sa
   tried only once a day until it works, and he says so once.
 - **A wake word that is not yours is not answered:** with a voiceprint, "Hey Friday" from the television gets no
   chime and no listening.
-- **Safety:** a guard (`app/core/engine/guard/guard.py`) stops risky actions until you confirm out loud, whichever harness runs: deleting outside his own folders, publishing, installing, system changes, sending data out. It reads the code an interpreter would run too (`python -c`, scripts, heredocs), your config and his own folder always need a yes, the brain's pages are not his to change at all, and your yes is checked in the record of what you said (`app/core/engine/guard/consent.py`), not taken from the model.
+- **Safety:** a guard (`app/core/engine/guard/guard.py`) stops risky actions until you say yes out loud, whichever harness runs: deleting outside his own folders, publishing, installing, wiping a disk, sending data out, running fetched or hidden code, switching off a protection. Closing programs, a restart and everyday settings ask nothing. It reads the code an interpreter would run too (`python -c`, scripts, heredocs), your config and his own folder always need a yes, the brain's pages are not his to change at all, and your yes is checked in the record of what you said (`app/core/engine/guard/consent.py`), not taken from the model.
   It also stops what harms or publishes without any telling word: a file posted to a site, `git -C repo push`, a script fetched and run, a package published, a folder wiped by mirroring. Every file of yours he edits is copied first (`state/backups/edits`, the last twenty versions), so an overwrite can be put back (files up to 25 MB; not his own throwaway and temp files).
 - **Languages:** he hears English, French, Portuguese, Spanish, German and Italian, and answers in the language you spoke (the voice speaks English, French, Portuguese, Spanish and Italian).
 - **Self-healing:** each part is checked every 10 seconds and only the one that stopped answering is restarted, never the whole assistant:
@@ -567,8 +570,9 @@ line of its own (`app/features/abilities/apps`, skill `onboard-app`), so the nex
 screenshots and clicks. A media center, a trading app or a chat app is learnt this way.
 - **In the background:** an app in the tray or behind your windows is driven without the mouse and without taking
   your focus, then put back exactly as it was (`appkit` Background).
-- **Acting for you only on your yes:** anything that sends, posts, buys or deletes is two steps: he prepares it, says
-  exactly what he's about to do, and does it only after your spoken yes to that, as prepared, once (`appkit` Confirm).
+- **Acting for you only on your yes:** anything that sends, posts, buys, installs or deletes for good is two steps: he prepares it,
+  says exactly what he's about to do, and does it after your spoken yes to that, as prepared, once (`appkit` Confirm). A
+  message you ordered in so many words goes out on the order.
   A command that would act for you without it fails its check.
 - **The whole app, scouted first:** before he builds anything, helpers look side by side for what people do in the app
   (its help pages, what its users ask, its menus), so that he does not decide alone what there is to learn. What a
@@ -589,7 +593,7 @@ adds to his instructions, an optional skill, what it needs, nudges it may ask fo
 basics in `app/features/abilities/` (`pc`: control the PC; `web`: look things up; `apps`: learn an app) and a few many people want:
 `weather`, `vscode` (on where it is installed), `spotify` (on where Spotify came from the Microsoft Store: only that one
 has the tool it is driven with), `trains` (on when the country in the profile is
-Switzerland, `"country": "CH"`) and `whatsapp` (off until you switch it on: WhatsApp has to be in English, and it can
+Switzerland, `"country": "CH"`), `match` (follows a football match) and `whatsapp` (off until you switch it on: WhatsApp has to be in English, and it can
 close an account for automated messaging, see [THIRD-PARTY.md](THIRD-PARTY.md)). Everything tied to one person's apps
 and interests (markets, football, shopping...) is that person's own: it lives in their brain
 (`~/not-skynet-brain/self/abilities/`), the assistant writes new ones as he learns what they need, and theirs win by name
@@ -631,14 +635,12 @@ His session is kept small: once the conversation has grown by about 40,000 token
 - **Self-test:** `tests/selftest.py` checks every behaviour that was ever fixed (more than 7,700 checks) in about two minutes, its cases side by side (`--jobs 1` for one after the other): hearing, interruptions, languages, voice commands, the guard, cards, the orb, both harnesses, the brain, the app command lines. It runs in a throwaway home, so it never touches a real assistant.
 - **His app command lines:** repaired as he uses them, through the guarded loop above, and listed in the nightly review. Its health report leaves out the check's own test runs and calls with wrong arguments, so what is listed is what really needs repairing.
 - **Websites, like apps:** a site he uses more than once gets its own command line too (`onboard.py scaffold-site`, built on `app/features/abilities/apps/sitekit.py`): it runs in a browser of his own, with its own profile, driven directly, so a basket check is one call and not a model step per click. You sign in there once; he never fills a password field.
-- **What he learnt can be shared:** `onboard.py share <app>` packs a learnt app, and `fixguard.py share <proposal>` a fix proposal, into `state/share/`, only when nothing personal is in it (`app/core/engine/guard/scrub.py`). Nothing is sent: the zip is yours to pass on. `onboard.py install <zip>` only unpacks one aside and says what its code reaches for; it becomes his after he has read it to you and you have said yes (`--approved`, checked against your recorded answer). Nothing in it runs before that.
+- **What he learnt can be shared:** `onboard.py share <app>` packs a learnt app into `state/share/`, only when nothing personal is in it (`app/core/engine/guard/scrub.py`). Nothing is sent: the zip is yours to pass on. `onboard.py install <zip>` only unpacks one aside and says what its code reaches for; it becomes his after he has read it to you and you have said yes (`--approved`, checked against your recorded answer). Nothing in it runs before that.
 - **One place that looks:** `app/core/evolve/faults.py` lists what failed in the program, how the brain's readings went (in numbers, never a word of a page) and what went wrong on the screen: errors, pages that did not fit, slowness, growing memory.
 - **Health:** `app/core/evolve/selfreport.py` reads his own logs (missed wake-ups, rejections, errors, reply speed, your corrections) into a dashboard page and a digest.
-- **Nightly self-review** (scheduled in `self/settings/schedule.json` with `"wall": false`, since it reads his own logs and writes his own notes; skill `self-improve`): he learns from your corrections (mishearings, vocabulary), turns requests you repeat into instant commands or abilities of his own (in his brain), and fixes the worst problems one at a time, each on a branch of its own named after the problem. Each fix starts with a test that reproduces the real failure from the logs (`tests/cases/`), and is kept only if that test now passes and every other check still does. What a night finds and cannot settle is carried to the next (`app/core/evolve/openitems.py`): seen on three nights, it gets its failing test or becomes a question for you in the morning. What he has to read is printed as one digest, over every day no review has counted for, with a code in its middle and one at its end; a night counts only when his report holds both (`self/upkeep/selfreview-nights.json`), and the health page says how many did. A correction you make on three days of two weeks is listed as one that comes back.
-- **Proposals, not merges:** a fix to the product's own code is shared by everyone who installs Not Skynet, so it becomes a proposal in the brain (`brain/proposals/<date>-<name>/`: the patch, why, its commits; `app/core/evolve/fixguard.py propose`) for review. Only in developer mode (`"developer": true` in `self/settings/settings.json`) does the morning briefing offer to merge it.
-- **One record of his fixes:** what waits for your yes is in one place (`app/core/evolve/fixes.py`) and checked at the moment he speaks of it: a fix that is live already, that you refused, or that the product has overtaken since its test is not offered. Your no is final for that problem, until you bring it up again yourself. It is recognised by its name, its entry in the list of open problems and its branch; one that touches the same file or is described in the same words is held back until he has written down what is different. The same problem in other files and other words he cannot recognise. A run nobody attends merges no fix of that record and writes no answer into it, and what is merged on your yes is exactly what was tested. Of a fix that is closed and tidied away a copy is kept (`state/backups/fixes`).
+- **Nightly self-review** (scheduled in `self/settings/schedule.json` with `"wall": false`, since it reads his own logs and writes his own notes; skill `self-improve`): he learns from your corrections (mishearings, vocabulary), turns requests you repeat into instant commands or abilities of his own (in his brain), and mends his own abilities, skills and rules. What a night finds and cannot settle is carried to the next (`app/core/evolve/openitems.py`): seen on three nights, it is settled or becomes a question for you in the morning. What he has to read is printed as one digest, over every day no review has counted for, with a code in its middle and one at its end; a night counts only when his report holds both (`self/upkeep/selfreview-nights.json`), and the health page says how many did. A correction you make on three days of two weeks is listed as one that comes back.
+- **He never changes the framework.** `app/` and `starter/` are the same for everyone, so an update always goes in. What he makes for you is in your own folder (`self/`): abilities, skills, routines, and `rules.md`, what you want always or never. A bug only the framework can mend, and something of yours that others could use too, he puts on a list with the evidence: ask him "what could go in the framework?" (`app/core/evolve/openitems.py framework`), or send one as an issue. The guard refuses him anything else, and so do the tools.
 - **Replay tests:** recordings of hard moments are kept on your PC (`state/clips`: rejected as not you, wake-ups that heard nothing, loops, plus ordinary requests as the baseline) and labelled automatically where the outcome is clear. `tests/replay.py` runs them through the hearing before and after a change, so a fix can't quietly bring an old problem back.
-- **Rollback (developer mode):** `app/core/evolve/fixguard.py` merges a fix only into a clean main with a passing self-test and records how the assistant was doing before. If missed wake-ups, errors, your corrections, the screen's speed or what the brain can answer clearly get worse in the days after, he reverts it himself (a new commit, nothing is lost) and tells you in the morning.
 - **Vocabulary:** when you correct a word ("I said Galaxus"), it goes straight into the speech model's vocabulary for the next request.
 - **Feedback:** "that was too long", "that's wrong", "perfect" are logged for the review, as are the moments you cut him off.
 
@@ -719,7 +721,7 @@ Nothing is added to your own Claude Code settings: the assistant's session gets 
 assistant/                 THE PRODUCT (this repository: generic, nothing personal)
   start.vbs             the one way to start Not Skynet
   app/core/             main.js wires the parts; paths (+ layout.json), the instance, settings, server, what comes in from their
-                        accounts (incoming), self-healing, the self-report, safe merges (fixguard), updates, consent (his
+                        accounts (incoming), self-healing, the self-report, safe merges (fixguard, for who works on the product), updates, consent (his
                         yes), appkit (the base of every app command line), languages, restart
     mind/               requests in, replies out, instant intents, the prompt, prefetch, background jobs, and the
                         harnesses: claude-code/, opencode/ (contract: features/models/README.md), the guard (commands and the code
@@ -780,7 +782,7 @@ with a word on how it stands. A page is one column of rows: what it is on the le
   brain, pop-ups, what leaves this PC, the version and whether a new one is ready.
 
 A light is pressed and saved at the press. What only your own hand changes has no light and says where it is changed:
-every safety setting, what the brain reads, what he thinks with, the model of each part, developer mode. Looking at
+every safety setting, what the brain reads, what he thinks with, the model of each part. Looking at
 your screen and pointing can be switched off there, and on again only by your own hand. With `"stage": false` the
 brain comes up for Settings only, and "Put it away again" hides it. No key or
 password is shown or typed there: a service's key goes in `self/settings/keys.json`, and Settings says only "Key found" or

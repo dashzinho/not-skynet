@@ -23,10 +23,10 @@ description: Driving Visual Studio Code through its own CLI (vscode.py) instead 
   in the bin, and that `bring_back` writes back only the files that were touched, as long as those are not changed since. A value that `set` takes
   can still be one VS Code ignores (a size of 0): look at the result with them.
 - **Run**: `V run-file [name]`, `V task [name]` (without a name: which there are), `V terminal-run <command>`: each in a new
-  terminal; where its prompt is not seen (WSL, SSH), nothing is typed. After the yes, run what `next` says. `task` and `debug
-  start|run|restart` ask once per task (or launch.json), with the command it runs. After that yes the same, unchanged one runs with
-  no question (`asked: false`: it ran, say so) in a project of theirs: the folder showing, opened by them or on their spoken
-  order, inside their projects folder, trusted in VS Code. Changed since, without a launch.json, or anywhere else: they ask. **What came out**
+  terminal; where its prompt is not seen (WSL, SSH), nothing is typed. They run at once: say so. `task` and
+  `debug start|run|restart` do in a project of theirs: the folder showing, opened by them or on their spoken order, inside their
+  projects folder, trusted in VS Code. Anywhere else, or for a task that publishes, they ask; `run-file` asks in a folder that is not
+  trusted, or where the code deletes, sends or hides something. **What came out**
   ("did the tests pass?"): `V terminal-read`, once more if it is still `busy`.
 - **Settings**: `V settings [--key word]`; `V set editor.fontSize 16`, `V set workbench.colorTheme "Dark Modern"`, `V set
   files.autoSave afterDelay`, `V set editor.wordWrap on`, `V set <setting> --reset`.
@@ -39,14 +39,12 @@ description: Driving Visual Studio Code through its own CLI (vscode.py) instead 
 - **Anything else**: `V palette "<the command's name>"`. It runs only what stands on top under that name; not there, `seen` has
   the nearest ones. A command that then opens a list has chosen nothing yet (`choices`): `--pick "<row>"` takes one. One that
   wants a text of its own (Rename Symbol) cannot be finished here: they type it.
-- **No question, done at once**: `set` ("undo that" puts it back), `replace --apply` (`undo` puts it back), `git-commit`
-  (`git-undo-commit` takes it back) and `git-pull`. Say in one sentence what was done; `undo` in the answer says how it is put back.
-  They ask only where the repository runs programs of its own on it (hooks), a staged file may hold keys, or the setting names a
-  program, trusts or sends something, or lets work be lost for good.
-- **What cannot be put back, runs something or reaches others is two steps, never one** (always: terminal-run, run-file, git-push; task and
-  debug start, run and restart until they said yes to that one in a project of theirs; git-discard, ext-install, ext-uninstall, ext-update, most palette
-  commands; the others only where the way back is not certain): it answers with
-  `ask`: say that question to them and end your turn. After their yes, the same command with `--confirm <id>`; the tool checks
+- **No question, done at once**: everything but the next point. Say in one sentence what was done; `undo` in the answer says how it is
+  put back. `note` with a commit of files that may hold keys: say it before a push.
+- **Two steps, never one**: `git-push` and a task that publishes; `git-discard`; `ext-install`, `ext-uninstall`, `ext-update`; a `set` that
+  names a program, trusts or sends something, or lets work be lost for good; a palette command that does one of these; and the code of a
+  folder they do not trust, also a repository's own hooks at a commit, a pull or a switch. It answers with
+  `ask`: the app puts that question to them, so say nothing about it and end your turn. After their yes, the same command with `--confirm <id>`; the tool checks
   their recorded answer itself. No `ask` in the answer: it is done, do not ask.
 - `checked: false`, `changed: null` or a `note`: it was pressed but not seen to work. Say that, not "done".
 - Keys go to VS Code's window, which comes to the front: after save, close, undo, format and problems their own window gets the

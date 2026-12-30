@@ -5,7 +5,13 @@ on what a yes is.
     import consent
     consent.said_yes("yes, send it")            # True
     consent.said_yes("yes but change the end")  # False: a no or a change in it is never a yes
-    consent.answered_yes_since(t0)              # (True, "yes please") if the last thing said after t0 is a clear yes
+    consent.note_ask("guard", acts=[...], key=k)  # a question: the app says it, hears the answer and signs what it was
+    consent.given(k, acts)                        # the question whose yes covers this step, or None (engine/guard/act.py)
+    consent.answered_yes_since(t0, mine=...)      # (True, "yes please") if that question got a yes
+
+One question, one judge (engine/guard/judge.js, asked by engine/guard/asks.js): the answer stands in the record as
+"[yes AT H] their words", signed; AT is when the question was asked and H what it was, so a yes says itself what it is
+to. It covers those acts to their end: another wording, a second try, the later steps of the same job.
 
 What they said comes from the raw record (<brain>/raw/DATE.jsonl, kind "turn", role "user"), written by the app the
 moment it is heard, before the model sees it: the model cannot make a yes up."""
@@ -69,37 +75,38 @@ ASIDE = re.compile(r"^(.{2,120}?)[,.;]?\s+(?:but|and)\s+why\s+(?:can(?:'t|not)?|
 PERMITS = re.compile(r"\b(?:you can|you may|go ahead|do (?:it|both|that)|send it)\b", re.I)
 # what a question must be about for a yes to it to let something go out, or be deleted (asked_then_yes)
 ABOUT = {"send": r"\b(?:send|sending|forward|reply|answer|e-?mail|mail|message|post|share|invite|invitation|accept|decline)\w*",
+         "reply": r"\b(?:reply|replies|replying|answer|respond|accept|decline)\w*",
          "delete": r"\b(?:delete|deleting|trash|remove|bin|erase)\w*",
+         "uninstall": r"\b(?:uninstall|remove|removing)\w*", "install": r"\b(?:install|update|upgrade)\w*", "publish": r"\b(?:push|publish)\w*",
          "later": r"\b(?:send|sending|forward|reply|answer|e-?mail|mail|message|schedul|tim(?:e|ed|ing)\b)\w*"}
 # "Schedule it." is the yes to "Shall I schedule it?", and to nothing else (it is no yes to "Shall I send it now?")
 SCHEDULE_IT = r"(?:(?:yes|yeah|yep|ok|okay|sure|please)[,.!]?\s+)*(?:please\s+)?(?:schedule|time|set|plan|programa|agenda|programme|planifie)\s+(?:it|that|this|the (?:e-?mail|mail|message))(?:\s+(?:please|then|up))?\W*$"
 
 
-# "Stop", "kill" and "close" are a no to every question but one: whether to stop, kill or close something. 26 Dec 2026:
-# "Shall I stop it?", "Uh, yeah, yeah, you can stop it." and it was refused; so were the three after it.
-STOP_IT = re.compile(r"\b(?:stop|kill|end|quit|close|shut(?: down)?)\s+(?:it|that|this|them|both|the [\w-]+(?: [\w-]+)?)(?:\s+down)?(?=\s+(?:now|please|then)\b|\W*$|[,.!])", re.I)
-AGREES = re.compile(r"\b(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|please|you can|you may)\b", re.I)
+# 30 Dec 2026: "Yes, do all three, you don't have to ask me again" was a no, for its "don't". Saying that
+# nothing need be asked refuses nothing; by itself it answers nothing either (what else was said decides).
+NO_NEED = re.compile(r"\b(?:(?:you|we|there(?:'s| is))\s+)?(?:(?:really|literally|honestly|just|like)\s+)*(?:"
+                     r"(?:don['\u2019]?t|do not)\s+(?:(?:even|really|always)\s+)*(?:need(?:\s+to\s+(?:ask|wait for|have|get))?|have\s+to\s+(?:ask|wait for|get))"
+                     r"|no\s+need\s+(?:to\s+(?:ask|wait for|get)|for)|(?:don['\u2019]?t|do not|never|stop)\s+ask(?:ing)?(?=\s+(?:me|for|again|every|about)\b|\W*$))"
+                     r"(?:\s+(?:me|again|every time|each time|any ?more|first))*"
+                     r"(?:\s+(?:for|about)(?=\s+(?:my|a|the|any)\s+(?:yes|permission|approval|ok|okay|confirmation|go[- ]ahead)\b))?"
+                     r"(?:\s+(?:my|a|the|any)\s+(?:yes|permission|approval|ok|okay|confirmation|go[- ]ahead)\b)?", re.I)
 
 
-def _answer(text, stopping):
-    """Their words, where `stopping` (the question was whether to stop something): with an agreement in front, "stop it" is "do it"."""
-    t = str(text or "")
-    m = STOP_IT.search(t) if stopping else None
-    return STOP_IT.sub("do it", t) if m and AGREES.search(t[:m.start()]) else t
-
-
-def _stopping(mine, state):
-    """Is the caller's own question whether to end a program? Only as the guard notes it, in its own fixed words (never read
-    from a message that waits, which may say "stop" or "close" itself)."""
-    own = [q for q in _questions(state) if mine and mine(q["key"])]
-    return bool(own and own[-1].get("source") == "guard" and own[-1].get("about") == "kill a program")
+def no_need(text):
+    """Their words without "you don't need my yes", "no need to ask" and the like; whole when it says something else
+    that is not needed ("you don't need to send it", "I don't need it")."""
+    def cut(m):
+        s = m.group(0)
+        return " " if re.search(r"\bask|\b(?:yes|permission|approval|ok|okay|confirmation|go[- ]ahead)$", s, re.I) else s
+    return NO_NEED.sub(cut, str(text or ""))
 
 
 def said_yes(text):
     """A clear yes and nothing that takes it back: no "no" or "not" in it, no condition ("if", "but", "first"), no
     putting it off, no question, and short. Bracketed notes in front are ignored."""
     t = re.sub(r"^(?:\[[^\]]*\]\s*)+", "", str(text or "")).strip()
-    t = re.sub(r"^\W+", "", t)
+    t = re.sub(r"^\W+", "", re.sub(r"\s+", " ", no_need(t)))
     if not re.search(r"[^\W\d_]", t):                           # (nothing said: a noise, a dot)
         return False
     named = ADDRESS.match(t)
@@ -177,95 +184,124 @@ def user_turns_since(t0, raw_dir=None):
 
 def takes_back(text):
     """What they said after a yes is a no to it: one of NO's words anywhere, or a short sentence that opens with "not"."""
-    t = str(text or "")
+    t = no_need(text)
     return bool(NO.search(t)) or (len(t.split()) <= MAX_NO_WORDS and bool(NOT_THIS.match(t)))
 
 
-_judged = {}             # (one check looks at the same yes more than once)
+# After a yes: is this a no to it? A few words that refuse, or the act itself refused in any sentence. The talk of a long
+# job is full of "no" and "wait" that are about something else.
+_NOT_IT = re.compile(r"\b(?:don['\u2019]?t|do not|never|stop|cancel)\W+(?:\w+\W+)?(?:it|that|this|them|delet\w*|remov\w*|send\w*|(?:un)?install\w*|pay\w*|buy\w*|order\w*|push\w*|publish\w*|sell\w*)\b", re.I)
 
 
-def _for_something_else(turn, said_since, at, own, state):
-    """Was this yes the answer to something asked aloud since, that nobody noted (note_ask)? 23 Dec 2026: a mail waited,
-    they heard "Sunny. Shall I put it on screen?", and their yes to that sent the mail. The running app has it read by a
-    small session (engine/guard/whichyes.js). Held back, the question is noted anew: the next yes is read with what was said from
-    then on, so that one mix-up is not in the way of the answer that clears it up. No app, no answer in time: False, and
-    the yes counts by the rules here alone."""
-    talk = []
-    for e in said_since:
-        if e is turn or float(e.get("t") or 0) >= at - 0.5:       # (the record rounds to whole seconds)
-            talk.append({"role": e.get("role"), "text": PRESSED.sub("", str(e.get("text", "")))})
-        if e is turn:
-            break
-    about = own.get("about") or "an action of the assistant's"
-    if re.search(r"\s", str(own.get("key") or "")):                # (a command; what an app prepared has only a number)
-        about += ": " + own["key"]
-    k = json.dumps([about, talk])
-    if k not in _judged:
-        import notskynet_paths as P
-        _judged[k] = bool((P.call_app("/whichyes", body={"about": about[:600], "talk": [dict(e, text=e["text"][:200] + " ... " + e["text"][-200:] if len(e["text"]) > 400 else e["text"]) for e in talk[-10:]]}, timeout=5, as_json=True) or {}).get("other"))
-        if _judged[k] and own:
-            _note(own["source"], own["key"], own.get("about", ""), state)
-    return _judged[k]
+def stops(text):
+    t = PRESSED.sub("", no_need(text))
+    return bool(_NOT_IT.search(t)) or (len(t.split()) <= MAX_NO_WORDS and takes_back(t))
 
 
-def _meant_here(turn, said_since, t0, mine, state):
-    """What they said at `turn` answers the caller's own question: nothing else was asked of them (note_ask) between the
-    two. 23 Dec 2026: a push the guard held and a message prepared after it both went on one "yes", with only the
-    message shown. Commands the guard held one after the other are one question, unless they spoke in between or were
-    asked something (said_since: what both said since t0)."""
-    said = float(turn.get("t") or 0)
-    since = [q for q in _questions(state) if q["at"] >= t0 - 1]
-    press = PRESSED.match(str(turn.get("text", "")))
-    asked = [q for q in since if (q["at"] <= float(press.group(1)) if press else q["at"] < said)]
-    if press and not (asked and asked[-1]["at"] == float(press.group(1))):
-        return False                                       # (the card was of a question the caller does not know of, or none that was put to them)
-    own = [q for q in asked if mine and mine(q["key"])]
-    if not own and mine and any(mine(q["key"]) for q in since):
-        return False                                       # (said before it was asked: the guard's log knows whole seconds only)
-    at = own[-1]["at"] if own else t0
-    later = [q for q in asked if q["at"] > at]
-    if later and not (own and all(q["source"] == "guard" for q in own[-1:] + later) and not any(
-            at < float(e.get("t") or 0) < later[-1]["at"] and (e.get("role") == "user" or "?" in str(e.get("text", ""))) for e in said_since)):
+# What an answer was, as the app writes it (memory/record/index.js; it takes the mark out of anything said, typed or posted).
+PRESSED = re.compile(r"^\[(yes|but|no) (\d+(?:\.\d+)?) ([0-9a-f]{16})\]\s*")
+HOLD = 600               # a yes is good this long
+HOLD_JOB = 3600          # ...and for the steps of a whole job this long, unless they stop it
+
+
+def mark(q):
+    """what a question was, as a few letters the app signs with the answer: changed afterwards, it has no answer"""
+    import hashlib
+    return hashlib.sha256(json.dumps([q.get(k) for k in ("at", "source", "key", "acts", "text")], sort_keys=True, ensure_ascii=False).encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+def _answers(raw_dir=None, state=None, since=None, now=None):
+    """[(question, "yes" | "but" | "no", when, their words)] that still stand, newest first"""
+    import time
+    now = now if now is not None else time.time()
+    turns = user_turns_since(since if since is not None else now - HOLD_JOB - 900, raw_dir)
+    from_ = handed_over(state)
+    asked = {(f"{q['at']:.3f}", mark(q)): q for q in _questions(state) if q["at"] >= from_}      # (what another AI asked for goes on its own question only)
+    out = []
+    for i, e in enumerate(turns):
+        m = PRESSED.match(str(e.get("text", "")))
+        q = m and asked.get((f"{float(m[2]):.3f}", m[3]))
+        if not q:
+            continue
+        # (a later answer to another question is no word about this one)
+        later = [str(x.get("text", "")) for x in turns[i + 1:]]
+        over = any(PRESSED.match(x)[1] == "no" and PRESSED.match(x)[2] == m[2] if PRESSED.match(x) else stops(x) for x in later)
+        out.append((q, "no" if over else m[1], float(e.get("t") or 0), PRESSED.sub("", str(e.get("text", "")))))
+    return out[::-1]
+
+
+def given(key, acts, now=None, raw_dir=None, state=None):
+    """The question whose yes covers this step, or None. Either it is the very step that was asked about, or everything it
+    does is within what was asked (act.covers). What goes only once on one yes (act.once) is
+    looked up in what was spent. A message is that very message, unless it was part of a job. "Yes, but not the letters": the
+    others (act.chosen), and a message only in other words than the ones they had something against."""
+    import time
+    import act
+    if os.environ.get("NOTSKYNET_UNATTENDED") == "1":
+        return None
+    now = now if now is not None else time.time()
+    for q, verdict, when, words in _answers(raw_dir, state, now=now):
+        asked, spent = q.get("acts") or [], q.get("used") or []
+        job = any(a.get("job") for a in asked)
+        if verdict == "no" or now - when > (HOLD_JOB if job else HOLD):
+            continue
+        if verdict == "but" and key == q["key"]:
+            continue                                           # (the very step they wanted otherwise)
+        may = act.chosen(words, asked) if verdict == "but" and len(asked) > 1 else set(range(len(asked)))
+        if verdict == "yes" and key == q["key"] and not (key in spent and any(map(act.once, asked))):
+            return dict(q, words=words, takes=[key])
+        takes = []
+        for a in acts:
+            n = next((i for i, x in enumerate(asked) if i in may and act.covers(x, a) and (job or verdict == "but" or a["kind"] != "send" or a["target"].startswith("screen:")) and not (act.once(x) and (i in spent or i in takes or q["key"] in spent))), None)
+            if n is None:
+                break
+            takes.append(n)
+        else:
+            if acts and (verdict == "yes" or len(asked) > 1 or asked[0]["kind"] == "send"):
+                return dict(q, words=words, takes=takes)
+    return None
+
+
+def spend(q, step="", now=None, state=None):
+    """This step is being done on it. go, step, takes: for the tool that presses on the screen (screenrisk.grant)."""
+    import time
+    now = now if now is not None else time.time()
+    _keep([dict(x, used=[*(x.get("used") or []), *q.get("takes", [])][-40:], go=now, step=str(step)[:4000], takes=q.get("takes", [])) if x["at"] == q["at"] else x for x in _questions(state)], state)
+
+
+def unspend(q, state=None):
+    """It could not be done at all, and nothing went out: the yes is whole again."""
+    _keep([dict(x, used=[u for u in x.get("used") or [] if u not in q.get("takes", [])], go=0) if x["at"] == q["at"] else x for x in _questions(state)], state)
+
+
+def refused(key, acts, now=None, state=None):
+    """Did they just say no to this very thing? Until they speak again: what they ask for next is theirs to ask, and a message
+    in other words is another message."""
+    import time
+    now = now if now is not None else time.time()
+    same = lambda q: q["key"] == key or (acts and q.get("acts") == acts and all(a.get("target") and a["kind"] != "send" for a in acts))
+    when = max((w for q, v, w, _ in _answers(None, state, now=now) if v == "no" and now - w < 300 and same(q)), default=0)
+    if not when:
         return False
-    if handed_over(state) and not own:
-        return False                                       # (what another AI asked for goes on a yes to its own question, no other)
-    # (a press on the very card: there is nothing to read out of the talk around it. On the card of a command held right
-    # after this one it is read as a spoken yes is: were both asked about?)
-    if press and (not own or own[-1]["at"] == float(press.group(1))):
-        return bool(own)
-    return not _for_something_else(turn, said_since, at, own[-1] if own else {}, state)
+    said = [str(e.get("text", "")) for e in user_turns_since(when - 1.5)]          # (times are whole seconds: the order tells)
+    no = max((i for i, x in enumerate(said) if (m := PRESSED.match(x)) and m[1] == "no"), default=-1)
+    return all(PRESSED.match(x) for x in said[no + 1:])
 
 
-# The Yes on the card of the question that waits (screen/press.py), as the app writes it: with the time that question was
-# asked, so it says itself which one it answers. The app strips the mark from anything said, typed or posted
-# (memory/record/index.js), and the line is signed like any other of theirs.
-PRESSED = re.compile(r"^\[pressed (\d+(?:\.\d+)?)\] ")
-
-
-HOLD = 300               # a yes given as the answer stays good this long while they talk about something else
+def verdict(at, state=None):
+    """what the question asked at that time was answered: "yes", "but", "no" or '' (askctl.py wait), and their words"""
+    return next(((v, w) for q, v, _, w in _answers(None, state) if q["at"] == at), ("", ""))
 
 
 def answered_yes_since(t0, raw_dir=None, now=None, mine=None, state=None):
-    """(yes, their words): yes if the LAST thing they said after t0 is a clear yes, or if their FIRST words after t0
-    (the answer to the question) were a clear yes, said within the last few minutes, and nothing they said since
-    takes it back (24 Nov 2026: he said yes, then asked for his briefing, and the yes was gone: he was asked again
-    and again). (False, "") if they said nothing yet. A yes counts for the question asked last before it only: `mine`
-    tells the caller's own question by the key it was noted with (note_ask)."""
+    """(yes, their words): did the caller's own question (mine: by the key it was noted with), asked at t0 or later, get a
+    yes that still stands? (False, "") when it was not answered."""
     import time
-    t0 = max(t0, handed_over(state) or 0)
-    both = _turns_since(t0, raw_dir)
-    turns = [e for e in both if e.get("role") == "user"]
-    if not turns:
-        return False, ""
-    stopping = _stopping(mine, state)
-    last = str(turns[-1].get("text", ""))
-    if said_yes(_answer(last, stopping)) and _meant_here(turns[-1], both, t0, mine, state):
-        return True, last
-    first = str(turns[0].get("text", ""))
-    age = (now if now is not None else time.time()) - float(turns[0].get("t") or 0)
-    if said_yes(_answer(first, stopping)) and age <= HOLD and _meant_here(turns[0], both, t0, mine, state) and not any(takes_back(_answer(e.get("text", ""), stopping)) for e in turns[1:]):
-        return True, first
-    return False, last
+    now = now if now is not None else time.time()
+    for q, v, when, words in _answers(raw_dir, state, now=now):
+        if q["at"] >= t0 - 1 and mine and mine(q["key"]):
+            return v == "yes" and now - when <= HOLD, words
+    return False, ""
 
 
 def handed_over(state=None):
@@ -280,6 +316,17 @@ def handed_over(state=None):
         return 0
     except Exception:
         return time.time()
+
+
+SAID = "said in the conversation"
+
+
+def used_up(raw_dir=None, state=None):
+    """What asked_then_yes let through has gone: the same words let nothing else through."""
+    import time
+    last = user_turns_since(time.time() - 900, raw_dir)[-1:]
+    if last:
+        _keep([{"at": float(last[0].get("t") or 0), "source": "said", "key": SAID, "acts": [], "text": str(last[0].get("text", ""))[:200], "shown": ""}, *_questions(state)], state)
 
 
 def asked_then_yes(about, raw_dir=None, now=None, within=180, names=(), also=None, mine=None, state=None):
@@ -318,8 +365,10 @@ def asked_then_yes(about, raw_dir=None, now=None, within=180, names=(), also=Non
     low = asked.lower()
     if any(n and str(n).lower() not in low for n in names):
         return False, asked, words
+    if any(q["key"] == SAID and q["at"] == float(turns[i].get("t") or 0) and q.get("text") == words[:200] for q in _questions(state)):
+        return False, asked, words                              # (one yes, one of these)
     before = float(turns[j].get("t") or 0) if j >= 0 else now - 900
-    if any(before < q["at"] < float(turns[i].get("t") or 0) and not (mine and mine(q["key"])) for q in _questions(state)):
+    if any(q["key"] != SAID and before < q["at"] < float(turns[i].get("t") or 0) and not (mine and mine(q["key"])) for q in _questions(state)):
         return False, asked, words
     return True, asked, words
 
@@ -373,21 +422,6 @@ def ordered(to, text, raw_dir=None, now=None, within=240):
     return True, last
 
 
-def yes_stands_since(t0, raw_dir=None, mine=None, state=None):
-    """(True, words) when they said a clear yes after t0 and nothing they said after THAT yes is a no. For a yes that
-    is used a second time (an action tried again after it failed before anything was done). `mine`: as in
-    answered_yes_since (a yes to something else said since does not hide a no)."""
-    t0 = max(t0, handed_over(state) or 0)
-    both = _turns_since(t0, raw_dir)
-    turns = [e for e in both if e.get("role") == "user"]
-    for i in range(len(turns) - 1, -1, -1):
-        if said_yes(str(turns[i].get("text", ""))) and _meant_here(turns[i], both, t0, mine, state):
-            if any(takes_back(e.get("text", "")) for e in turns[i + 1:]):
-                return False, ""
-            return True, str(turns[i].get("text", ""))
-    return False, ""
-
-
 # ---- the question that is waiting for their yes (one at a time): written by whoever asks (the safety guard when it
 # blocks a command, an app CLI's Confirm when it prepares an action), read by the app, which shows it on his stage and
 # does not let the spoken question be lost while they talk (app/core/engine/guard/asks.js).
@@ -418,31 +452,83 @@ def _keep(questions, state=None):
         json.dump(questions[-30:], fh, ensure_ascii=False)
 
 
-def _note(source, key, about, state=None):
+def note_ask(source, text="", what="", minutes=15, state=None, key="", acts=(), shown="", helper=False, after=""):
+    """Put a question to them: the app says it (engine/guard/asks.js), hears the answer and writes what it was. Returns when
+    it was asked. The same one again while it waits is the same question. A run nobody attends has none.
+    text: the question, word for word; without it, it is made from acts. key: what the asker knows its step by.
+    shown: the step itself, for the card. helper: a helper asks, and waits for the answer itself (askctl.py wait).
+    after "turn": say it once the reply has ended, which explains what it is about."""
     import time
-    now = time.time()
-    # (what an older one was about, a message's words say, is not kept once nothing waits for it)
-    _keep([dict(q, about="") if now - q["at"] > 900 else q for q in _questions(state)] + [{"at": now, "source": source, "key": str(key)[:2000], "about": str(about)[:600]}], state)
-    return now
+    if os.environ.get("NOTSKYNET_UNATTENDED") == "1":
+        return 0
+    now, key = time.time(), str(key)[:4000]
+    if acts and not text:
+        import act
+        text = act.words(acts, whole=any(a.get("job") for a in acts))
+    was = waiting(state)
+    old = _questions(state)
+    if was and was.get("key") == key and was.get("text") == text and old and old[-1]["at"] == was["at"]:
+        return was["at"]
+    q = {"at": round(now, 3), "source": source, "key": key, "acts": list(acts), "text": str(text)[:1000], "shown": str(shown)[:4000]}
+    # (the words of an older one, a message among them, are not kept once no yes to it can still count)
+    try:
+        _keep([x for x in old if now - x["at"] < HOLD_JOB + 900] + [q], state)
+        d = {**q, "h": mark(q), "until": now + minutes * 60, "what": what, "helper": bool(helper), "after": after}
+        with open(_ask_file(state), "w", encoding="utf-8") as fh:
+            json.dump(d, fh, ensure_ascii=False)
+    except OSError:
+        return 0
+    return q["at"]
 
 
-def note_ask(source, text="", what="", minutes=15, state=None, key="", about=""):
-    """key: what the asker knows its question by (the command that was held, the id of what was prepared).
-    about: the action in words, for who reads what a yes was to (engine/guard/whichyes.js); else the question itself."""
+def step_key(tool, cwd, step):
+    """a step as its own: the tool, the folder and the whole of it, however it was spaced"""
+    import hashlib
+    return hashlib.sha256("\n".join((str(tool), os.path.abspath(cwd or ".").lower(), re.sub(r"\s+", " ", str(step)).strip())).encode("utf-8", "surrogatepass")).hexdigest()
+
+
+OTHER_FOR = 45           # s: a question is left alone this long before another step's takes its place
+
+
+def decide(key, acts, shown="", helper=False, text="", what=""):
+    """For the guards, once nothing else refuses a step that needs a yes. ("go", their words) when one covers it, spent on it;
+    else ("ask" | "wait" | "no", what the model is told). It is the app that asks, never the model."""
+    import time
+    q = given(key, acts)
+    if q:
+        spend(q, shown)
+        w = waiting()
+        if w and (w.get("key") == key or w["at"] == q["at"]):
+            clear_ask()
+        return "go", q["words"]
+    if refused(key, acts):
+        return "no", "They said no to this. Do not do it, do not look for another way to it, and do not ask again."
+    w = waiting()
+    if w and w.get("key") != key and time.time() - w["at"] < OTHER_FOR:
+        return "wait", ("Another question is with them and has no answer yet, so this step was not done. " + (
+            "Run  askctl.py wait  and then this step again." if helper else "End your turn: you are told the answer. Then run this step again. (For several steps that need a yes, put the whole job to them at once: askctl.py job.)"))
+    at = note_ask("guard", text=text, what=what, key=key, acts=acts, shown=shown, helper=helper)
+    said = (waiting() or {}).get("text", "")
+    if not at:
+        return "no", "This needs their yes, and the question could not be put to them. Do not do it."
+    return "ask", (f"Not done yet: it needs their yes, and the app is asking them now, in these words: \"{said}\" " + (
+        "Run  askctl.py wait  : it tells you the answer. After a yes, run the same step again." if helper else
+        "Do not ask yourself, say nothing about it, and end your turn. You are told the answer; after a yes do the step, in any wording, and what the same job still needs."))
+
+
+def waiting(state=None, now=None):
+    """the question that waits for their answer now, or None"""
     import time
     try:
-        at = _note(source, key, about or text or what or "", state)       # (one time for both files: the card's press names it, PRESSED)
-        f = _ask_file(state)
-        os.makedirs(os.path.dirname(f), exist_ok=True)
-        with open(f, "w", encoding="utf-8") as fh:
-            json.dump({"at": at, "until": at + minutes * 60, "source": source, "text": str(text or "")[:4000], "what": str(what or "")[:80], "key": str(key)[:2000]}, fh, ensure_ascii=False)
-    except OSError:
-        pass
+        with open(_ask_file(state), encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if float(d["until"]) > (now if now is not None else time.time()) else None
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
 
 
 def clear_ask(state=None):
     try:
-        _keep([dict(q, about="") for q in _questions(state)], state)
         os.remove(_ask_file(state))
     except OSError:
         pass

@@ -93,7 +93,9 @@ def _near(pages, was):
     near = {n: set() for n in pages}
     for a, b in [(n, t) for n, p in pages.items() for t in p.ties] + list(was):
         if a != b and a in near and b in near:
-            near[a].add(b), near[b].add(a)
+            near[a].add(b)
+            if not pages[a].main:       # (that a main page leads to it is no link of its own yet)
+                near[b].add(a)
     return near
 
 
@@ -182,7 +184,7 @@ def night(ask=None, tell=print, today=None):
     """-> how many links are new"""
     all_pages = store.pages()
     # (a page that only holds a list the program keeps is linked by that list: there is nothing on it to judge by)
-    pages = {n: store.said(p) for n, p in shape.living(all_pages).items() if n not in store.LISTS or tend.points(p)}
+    pages = {n: p if p.main else store.said(p) for n, p in shape.living(all_pages).items() if n not in store.LISTS or tend.points(p)}
     new = _drawn(pages, all_pages, ask or worker.ask, today or date.today().toordinal())
     if new:
         tell(f"Links: {_names(new)}")

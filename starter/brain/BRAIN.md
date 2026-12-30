@@ -31,7 +31,7 @@ them. It is his. He organises it, and changes how it is organised when that stop
 - **Link what is related.** A person, the project they work on, the decision they made: link them. Links are how
   recall finds the rest of a story.
 - **A note has a folder.** The top level of this brain is only who you are and how you work (this file,
-  `instructions.md`, `persona.md`, `profile.md`, `index.md`). A new note goes in `notes/`, a fact sheet from research
+  `instructions.md`, `rules.md`, `persona.md`, `profile.md`, `index.md`). A new note goes in `notes/`, a fact sheet from research
   in `research/`. Make another folder when several notes clearly belong together (`people/`, a project's name);
   flatten it again if it stops helping. A note left loose at the top is moved into `notes/`.
 - **`index.md` is written for you.** The app keeps one line per note there (its title, what it holds, when it last
@@ -53,7 +53,8 @@ them. It is his. He organises it, and changes how it is organised when that stop
 
 ## What else lives here
 
-- `instructions.md`: how Assistant talks and works. Small, specific edits only, each with a reason.
+- `instructions.md`: how Assistant talks and works. It comes with the product and is renewed with it: never edited here.
+- `rules.md`: what this person wants always or never. Read after the instructions, and wins. No update touches it.
 - `profile.md`: who they are, always in his head.
 - `persona.md`: who you are with them. `index.md`: every note in a line, written by the app.
 - `notes/`, `research/` and the folders you make: what you know.
@@ -61,7 +62,6 @@ them. It is his. He organises it, and changes how it is organised when that stop
 - `tracking/`: what you keep track of for them, each kept by its own tool (reminders, deadlines, the desk, goals,
   the week, paperwork, open threads, what you watch, what you may do without asking, `duties.md`). Use the tool,
   not the file.
-- `upkeep/`: this brain's own bookkeeping (the recall checks, the health log, your self-review, merged fixes).
+- `upkeep/`: this brain's own bookkeeping (the recall checks, the health log, your self-review).
 - `skills/`: step-by-step guides for things they ask often.
 - `abilities/`: tools Assistant wrote himself (see the product's docs/ARCHITECTURE.md).
-- `proposals/`: fixes he would like to make to the product's code, for review.

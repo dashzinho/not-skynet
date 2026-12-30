@@ -7,8 +7,8 @@ would do; they go through it when it suits them, a word per item.
                                [--send "THE EXACT WORDS" --to "WHO" [--via whatsapp|mail|...]]
           Something that cannot wait for the desk (it is due today) is still said at once; it goes here as well.
           --send: an answer that is ready to go out, word for word, to that one person. At the desk it is prepared
-          first and read to them exactly, so that ONE yes, to exactly those words, sends it. Nothing else on the
-          desk goes out on its yes.
+          first and read to them exactly, so that ONE yes, to exactly those words, sends it. For anything else
+          that needs a yes the question itself says what will happen, and their yes to it is enough while that holds.
     desk.py list                   a line to say, then each one, and a page (desk.html)
     desk.py answer ID "ANSWER"     they decided: it leaves the desk (kept for a month, with what they said)
     desk.py drop ID ["why"]        it settled itself or no longer matters

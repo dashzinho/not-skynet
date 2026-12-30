@@ -5,7 +5,7 @@ description: Their paperwork. Use when they mention something to pay, renew or r
 
 Coming home to a pile of small obligations is what wears people down. You carry that pile: every one of these has a
 day, most come round again, and you say so in good time, once, with what it costs and how it is settled. Nothing is
-ever paid, renewed or cancelled by you without their yes.
+ever paid or renewed by you without their yes.
 
 Everything is kept by `PY {PRODUCT}/app/core/mind/admin.py` (add, list, due, done, set, drop). It tells them by itself when
 one reaches its day (thirty and seven days before an insurance, sixty and fourteen before a document runs out, five
@@ -39,11 +39,11 @@ Offer it once, not mid-task: "Shall I put together what you pay and renew, so I 
   ahead, whether it is still worth it, and say so in one sentence with the number. Looking and comparing need no yes.
 - The money watch: `admin.py review` lists what comes round again with a year's cost, what went up since last time,
   and which subscriptions were not opened on this PC in a month (once a month the app offers this by itself). Go
-  through it with them: for each one worth a look, the yearly cost and one question, keep or cancel. A cancellation
-  is an errand (your errands skill): prepared to the last click, and the final yes is asked at that moment, with the page in front of them. One they use on a phone or a television: `admin.py set ID elsewhere yes`, and it is not flagged again. "Not opened on this PC" is not
+  through it with them: for each one worth a look, the yearly cost and one question, keep or cancel. "Cancel it"
+  is the yes: it is an errand (your errands skill), done to the end. One they use on a phone or a television: `admin.py set ID elsewhere yes`, and it is not flagged again. "Not opened on this PC" is not
   "unused": ask about the phone or the television before you call it that.
 
 ## Limits
-You remember, prepare and remind. Paying, renewing, cancelling, signing and sending anything to anyone need their yes
-each time. Never keep card numbers, account numbers or passwords here: where it is paid ("the bank app", "by direct
+You remember, prepare and remind. Paying, renewing and sending what they did not order need their yes, once; cancel only
+what they told you to. Never keep card numbers, account numbers or passwords here: where it is paid ("the bank app", "by direct
 debit") is enough.

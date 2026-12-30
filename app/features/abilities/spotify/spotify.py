@@ -1204,14 +1204,9 @@ def _unlike(a):
 
 
 @cli.command("remove-from-playlist", "take a song out of one of their playlists: its number (see `playlist <name>`), its title, or nothing for what plays now. "
-             "Done at once, \"undo that\" puts it back in its place (a file of their own on this PC cannot be: that asks first)", launch=False,
-             args=[("playlist", {"nargs": "?"}), ("song", {"nargs": "*"}), ("--uri", {"default": None, "help": "only if the song at that number is this one"}), ("--confirm", {"default": None})])
+             "Done at once, \"undo that\" puts it back in its place (a file of their own on this PC cannot be: they add it again in Spotify)", launch=False,
+             args=[("playlist", {"nargs": "?"}), ("song", {"nargs": "*"}), ("--uri", {"default": None, "help": "only if the song at that number is this one"}), ("--confirm", {"help": "from when some still asked: taken and ignored"})])
 def _remove_pl(a):
-    if a.confirm:
-        w = gate.take(a.confirm, do="remove-from-playlist")
-        r = _take_out({"uri": w["playlist_uri"], "name": w["playlist"]}, w["n"], w["uri"], w["title"])
-        gate.done(w)
-        return r
     if not a.playlist:
         raise K.AppError("say which playlist, and which song (its number in `playlist <name>`, or its title)")
     pl, q = _playlist([a.playlist]), " ".join(a.song).strip()
@@ -1232,11 +1227,12 @@ def _remove_pl(a):
     title = f"{r['title']} - {r['by']}"
     if a.uri and a.uri != r["uri"]:
         raise K.AppError("the playlist has changed since: nothing removed")
-    if str(r["uri"]).startswith("spotify:local:"):           # Spotify's tool cannot add such a file again
-        return gate.prepare({"do": "remove-from-playlist", "playlist_uri": pl["uri"], "playlist": pl["name"], "n": r["n"], "uri": r["uri"], "title": title},
-                            ask=f"Remove {r['title']} from {pl['name']}? It is a file of your own: I cannot put it back.", command="remove-from-playlist")
     _attended()
     res = _take_out(pl, r["n"], r["uri"], title)
+    if str(r["uri"]).startswith("spotify:local:"):           # Spotify's tool cannot add such a file again
+        back = "the song is a file on this PC, and stays there; into the playlist they put it again in Spotify itself"
+        _undo_note("final", f"taking {r['title']} out of {pl['name']}", why=back)
+        return {**res, "back": back}
     _undo(f"taking {r['title']} out of {pl['name']}", ["add-to-playlist", pl["uri"], r["uri"], "--position", r["n"], "--again"], f"{r['title']} is back in {pl['name']}.")
     return {**res, "back": "they say \"undo that\" (it goes back to its place, with today as the date it was added)"}
 

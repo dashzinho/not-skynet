@@ -27,12 +27,8 @@ def run(check):
     repo, home, ctl = os.path.join(top, "repo"), os.path.join(top, "home"), os.path.join(top, "ctl")
     for d in (os.path.join(repo, "tests"), os.path.join(repo, "app", "core", "evolve"), os.path.join(home, "config"), os.path.join(home, "state"), ctl):
         os.makedirs(d)
-    with open(os.path.join(repo, "app", "core", "evolve", "selfreport.py"), "w", encoding="utf-8") as f:      # (how he was doing before: nothing to measure here)
-        f.write('def analyse(since, until=None):\n    return {"rates": {}}\n')
     with open(os.path.join(repo, ".gitignore"), "w", encoding="utf-8") as f:
         f.write("__pycache__/\n")
-    with open(os.path.join(home, "config", "settings.json"), "w", encoding="utf-8") as f:
-        json.dump({"developer": True}, f)
 
     def git(*a):
         r = subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=nobody", "-c", "commit.gpgsign=false", *a], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -112,7 +108,6 @@ def run(check):
           code == 1 and "busy" in said and not has("two.txt") and os.path.exists(lock), said[-400:])
     os.remove(lock)
     src = open(os.path.join(ROOT, "app", "core", "evolve", "fixguard.py"), encoding="utf-8").read()
-    check("the undo of a merge that made things worse (check) waits for the same lock", src.count("lock_take()") >= 2 and src.count("lock_release()") >= 2 and "os.O_EXCL" in src, "")
 
     # 29 Dec 2026: every update waited for the whole self-test twice, the second time on the very same files
     def after_tests(b, tree):                             # (change.py finish: the merge, told in its own process what was tested)

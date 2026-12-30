@@ -242,7 +242,7 @@ function apps() {
 }
 
 function safety() {
-  const h = v.hand, k = v.kept, word = (x) => (x.on ? 'on' : 'off'), dev = plain('Developer mode', word(h.developer), 'Lets it change its own program.', h.developer.weak);
+  const h = v.hand, k = v.kept, word = (x) => (x.on ? 'on' : 'off'), dev = plain('Developer mode', word(h.developer), 'For who works on the program: a safety file changed by hand is noted, not said.', h.developer.weak);
   const guards = Object.entries(GUARDS), row = ([key, title]) => plain(title, word(h[key]), '', h[key].weak), low = guards.filter(([key]) => h[key].weak), rest = guards.filter(([key]) => !h[key].weak);
   return [
     head('How it asks'), line('Everyday things never ask. Risky things ask once.'), line('The guard checks every action. It has no off switch.'), line(`Passwords and keys are never shown or typed through ${v.name}.`),

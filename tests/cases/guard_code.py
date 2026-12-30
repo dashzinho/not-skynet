@@ -15,7 +15,9 @@ CASES = [
     ("node -e \"require('fs').rmSync('C:/Users/someone/x', {recursive: true})\"", True),
     ('powershell -Command "Remove-Item -Recurse C:/Users/someone/Docs"', True),
     ("python - <<'E'\nimport shutil, sys; shutil.rmtree(sys.argv[1])\nE", True),
-    ('python -c "import subprocess; subprocess.run(\'shutdown /s\')"', True),
+    ('python -c "import subprocess; subprocess.run(\'git push\')"', True),
+    ('python -c "import subprocess; subprocess.run([\'pip\', \'install\', \'x\'])"', True),
+    ('python -c "import subprocess; subprocess.run(\'taskkill /im x.exe\')"', False),
     ("python - <<'E'\nimport os; os.remove(os.path.join(os.environ['TEMP'], 'x.json'))\nE", False),
     ("python - <<'E'\nimport urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8123/ask', data=b'x'))\nE", False),
     ('python -c "import json; print(json.load(open(\'x.json\')))"', False),
@@ -29,7 +31,7 @@ def run(check):
     env = {**os.environ, "ASSISTANT": "1", "NOTSKYNET_HOME": home, "PYTHONUTF8": "1"}
     wrong = []
     for cmd, should_block in CASES:
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "app", "core", "engine", "guard", "guard.py")], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}}),
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "app", "core", "engine", "guard", "guard.py")], input=json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": os.path.expanduser("~")}),
                            capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
         blocked = '"deny"' in r.stdout
         if blocked != should_block:

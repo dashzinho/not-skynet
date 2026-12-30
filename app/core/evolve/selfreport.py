@@ -2,7 +2,6 @@
 - Writes the display page health.html (stats and day-by-day charts).
 - Writes state/marks/selfreview-input.md: every failure with examples, his corrections, his feedback, the repairs Assistant did
   on himself and requests he repeats, for the nightly self-review (skill self-improve).
-- analyse(since, until) is also used by fixguard.py to compare before and after a change.
 Usage: selfreport.py [--days 7] [--no-page]    Prints a one-line summary to speak from.
 --no-page is the nightly review's: no page; it prints the whole digest with what faults.py found, over every day since
 the last review that counted. A review counts when its report holds the two codes that stand in the middle and at the
@@ -175,7 +174,7 @@ def analyse(since, until=None):
         elif l.startswith("not spoken"): add("replies not spoken", t, l)
         elif l.startswith("closing a leftover session"): add("leftover sessions", t)
     # (only what he repaired: a row with "repair": false is a report, e.g. a page that did not fit or a schedule entry
-    # missed while the PC was off. 15 Dec 2026: every row was counted, and fixguard.py judges a merge by this rate.
+    # missed while the PC was off. 15 Dec 2026: every row was counted.
     # Rows from before the field count as they did.)
     for h in heals:
         if h.get("repair") is False:
@@ -499,7 +498,7 @@ def begin_night(now):
 
 
 def nights_line(now):
-    """What came of the nights: how many reviews counted, and how the fixes that were made of them stand."""
+    """How many of the nightly reviews counted."""
     rows = counted(nights())
     if not rows or len(rows) == 1 and not rows[0]["done"]:       # (the very first night has nothing to tell yet)
         return ""
@@ -509,13 +508,6 @@ def nights_line(now):
     if until < first:
         return ""
     line = f"The nightly review counted on {sum(1 for d in done if d >= first)} of {(until - first).days + 1} days since {first:%d %b}."
-    try:
-        import fixes
-        states = collections.Counter(x["state"] for x in fixes.load()["fixes"])
-        if states:
-            line += " Fixes on its record: " + ", ".join(f"{n} {s}" for s, n in states.most_common()) + "."
-    except Exception as e:                       # (a record that cannot be read says so where the fixes are listed)
-        line += f" Its fixes could not be counted ({type(e).__name__})."
     return line
 
 
@@ -680,14 +672,6 @@ def main():
                 f'{", waits for his decision" if x.get("needs_him") else ""}): {x["problem"]}' + (f' [{x["evidence"][-1]}]' if x.get("evidence") else "") for x in oi]
     except Exception as e:
         md += ["", f"## Open from earlier nights: could not be read ({e})"]
-    try:
-        import fixes
-        fx = fixes.waiting()
-        md += ["", "## Your own fixes (from their record, evolve/fixes.py; nothing else says how a fix stands)", f'- {fx["say"]}'] + [
-            f'- test again first: {x["key"]}: {x["why"]}' for x in fx.get("not_offered_test_again_first", [])] + [
-            f'- they said no, for good: {x["key"]}: {x.get("problem")}' for x in fixes.refused(fixes.load())]
-    except Exception as e:
-        md += ["", f"## Your own fixes: {e}"]
     md += ["", "## Requests he repeats (candidates for an instant command in data/shortcuts.json, or a one-call tool)"] + [f"- {k}: {n} times" for k, n in repeats.most_common(15) if n >= 3]
     try:
         md += ["", "## Cost and speed of his sessions (tokens: every call re-reads the whole context)"] + cost_lines(sessions_cost(dt.datetime.now() - dt.timedelta(days=days)))

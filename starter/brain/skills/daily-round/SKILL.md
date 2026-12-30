@@ -59,8 +59,8 @@ can be put back becomes an intention (`agenda.py intend ...`, your instructions 
 (`agenda.py done ID "result"`). A round that changes nothing on the plan is fine; a plan that only grows is not.
 
 ## 3. Act yourself, without a yes
-Looking, preparing and reminding need no yes. Anything that changes something of theirs, goes to someone else, costs
-money or deletes still does: those go into the note as "needs your yes".
+Looking, preparing, reminding and what can be put back need no yes. What goes to someone else, costs money or deletes
+for good does: that goes into the note as "needs your yes".
 - Every item with a time today gets its warning armed, if it has none: `PY {PRODUCT}/app/features/reminders/nudge.py add "what"
   --at "YYYY-MM-DD HH:MM" --lead 60,10` (for a last day with no time, 18:00 of that day). Look at
   `nudge.py list` first: never arm the same thing twice, in other words either.
@@ -70,7 +70,7 @@ money or deletes still does: those go into the note as "needs your yes".
 - A task that a mail or a status settled: mark it "DONE:" as the inbox routine says.
 - What this section and the inbox routine name (arming a reminder, marking a settled task "DONE:", making a task from
   a mail) you do as they say. For any OTHER change of theirs, `PY {PRODUCT}/app/core/engine/guard/trust.py can AREA "kind"`: "act"
-  means do it and say so in the note; "ask" means it is a decision. A decision that can wait goes on their desk, with
+  means do it and say so in the note; "ask" (they said no to it before) means it is a decision. A decision that can wait goes on their desk, with
   what you would do:
   `PY {PRODUCT}/app/core/mind/desk.py add "the question" --mine "what I would do, and why" [--by YYYY-MM-DD] [--then "what happens on yes"]`.
   Only what is due today is told at once.

@@ -69,7 +69,7 @@ function refolder(P, log = () => {}) {
     }
   };
   walk(P.BRAIN, 0); one(P.data('schedule.json'));
-  for (const f of [path.join(P.BRAIN, 'BRAIN.md'), P.data('fixes.json'), P.data('tracking', 'goals.json'), P.data('undo.jsonl')]) one(f, true);
+  for (const f of [path.join(P.BRAIN, 'BRAIN.md'), P.data('tracking', 'goals.json'), P.data('undo.jsonl')]) one(f, true);
   if (n) log(`instance: the product's folders have new names, ${n} text${n === 1 ? '' : 's'} updated`);
 }
 // What git leaves of the old folders: an engine they added goes to the new place, what Python kept for itself is taken away.
@@ -96,7 +96,7 @@ function leftFolders(P, log = () => {}) {
 // Files that changed place: each is moved if it is still at the old one and nothing is at the new one, and what his
 // instructions, skills and notes say about where a file lives is rewritten to match ({STATE}/x -> {STATE}/marks/x).
 // Run again it does nothing. Returns what it moved.
-const CORE_NOTES = new Set(['BRAIN.md', 'instructions.md', 'persona.md', 'profile.md', 'index.md', 'rework-plan.md']);
+const CORE_NOTES = new Set(['BRAIN.md', 'instructions.md', 'persona.md', 'rules.md', 'profile.md', 'index.md', 'rework-plan.md']);
 function movesOf(n) {
   try { return JSON.parse(fs.readFileSync(path.join(__dirname, `moves-${n}.json`), 'utf8')); } catch { return []; }
 }
@@ -252,7 +252,8 @@ function newSeedSkills(P, log) {
 //   - the text of an earlier version the product shipped (starter/manifest.json holds the SHA-256 of every one, written
 //     by app/core/engine/run/seedmanifest.js): nobody touched it   -> the old file goes to state/backups/seed-updates/DATE/ and
 //                                                          the seed's version takes its place
-//   - anything else (they or Assistant rewrote it)         -> left as it is, and said once for that version of the seed
+//   - the instructions and the self-improve skill, edited   -> kept aside, renewed all the same, and rules.md says where the edited text is
+//   - any other skill (they or Assistant rewrote it)       -> left as it is, and said once for that version of the seed
 // A skill they removed is not there to compare, so it stays removed (newSeedSkills adds the ones the product gains).
 // Hashes are of the text with LF line ends: git's autocrlf puts CRLF in one working tree and not in the next.
 // The log lines carry paths and sizes, never a word of the text.
@@ -271,6 +272,7 @@ function seedFiles(P) {
   } catch {}
   return out;
 }
+const SHIPPED_ONLY = new Set(['brain/instructions.md', 'brain/skills/self-improve/SKILL.md']);
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 function seedUpdates(P, log = () => {}) {
   const done = [];
@@ -313,6 +315,20 @@ function seedUpdates(P, log = () => {}) {
         } catch (e) { log(`instance: could not update ${rel} from the product: ${e.message}`); }
         continue;
       }
+      // 30 Dec 2026: these two say how he works on himself, and are no longer his to edit: with an older text of them he would go on
+      // changing the product, or try to. An edited one is kept aside whole, and his own rules (rules.md) tell him to fetch from it what is this person's.
+      if (SHIPPED_ONLY.has(rel) && list[list.length - 1] === now) {
+        try {
+          const keep = path.join(P.data('backups'), 'seed-updates', new Date().toLocaleDateString('sv-SE'), `${rel.replace(/\//g, '__')}.${Date.now()}.md`), rules = P.area('brain/rules.md');
+          fs.mkdirSync(path.dirname(keep), { recursive: true });
+          fs.copyFileSync(dst, keep);
+          fs.appendFileSync(rules, `${fs.existsSync(rules) && fs.readFileSync(rules, 'utf8').trim() ? '\n' : ''}- An update renewed ${path.basename(path.dirname(rel)) === 'brain' ? 'your instructions' : `your ${path.basename(path.dirname(rel))} skill`}. The edited text from before is ${P.fwd ? P.fwd(keep) : keep.replace(/\\/g, '/')}. When nothing else is asked, read it once, write what is this person's own wish in this file as a short rule, and take this line out.\n`);
+          fs.copyFileSync(src, dst);
+          delete told[rel]; done.push(rel);
+          log(`instance: ${rel} was edited here; it is the product's text again, and the edited one is kept in the backups`);
+        } catch (e) { log(`instance: could not update ${rel} from the product: ${e.message}`); }
+        continue;
+      }
       if (told[rel] === now) continue;
       told[rel] = now;
       log(`instance: ${rel} differs from the product and was left as it is (${kb(size(mine))} vs ${kb(size(theirs))})`);
@@ -338,39 +354,8 @@ function hiddenAbilities(P, log = () => {}) {
   } catch (e) { log(`instance: his abilities were not compared with the product's (${e.message})`); }
 }
 
-// 26 Dec 2026: which of his own fixes wait for a yes is in one record (evolve/fixes.py). An instance from before it
-// starts with an empty one: nothing that only stood in a note is offered again. The last self-review's note is copied
-// to the backups, says so at its top, and loses its "Status: pending". What they had refused stands among the open items
-// only: it goes along into the record, so that no damaged list can lose it (which one is a no: evolve/openitems.py, final).
-function fixesRecord(P, log) {
-  try {
-    const rec = P.data('fixes.json');
-    if (fs.existsSync(rec)) return;
-    const note = P.data('upkeep', 'selfreview-latest.md');
-    let t = ''; try { t = fs.readFileSync(note, 'utf8'); } catch {}
-    const rx = /^([ \t>*_-]*Status:[*_ \t]*)pending\b.*$/gim;
-    if (rx.test(t)) {
-      const keep = path.join(P.data('backups'), 'before-fixes-record');
-      fs.mkdirSync(keep, { recursive: true });
-      fs.copyFileSync(note, path.join(keep, 'selfreview-latest.md'));
-      const nl = t.includes('\r\n') ? '\r\n' : '\n';
-      fs.writeFileSync(note, `> This note is older than the record of fixes. Nothing in it waits for an answer: what does is in fixes.py waiting.${nl}${nl}${t.replace(rx, '$1over')}`);
-      log('instance: the last self-review offers nothing any more (fixes that wait are in their own record now)');
-    }
-    let nos = [];
-    try {
-      nos = JSON.parse(fs.readFileSync(P.data('open-items.json'), 'utf8').replace(/^\uFEFF/, ''))
-        .filter((x) => x && x.key && x.status === 'closed' && (x.how === 'refused' || (x.how === 'dropped' && x.needs_him)))
-        .map((x) => ({ key: x.key, item: x.key, problem: x.problem || x.key, files: [], state: 'refused', closed: x.closed || new Date().toISOString().slice(0, 10), why: x.note || 'they said no' }));
-    } catch {}                                                 // (none there, or not readable: evolve/fixes.py then offers nothing until it is)
-    // (written last: a start cut off before it does this again)
-    fs.mkdirSync(path.dirname(rec), { recursive: true });
-    fs.writeFileSync(rec, JSON.stringify({ fixes: nos, apart: [] }, null, 1), { flag: 'wx' });
-  } catch (e) { log(`instance: the record of fixes was not begun (${e.message})`); }
-}
-
 function ensure(P, log = () => {}) {
-  if (fs.existsSync(marker(P))) { upgrade(P, log); fixesRecord(P, log); newSeedSkills(P, log); seedUpdates(P, log); hiddenAbilities(P, log); return; }
+  if (fs.existsSync(marker(P))) { upgrade(P, log); newSeedSkills(P, log); seedUpdates(P, log); hiddenAbilities(P, log); return; }
   const legacy = path.join(P.ROOT, 'data');
   let from = 'seed';
   if (fs.existsSync(legacy) && fs.readdirSync(legacy).length) {

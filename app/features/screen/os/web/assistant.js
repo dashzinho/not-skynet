@@ -46,7 +46,7 @@ function work({ steps, bg, ask, ready }) {          // (at rest only what needs 
   const key = JSON.stringify([steps, bg, ask, ready]); if (key === workNow) return; workNow = key; workWas = { steps, bg, ask, ready };
   const card = (kind, head, time, ...rest) => el('div', { className: `job ${kind}`, data: { key: `${kind.split(' ')[0] === 'done' || kind.includes('behind') ? 'behind' : kind.split(' ')[0]} ${head}` } }, el('b', {}, el('i'), el('span', {}, head), ...(time ? [el('time', {}, time)] : [])), ...rest), line = (t, on) => el('p', { className: on ? 'now' : '' }, t);
   keep($('doing'), [
-    ...(ask?.text ? [card('ask', 'Needs your yes', ago(ask.mins), line(ask.text, true), ...answers(ask))] : []),
+    ...(ask?.text ? [card('ask', 'Needs your yes', ago(ask.mins), line(ask.text, true), ...(ask.more ? [line(ask.more)] : []), ...answers(ask))] : []),
     ...(ready || []).map((x) => card(`ready${!x.parked && !x.part && x.mins < 1 ? ' new' : ''}`, x.name, ago(x.mins), line(x.parked ? `Put aside${part(x)}: say “back to” and its name` : x.part ? `Part heard${part(x)}: say “back to” and its name` : 'Ready when you are: say its name'))),
     ...(steps?.length ? [card('working', 'On it', '', ...steps.map((s) => line(s.t, s.now)))] : []),
     ...(bg || []).map((x) => card(`${x.state === 'done' ? 'done' : x.state === 'working' ? 'working' : 'quiet'} behind`, x.what, ago(x.mins), ...(x.step || x.state !== 'working' ? [line(x.step || { done: 'Done', quiet: 'Quiet for a while' }[x.state] || 'Stopped')] : [])))]);

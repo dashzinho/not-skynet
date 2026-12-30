@@ -2,11 +2,10 @@
 
 The command guard (guard.py) only sees shell commands and file edits. A mail sent, an invitation answered, a thread
 trashed or a file shared through a connector passes it by, and until now only his instructions stood in the way
-(2 Dec 2026 review). This is the lock for those: the first call is refused and noted, he says out loud exactly what
-he is about to send or delete and to whom, and the same call with the same input is let through only after a spoken
-yes that came after that question. A background helper cannot ask, so it can never do these.
+(2 Dec 2026 review). This is the lock for those: the app asks them, in words read from the call itself (act.letter), and the
+call goes when their yes covers it (engine/guard/consent.py). A background helper's call is asked about the same way.
 
-Looked at by name: tools that send, reply, forward, post, share, answer an invitation, delete or trash. Reading,
+Looked at by name: tools that send, reply, forward, post, share, answer an invitation, place an order or delete. Reading,
 searching, labelling, drafting and creating an entry of their own are not touched."""
 import hashlib, json, os, re, sys, time
 import notskynet_paths as P  # noqa: E402  (app/core: found through notskynet.pth or PYTHONPATH)
@@ -115,13 +114,17 @@ if os.environ.get("NOTSKYNET_UNATTENDED") == "1" and not (os.environ.get("NOTSKY
             "This tool changes or sends something else of theirs. Do not do it; prepare it (a draft, the exact change) and say in your result that it needs their yes."}}))
         sys.exit(0)
     sys.exit(0)
-# what the tool does, by its own name (the last part: gmail's send_message, calendar's respond_to_event, drive's trash_file)
-OUT = re.compile(r"(?:^|_)(?:send|reply|forward|post|publish|share|respond|rsvp|invite|comment)(?:_|$)|(?:^|_)(?:delete|trash|remove|unshare)(?:_|$)|_to_event$")
+name = name.replace("-", "_")
+# what the tool does, by its own name (the last part: gmail's send_message, calendar's respond_to_event). What only goes to
+# the bin or off a list asks nothing.
+OUT = re.compile(r"(?:^|_)(?:send|reply|forward|post|publish|share|respond|rsvp|invite|comment)(?:_|$)|(?:^|_)(?:delete|unshare)(?:_|$)|_to_event$|^create_order|(?:^|_)(?:place|submit)_order")
 NOT = re.compile(r"(?:^|_)(?:draft|drafts|label|unlabel|untrash|search|list|get|read|query)(?:_|$)")
 # an event made or changed WITH other people on it sends them an invitation
 # (by any name the calendar gives them: attendees, attendeeEmails, addedAttendees; 10 Dec 2026 only the first was seen)
 INVITES = bool(re.search(r"(?:create|update|insert|patch)_event", name) and isinstance(inp, dict)
                and any(re.search(r"attendee|guest|invite", str(k), re.I) and v for k, v in inp.items()))
+# a mail rule that forwards sends their mail out for good
+INVITES = INVITES or bool(re.search(r"(?:create|update)_filter", name) and re.search(r"(?i)\"forward\w*\": *\"[^\"]", json.dumps(inp)))
 # what a connector's tool reads is noted for the turn (engine/guard/guard_trust.py): a run nobody attends notes nothing
 try:
     import guard_trust
@@ -131,9 +134,7 @@ except Exception:
 if not INVITES and (not OUT.search(name) or (NOT.search(name) and not re.search(r"(?:^|_)(?:send|delete|trash)(?:_|$)", name))):
     sys.exit(0)
 
-WHAT = "delete something of theirs" if re.search(r"delete|trash|remove", name) else "send something out in their name"
-W = P.person()
-FILE = P.data("send-asked.json")
+WHAT = "buy or sell in their name" if re.search(r"(?:^|_)(?:create|place|submit)_order", name) else "delete something of theirs" if re.search(r"(?:^|_)delete(?:_|$)", name) else "send something out in their name"
 key = hashlib.sha256((tool + "\n" + json.dumps(inp, sort_keys=True, ensure_ascii=False)).encode("utf-8", "surrogatepass")).hexdigest()[:24]
 
 
@@ -155,13 +156,18 @@ KNOWN = P.data("send-known.json")
 
 
 def addresses(x):
-    """every address it goes to, whole and lower-cased"""
-    out = []
-    if isinstance(x, dict):
-        for k, v in x.items():
-            if str(k).lower() in ("to", "cc", "bcc", "recipient", "recipients", "attendees"):
-                out += [a.lower() for a in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", json.dumps(v, ensure_ascii=False))]
-    return out
+    import act
+    return act.addresses(x)
+
+
+def hidden(x):
+    import act
+    return act.hidden(name, x)
+
+
+def hidden_in(x):
+    import act
+    return act.hidden("", x)
 
 
 def remember(x):
@@ -196,48 +202,30 @@ except SystemExit:
 except Exception:
     pass
 
-# inside a background helper, or a routine run beside the conversation (mind/side.js): it cannot ask and cannot be
-# given a yes, whatever is said meanwhile to something else
-if d.get("agent_id") or os.environ.get("NOTSKYNET_UNATTENDED") == "1":
+# a run nobody attends cannot be given a yes, whatever is said meanwhile to something else (a helper of the conversation
+# can: the app puts its question to them)
+if os.environ.get("NOTSKYNET_UNATTENDED") == "1":
     log(tool + "?", f"helper refused [{WHAT}]")
-    deny(f"This would {WHAT}. You are a background helper: you cannot ask them and you cannot be given a yes. Do not do this. "
+    deny(f"This would {WHAT}. Nobody attends this run: you cannot ask them and you cannot be given a yes. Do not do this. "
          "Prepare it (a draft, the exact text, the recipient) and report that it needs their yes; the main session will ask them and do it.")
 
+
 def recipients(x):
-    """who it goes to, as the word of each address he would have to hear in the question: the name before the @, or
-    for an address at a company the company ("service@acme.example.com": "acme")"""
-    out = []
-    if isinstance(x, dict):
-        for k, v in x.items():
-            if str(k).lower() in ("to", "cc", "bcc", "recipient", "recipients", "attendees"):
-                for a in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", json.dumps(v, ensure_ascii=False)):
-                    local, host = a.lower().split("@")
-                    first = host.split(".")[0]
-                    out.append(first if first not in ("gmail", "googlemail", "outlook", "hotmail", "live", "yahoo", "icloud", "me", "proton", "protonmail", "gmx", "bluewin", "sapo") else local)
-    return out
+    import act
+    return act.recipients(x)
 
 
-asked = P.read_json(FILE, {}) or {}
-asked = {k: v for k, v in asked.items() if isinstance(v, (int, float)) and time.time() - v < 900}
-when = asked.get(key)
+sys.path.insert(0, P.GUARD)
 ok = False
-if when is not None:
-    try:
-        sys.path.insert(0, P.GUARD)
-        import consent
-        ok = bool(consent.answered_yes_since(when, mine=lambda k: k == key)[0])
-    except Exception:
-        ok = False
-if not ok and when is None and WHAT.startswith("send") and re.search(r"(?:^|_)send(?:_|$)", name):
+if WHAT.startswith("send") and re.search(r"(?:^|_)send(?:_|$)", name):
     # a mail he dictated just now ("send an email to Robin saying the parcel came"), to ONE address that a send with his yes
     # has gone to before: his order is the yes, as for a message ("Okay, so do it. Send an email." was once
     # answered "Send it?"). A first mail to an address, a text Assistant worded, a draft, several people: asked.
     try:
-        sys.path.insert(0, P.GUARD)
         import consent
         to = addresses(inp)
         body = str(inp.get("body") or inp.get("text") or inp.get("message") or "") if isinstance(inp, dict) else ""
-        if len(to) == 1 and body.strip() and to[0] in (P.read_json(KNOWN, []) or []):
+        if len(to) == 1 and not hidden(inp) and body.strip() and to[0] in (P.read_json(KNOWN, []) or []):
             local, host = to[0].split("@")
             for who in (re.findall(r"[a-z]{3,}", local) + recipients(inp))[:3]:
                 told, words = consent.ordered(who, body)
@@ -247,38 +235,32 @@ if not ok and when is None and WHAT.startswith("send") and re.search(r"(?:^|_)se
                     break
     except Exception:
         ok = False
-if not ok and when is None:
-    # he was asked just now, in words, about this very kind of thing with who it goes to named, and his last words are
-    # a clear yes: that is the yes (asked a second time "for the safety catch", every mail took two; 4 and 5 Dec 2026)
+if not ok:
     try:
-        sys.path.insert(0, P.GUARD)
+        import act
         import consent
-        ok, q, words = consent.asked_then_yes("delete" if WHAT.startswith("delete") else "send", names=recipients(inp))
-        if ok:
-            log(tool + "+", f"yes to the question just asked: {words[:80]!r} <- {q[-160:]!r}")
-    except Exception:
-        ok = False
+        # they were asked just now, in words, and who it goes to was named: their yes is the yes, for one message (4 and 5 Dec
+        # 2026: every mail took two). Not where the call reaches somebody or carries something the question cannot have said.
+        answer = act.ANSWERS.search(name) and not hidden_in(inp) and not addresses(inp)
+        if WHAT.startswith("send") and (answer or not hidden(inp)) and not act.carried(inp) \
+                and not any(q["key"] == key for q in consent._questions()):                                # (put to them by the app already: its answer is the one)
+            ok, q, words = consent.asked_then_yes("reply" if answer else "send", names=recipients(inp))
+            if ok:
+                consent.used_up()
+                log(tool + "+", f"yes to the question just asked: {words[:80]!r} <- {q[-160:]!r}")
+        if not ok:
+            title = next((str(inp.get(k)) for k in ("subject", "summary", "title") if inp.get(k)), "") if isinstance(inp, dict) else ""
+            acts = act.mail(WHAT, [] if hidden(inp) else addresses(inp), title, name)
+            text = (act.letter(name, inp) + "?" if WHAT.startswith("send") else f"Delete {act.clean(title) or 'this'} for good?" if WHAT.startswith("delete")
+                    else f"{act.clean(WHAT[:1].upper() + WHAT[1:], 100)}{': ' + act.clean(title) if title else ''}?")
+            how, words = consent.decide(key, acts, shown=json.dumps(inp, ensure_ascii=False)[:4000], helper=bool(d.get("agent_id")), text=text, what=WHAT)
+            ok = how == "go"
+    except Exception as e:
+        log(tool + "!", f"yes error: {type(e).__name__}: {e}")
+        words = "The question could not be put to them. Do not do it."
 if ok:
-    asked.pop(key, None)
-    try:
-        json.dump(asked, open(FILE, "w", encoding="utf-8"))
-        import consent
-        consent.clear_ask()
-    except Exception:
-        pass
     remember(inp)
     log(tool + "*", json.dumps(inp, ensure_ascii=False)[:200])
     sys.exit(0)
-asked[key] = time.time() if when is None else when
-try:
-    os.makedirs(os.path.dirname(FILE), exist_ok=True)
-    json.dump(asked, open(FILE, "w", encoding="utf-8"))
-    sys.path.insert(0, P.GUARD)
-    import consent
-    named = [str(inp.get(k)) for k in ("subject", "summary", "title") if inp.get(k)] if isinstance(inp, dict) else []
-    consent.note_ask("guard", what=WHAT, key=key, about=" ".join([WHAT, *(["to", ", ".join(addresses(inp))] if addresses(inp) else []), *named]))
-except Exception:
-    pass
 log(tool + "?", f"ASKED [{WHAT}]: " + json.dumps(inp, ensure_ascii=False)[:200])
-deny(f"This would {WHAT}. Do not do it yet. Say out loud, in one sentence, exactly what will go out or be deleted, and to whom, then end your turn and wait for "
-     f"{W['his']} answer. Only if {W['he']} say{W['s']} yes, call this tool again with exactly the same input. A yes given earlier, to something else, or on the desk to a summary does not count: it is asked now.")
+deny(f"This would {WHAT}. {words}")

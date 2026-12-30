@@ -1,7 +1,9 @@
 """1 Dec 2026, his evening with the briefing on screen: "Shall I send it?" "Yeah, go ahead." opened the Money topic
 and the message was never sent; a helper's football page came up with the answer to a stray sentence; fifteen words
 of French from the room were answered in French; and after every answer he was offered the next briefing topic."""
-import json, os, subprocess
+import json, os, subprocess, sys
+
+import asking
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 JS = r"""const Pn = require('./app/features/screen/pointing.js');
@@ -34,9 +36,19 @@ def run(check):
         check("pointing loads", False, r.stderr[-300:]); return
     check("\"this sort of stuff\", \"the thing where you ...\" point at nothing on his screen; \"summarise this\" still does",
           o == ["", "", "copy", "look"], str(o))
+    with asking.App() as app:
+        left = []
+        for do in (lambda: app.hear("No, do not send that one to her, I will call her myself this evening.", score=0.6),
+                   lambda: (app.do("passed"), app.do("passed")), lambda: app.hear("Not now.", score=0.6), lambda: app.hear("Tomorrow.", score=0.6)):
+            r = subprocess.run([sys.executable, "-c", "import appkit as K; K.Confirm('letters').prepare({'chat': 'Sam', 'text': 'hello'}, ask='Send \"hello\" to Sam?')"], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                               env={**app.env, "PYTHONPATH": os.pathsep.join(os.path.join(ROOT, "app", *p) for p in (("core", "engine", "settings"), ("features", "abilities", "apps")))})
+            f = [os.path.join(d, x) for d, _, fs in os.walk(app.home) for x in fs if x == "letters-pending.json"]
+            put = app.do("look")["ask"]
+            do()
+            left.append([bool(put), len(f), any(map(os.path.exists, f)), app.do("look")["ask"]])
+        check("a no ends the wait however long the sentence, and so does moving on or putting it off; what was prepared goes with it", left == [[True, 1, False, None]] * 4, str(left) + r.stderr[-300:])
     ak = open(os.path.join(ROOT, "app", "core", "engine", "guard", "asks.js"), encoding="utf-8").read()
-    check("a no ends the wait however long the sentence, and so does moving on; what was prepared goes with it and the mind is told",
-          "he moved on to something else" in ak and "YES_AFTER" in ak and r"-pending\.json$" in ak and "Do not ask it again unless they bring it up" in ak, "")
+    check("...and the mind is told", "is gone (${tellMind}), and nothing was done. Do not bring it up again unless they do." in ak, "")
     check("the mind can take a waiting question away itself (it tried to delete state files by hand, which needed another yes)",
           os.path.exists(os.path.join(ROOT, "app", "core", "engine", "guard", "askctl.py")) and "askctl.py drop" in open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read(), "")
     # 1 Dec 2026, later: "it is talking too much ... info on top of info, misses stuff and then repeats stuff"

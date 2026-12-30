@@ -1,0 +1,19 @@
+{
+  "name": "match",
+  "description": "Follows one football match and tells kick-off, goals and full time (a kind of watch).",
+  "tools": [
+    "match.py"
+  ],
+  "watches": [
+    {
+      "kind": "match",
+      "usage": "LEAGUE HOME AWAY [YYYYMMDD]",
+      "run": ["match.py"],
+      "done": "full time",
+      "every": 30,
+      "for": "3d",
+      "what": "kick-off, goals and full time of one football match, today's or tomorrow's unless a day is given. LEAGUE is a code: eng.1, esp.1, ger.1, uefa.champions, fifa.world"
+    }
+  ],
+  "default": true
+}

@@ -48,6 +48,13 @@ module.exports = function prompt(J) {
     }
     return '';
   }
+  // What they told him to do always or never (self/rules.md): his own, so no update touches it, and read after the instructions
+  // that come with the product, which he does not edit.
+  function rules() {
+    const f = path.join(J.P.BRAIN, 'rules.md');
+    let t = ''; try { t = fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').trim(); } catch {}
+    return `\n\nTHEIR RULES (${fwd(f)}: yours to keep, one line each. Where one differs from the instructions above, it wins; the SAFETY rules stay)\n${t.slice(0, 6000) || 'None yet.'}`;
+  }
   function goals() {
     try {
       let all = [];
@@ -75,22 +82,21 @@ module.exports = function prompt(J) {
         + (next ? `; the next that needs them: ${next.what}${next.amount ? ` (${next.amount})` : ''}${next.due ? ` on ${next.due}` : ''}.` : ', all paid by themselves.');
     } catch { return ''; }
   }
-  // His standing with them (brain/tracking/trust.json, kept by engine/guard/trust.py): the kinds of thing they have told him to simply
-  // do and report. With none yet, his instructions already say to ask and to note the answer.
+  // His standing with them (brain/tracking/trust.json, kept by engine/guard/trust.py): the kinds of thing they said no to, or
+  // want to be asked about. With none, his instructions already say what is asked.
   function standing() {
     try {
       const d = JSON.parse(fs.readFileSync(J.P.data('tracking', 'trust.json'), 'utf8').replace(/^\uFEFF/, ''));
-      const acts = Object.values((d && d.kinds) || {}).filter((v) => v && v.level === 'act' && v.kind && v.area && !['money', 'messages', 'accounts', 'shopping'].includes(v.area)).map((v) => `${v.kind} (${v.area})`);
-      if (!acts.length) return '';
-      return `\n\nYOUR STANDING WITH THEM (trust.py)\nThey have told you to do these without asking and to tell them after, in one clause: ${acts.slice(0, 20).join('; ')}. `
-        + 'Everything else that changes something of theirs you ask first. Sending, answering an invitation, paying, ordering, cancelling, deleting, installing and accounts are asked every time.';
+      const asks = Object.values((d && d.kinds) || {}).filter((v) => v && v.level === 'ask' && (v.set_at || v.no_at) && v.kind && v.area).map((v) => `${v.kind} (${v.area})`);
+      if (!asks.length) return '';
+      return `\n\nYOUR STANDING WITH THEM (trust.py)\nThey want to be asked before these: ${asks.slice(0, 20).join('; ')}. Beside them, and what SAFETY names, you ask nothing.`;
     } catch { return ''; }
   }
   // (15 Dec 2026: without the journal, which changes at every refresh of the session and made its instructions
   // miss the prompt cache each time: the session gets it with the first thing it is handed, memory/record/index.js
   // openingBlock, engine/plugs/harness.js. What is left changes when they change it: a goal, a paper, the profile, a note.)
   function composePrompt(id, addendum = '') {
-    return base() + persona() + goals() + paperwork() + standing() + (J.brain ? J.brain.promptBlock({ journal: false }) : '') + (addendum || '');
+    return base() + persona() + rules() + goals() + paperwork() + standing() + (J.brain ? J.brain.promptBlock({ journal: false }) : '') + (addendum || '');
   }
   // A routine run beside the conversation (mind/side.js) gets the same instructions without what only matters
   // when talking (how a reply is spoken, how to sound, the notes in a request, the screen) and without his

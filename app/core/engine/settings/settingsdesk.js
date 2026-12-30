@@ -86,7 +86,7 @@ const KEYS = {
   autoBriefing: { ...off, bare: false, may: (v, c) => (c.anyHour ? 'It is set to offer one at any hour, in your settings file. Only your own hand changes that.' : '') },
   quiet: { kind: 'choice', of: ['off', '30', '60', 'until'], now: (S, c) => c.quiet, 
     // (mind/intents.js sets it and says nothing when it could not: asked here, so the line can say so)
-    put: (J, v) => { J.L.setQuiet(v !== 'off', Number(v) || 0); if (J.L.isQuiet() !== (v !== 'off')) return 'Quiet could not be set.'; J.log(`quiet: ${v} (Settings)`); return ''; } },
+    put: (J, v) => { J.L.setQuiet(v !== 'off', Number(v) || 0); if (J.L.isQuiet(true) !== (v !== 'off')) return 'Quiet could not be set.'; J.log(`quiet: ${v} (Settings)`); return ''; } },
   notice: on,
   noticeOff: { kind: 'some', of: NOTICES, now: (S) => { const had = [].concat(S.noticeOff || []).map((x) => String(x).toLowerCase()); return NOTICES.filter((n) => had.includes(n) || (n === 'downloads' && S.downloadNotices === false)); },
     // ("downloadNotices": false is the older way to silence downloads: switched on here, it goes too)
@@ -216,7 +216,7 @@ module.exports = function settingsdesk(J) {
   let version = ''; try { version = fs.readFileSync(path.join(J.P.ROOT, 'VERSION'), 'utf8').trim(); } catch {}
   // quiet now: 'off', 'until' they say, or the minutes left
   const quiet = () => {
-    if (!J.L.isQuiet()) return 'off';
+    if (!J.L.isQuiet(true)) return 'off';
     let t = 0; try { t = Number(fs.readFileSync(QUIET, 'utf8')); } catch {}
     return t ? Math.max(1, Math.round((t - Date.now() / 1000) / 60)) : 'until';
   };

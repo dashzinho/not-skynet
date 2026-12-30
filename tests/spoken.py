@@ -33,3 +33,16 @@ def with_key():
         yield
     finally:
         os.environ.pop("NOTSKYNET_SIGN_PUB", None) if old is None else os.environ.__setitem__("NOTSKYNET_SIGN_PUB", old)
+
+
+def answer(state, raw, words="Yes.", how="yes", t=None, key=None):
+    """They answered the question that was put last (or the one noted with `key`), as the app writes it down
+    (engine/guard/asks.js): "[yes AT H] their words", signed. how: "yes", "but" (yes, with a change) or "no"."""
+    import datetime as dt, json, time
+    import consent
+    q = [x for x in consent._questions(state) if key is None or x["key"] == key][-1]
+    t = time.time() if t is None else t
+    os.makedirs(raw, exist_ok=True)
+    with open(os.path.join(raw, dt.date.fromtimestamp(t).isoformat() + ".jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(line({"kind": "turn", "role": "user", "t": round(t), "text": f"[{how} {q['at']:.3f} {consent.mark(q)}] {words}"})) + "\n")
+    return q

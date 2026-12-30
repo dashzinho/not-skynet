@@ -200,11 +200,13 @@ process.exit(0);"""
     with tempfile.TemporaryDirectory() as td, spoken.with_key():
         import datetime
         f = os.path.join(td, datetime.date.today().isoformat() + ".jsonl")
+        since = time.time() - 1; consent.note_ask("guard", key="k", acts=[{"kind": "send", "target": "Sam"}], state=td)
+        q = consent._questions(td)[-1]
         for extra, want in (({"via": "api"}, False), ({}, True)):
-            open(f, "w", encoding="utf-8").write(json.dumps(spoken.line({"kind": "turn", "role": "user", "text": "Yes, go ahead", "t": time.time(), **extra})) + "\n")
-            check(f"the guard reads it as {'a yes' if want else 'no yes'}", consent.answered_yes_since(time.time() - 60, td)[0] is want)
+            open(f, "w", encoding="utf-8").write(json.dumps(spoken.line({"kind": "turn", "role": "user", "text": f"[yes {q['at']:.3f} {consent.mark(q)}] Yes, go ahead", "t": round(time.time() + 1), **extra})) + "\n")
+            check(f"the guard reads it as {'a yes' if want else 'no yes'}", consent.answered_yes_since(since, td, state=td, mine=lambda k: k == "k")[0] is want)
     ear0 = src("app", "features", "ears", "ear.js")
-    check("while something waits for a yes, a bare one is not passed on", 0 < ear0.index("m.bareyes && J.pendingAsk") < ear0.index("J.emit('heard', m.text"))
+    check("while something waits for a yes, a bare one is not passed on", 0 < ear0.index("J.asking.hear(m.text") < ear0.index("J.submit(m.text, { barge"))
     check("the ears are told that he asked", "if (asked) J.emit('asked')" in sp and "tellEar('answer 60')" in ear0)
     st, ear, page, desk = src("app", "core", "engine", "settings", "settings.js"), src("app", "features", "ears", "ear.js"), src("app", "features", "screen", "os", "web", "settings.js"), src("app", "core", "engine", "settings", "settingsdesk.js")
     check("By name is what everyone has until they choose", "if (s.talk !== 'open') s.talk = 'name'" in st)

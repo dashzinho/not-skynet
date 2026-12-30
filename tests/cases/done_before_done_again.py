@@ -59,12 +59,14 @@ const one = async (o, text) => { const c = world({ settings: ON, ...o }); c.ask(
   out.half = await one({ answers: ['done "Left it open."'], run: (a, c) => ({ code: 0, out: '1 done: x\n\n' + WIN('Something else', 'button "Close"') }) }, 'press file and then save');
   out.after = await one({ ...TWO }, 'press file and then save');
   // what waits for his yes waits for it every time
-  const held = (cmd) => (/Send/.test(cmd) && !/assistant-confirmed/.test(cmd) ? { ok: false, ask: true, what: 'press "Send" in a window' } : { ok: true });
+  let said = false;                                                // (their yes, as the guard finds it in the record)
+  const held = (cmd) => (/Send/.test(cmd) && !said ? { ok: false, ask: true, what: 'press "Send" in a window' } : { ok: true });
+  const say = (c, yes) => { said = yes; c.J.pilot.answer(yes); };
   const SEND = 'press #3 "Send"\ndone "Sent."';
-  const yes = async (o) => { const c = world({ settings: ON, judge: held, ...o }); c.ask('press the Send button'); await until(() => c.J.pilot.waiting(), 4000); const asked = c.J.pilot.waiting(), ranBefore = c.ran.length; c.ask('yes, go ahead'); await c.over(); return { asked, ranBefore, ran: c.ran.length, prompts: c.prompts.length, said: c.said.slice() }; };
+  const yes = async (o) => { said = false; const c = world({ settings: ON, judge: held, ...o }); c.ask('press the Send button'); await until(() => c.J.pilot.waiting(), 4000); const asked = c.J.pilot.waiting(), ranBefore = c.ran.length; say(c, true); await c.over(); return { asked, ranBefore, ran: c.ran.length, prompts: c.prompts.length, said: c.said.slice() }; };
   await yes({ answers: [SEND] }); await yes({ answers: [SEND] });
   out.yes = await yes({ answers: [] });
-  { const c = world({ settings: ON, judge: held, answers: [] }); c.ask('press the Send button'); await until(() => c.J.pilot.waiting(), 4000); c.ask('no'); await c.over(); out.no = { ran: c.ran.length, prompts: c.prompts.length }; }
+  { said = false; const c = world({ settings: ON, judge: held, answers: [] }); c.ask('press the Send button'); await until(() => c.J.pilot.waiting(), 4000); say(c, false); await c.over(); out.no = { ran: c.ran.length, prompts: c.prompts.length }; }
   out.file = (() => { try { const o = JSON.parse(fs.readFileSync(P.data('pilot-plans.json'), 'utf8')); return { n: Object.keys(o).length, made: JSON.stringify(o).includes('made up'), text: JSON.stringify(o) }; } catch (e) { return { n: -1 }; } })();
   // ---- its own functions ----
   const PL = require(path.join(root, 'app/core/mind/pilotplans.js'));
@@ -157,7 +159,7 @@ def run(check):
     check("two windows one after the other, both from memory", o["two"]["prompts"] == 0 and o["two"]["ran"] == ["press 'File'", "press 'Save'"] and o["two"]["said"] == ["Saved."], str(o["two"]))
     check("the second window is another: the planner goes on from there", o["half"]["prompts"] == 1 and o["half"]["ran"] == ["press 'File'"] and o["half"]["said"] == ["Left it open."], str(o["half"]))
     check("and that memory is let go", o["after"]["prompts"] == 2, str(o["after"]))
-    check("what waits for his yes waits for it from memory too", o["yes"]["asked"] and o["yes"]["ranBefore"] == 0 and o["yes"]["ran"] == 1 and o["yes"]["prompts"] == 0 and any("Shall I?" in s for s in o["yes"]["said"]), str(o["yes"]))
+    check("what waits for his yes waits for it from memory too", o["yes"]["asked"] and o["yes"]["ranBefore"] == 0 and o["yes"]["ran"] == 1 and o["yes"]["prompts"] == 0, str(o["yes"]))
     check("and a no leaves it", o["no"] == {"ran": 0, "prompts": 0}, str(o["no"]))
     check("no yes is in the file", o["file"]["n"] > 0 and "confirmed" not in o["file"]["text"] and "yes" not in o["file"]["text"].lower().replace("yes, go ahead", ""), str(o["file"]["n"]))
     f = o["fn"]

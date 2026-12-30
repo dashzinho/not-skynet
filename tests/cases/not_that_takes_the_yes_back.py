@@ -1,8 +1,7 @@
-"""15 Dec 2026: a yes given as the answer stays good for five minutes while he talks of something else, unless what he
-says since takes it back (consent.py, NO). "Not that", "not this one" and "no, not that one" were written in the record
-(mind/requests.js counts "not" as a refusal) and took nothing back: none of NO's words is in them. A short sentence
-that opens with "not" is now a no to what is waiting. Only short, and only at its opening: "it's not that hard, go
-ahead" is him talking. Nothing here makes anything a yes."""
+"""15 Dec 2026: a yes stays good while he talks of something else, unless what he says since takes it back (consent.py,
+stops). "Not that", "not this one" and "no, not that one" were written in the record and took nothing back: none of NO's
+words is in them. A short sentence that opens with "not" is a no to what is waiting. Only short, and only at its opening:
+"it's not that hard, go ahead" is him talking. Nothing here makes anything a yes."""
 import datetime as dt
 import json
 import os
@@ -18,18 +17,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 def run(check):
     sys.path.insert(0, os.path.join(ROOT, "app", "core", "engine", "settings"))
     import consent
-
-    def record(d, turns, t0):
-        with open(os.path.join(d, dt.date.today().isoformat() + ".jsonl"), "w", encoding="utf-8") as f:
-            for at, text in turns:
-                f.write(json.dumps(spoken.line({"t": t0 + at, "kind": "turn", "role": "user", "text": text})) + "\n")
+    acts = [{"kind": "delete", "target": "d:/made-up/letters"}]
 
     def held(after):
-        """He said yes to the question; then `after`. Is the yes still good? By both rules that keep a yes."""
+        """He said yes to the question; then `after`. Is the yes still good? For the step, and for the tool that asked."""
         with tempfile.TemporaryDirectory() as d:
-            t0 = time.time() - 1000
-            record(d, [(5, "Yes, go ahead."), (20, after)], t0)
-            return consent.answered_yes_since(t0, d, now=t0 + 25)[0], consent.yes_stands_since(t0, d)[0]
+            state, raw, t = os.path.join(d, "state"), os.path.join(d, "raw"), time.time()
+            os.makedirs(state)
+            consent.note_ask("guard", state=state, key="k", acts=acts)
+            spoken.answer(state, raw, "Yes, go ahead.", t=t + 2)
+            with open(os.path.join(raw, dt.date.fromtimestamp(t + 2).isoformat() + ".jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(spoken.line({"t": round(t + 5), "kind": "turn", "role": "user", "text": after})) + "\n")
+            return consent.given("k", acts, now=t + 6, raw_dir=raw, state=state) is not None, consent.answered_yes_since(t - 1, raw, now=t + 6, mine=lambda k: k == "k", state=state)[0]
 
     with spoken.with_key():
         check("a yes holds while he talks about something else (as before)", held("And what is the weather like today?") == (True, True))

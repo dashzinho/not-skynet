@@ -427,6 +427,7 @@ def transcribe(samples, lang=None, fast=False):
 
 _switch = threading.Lock()
 _server_said = [0.0]
+_server_failed = [False]      # the last answer was none at all, which is not the same as nothing said
 
 
 def _by_server(samples, lang=None, fast=False):
@@ -439,10 +440,12 @@ def _by_server(samples, lang=None, fast=False):
         text = engines.transcribe(HEAR_SERVER, np.asarray(samples, dtype=np.int16).tobytes(), RATE,
                                   lang if lang in LANGS else None, hotwords(), HEAR_KEY, timeout=8.0 if fast else 30.0)
     except engines.EngineError as exc:
+        _server_failed[0] = True
         if time.monotonic() - _server_said[0] > 60:
             _server_said[0] = time.monotonic()
             emit("error", message=f"hearing: {exc}")
         return ""
+    _server_failed[0] = False
     if not fast:
         LAST["sure"] = None                  # a server does not say how sure it is
     return clean(text)
@@ -719,6 +722,7 @@ def speaker_ok(samples, trigger="wake"):
                 pass
             return False
         if trigger == "wake" and len(voiced) < RATE * 1.2:
+            emit("speaker", score=round(ws, 2), need=round(CFG["speaker"], 2), trigger=trigger, wake_voice=ws)      # (the name was said in the same breath: its voice is the measure)
             return True          # "What's up?": too little voice to judge, and he did say the wake word
         sc = speaker.score(voiced if len(voiced) >= RATE * 0.8 else samples)   # judge his voice, not the silence around it
         if trigger == "wake" and ws >= 0.30:
@@ -1158,6 +1162,7 @@ def louder(chunk, by):
 CALLED = 1.6            # seconds of quiet after their name alone, then he answers to it ("Yes?")
 WOKEN = 0.9             # ...and when that woke him from a rest ("I'm awake."), counted from when he can be used at the earliest
 ASLEEP = False          # he rests, his voice or his hearing too ("asleep 1", engine/run/idle.js): the next call by name wakes him
+SOUND = False           # ...and he was told to ("asleep 2"): only "wake up" with his name does, or his name twice (ears/wakename.py, rouses)
 
 
 def called_by_them(evidence):
@@ -2048,7 +2053,7 @@ class BargeWatcher:
 
 
 def main():
-    global SPEAKING, LAST_SPEAKER_SCORE, LAST_IGNORED, BOOST, ASLEEP
+    global SPEAKING, LAST_SPEAKER_SCORE, LAST_IGNORED, BOOST, ASLEEP, SOUND
     start_echo()
     threading.Thread(target=read_commands, daemon=True).start()
     threading.Thread(target=load_whisper, daemon=True).start()
@@ -2087,7 +2092,7 @@ def main():
     recent, wakebuf, namebuf = [], [], []    # (namebuf: longer, for the words before a name: ears/wakename.py)
     barge_text = None
     # the bare name (16 Dec 2026): a near miss of the wake word is transcribed and woken on when it calls him by name
-    name = {"cand": None, "job": None, "last": 0.0, "score": 0.0, "pre": None}
+    name = {"cand": None, "job": None, "last": 0.0, "score": 0.0, "pre": None, "at": 0, "from": 0, "alone": 0.0}
     follow_wait = None
     # 26 Dec 2026, a week of logs: he asked a question, their short answer read under the voice bar (0.13 to 0.31 of
     # 0.32) and was dropped without a sound; five or six times they said the wake word and began again. In the
@@ -2180,7 +2185,8 @@ def main():
             elif cmd.startswith("bargein "):
                 BARGE = cmd.endswith("1")
             elif cmd.startswith("asleep "):
-                ASLEEP = cmd.endswith("1")
+                ASLEEP, SOUND = not cmd.endswith("0"), cmd.endswith("2")
+                name["cand"], name["alone"] = None, 0.0
             elif cmd == "chime done":
                 chime(CHIME_DONE)
             elif cmd.startswith("enroll"):
@@ -2234,7 +2240,7 @@ def main():
         wakebuf.append(chunk)
         wakebuf = wakebuf[-20:]
         namebuf.append(chunk)
-        namebuf = namebuf[-wakename.BLOCKS:]
+        namebuf = namebuf[-wakename.ASLEEP_BLOCKS:]
         if trigger is None and speaking_now and BARGE and not paused:
             # Talking over Assistant: words in the microphone that he is not saying himself
             hit = barge.feed(vad, chunk)
@@ -2253,7 +2259,13 @@ def main():
             if ticks % 125 == 0:    # every 10 s: how close did anything come to waking us? (the app logs only the near ones)
                 emit("heartbeat", best_score=round(best_score, 2), peak_level=best_level)
                 best_score = best_level = 0.0
-            if score >= CFG["wake"]:
+            if score >= CFG["wake"] and SOUND:
+                # asleep, the name alone does not wake him: its words are read, once they have finished
+                if name["cand"] is None and name["job"] is None and whisper is not None:
+                    name["cand"], name["score"] = ticks, score
+                elif name["cand"] is not None:
+                    name["score"] = max(name["score"], score)
+            elif score >= CFG["wake"]:
                 trigger = "wake"
                 name["cand"] = None
             elif (wakename.near_miss(score, CFG["wake"]) and name["cand"] is None and name["job"] is None
@@ -2261,23 +2273,44 @@ def main():
                 name["cand"], name["score"] = ticks, score
             elif name["cand"] is not None:
                 name["score"] = max(name["score"], score)
-            if trigger is None and name["cand"] is not None and ticks - name["cand"] >= 8:
+            if trigger is None and name["cand"] is not None and ticks - name["cand"] >= 8 and (not SOUND or ticks - name["cand"] >= wakename.ASLEEP_MOST
+                                                                                                or not name_speech(vad, namebuf[-wakename.ASLEEP_QUIET:])
+                                                                                                and name_speech(vad, namebuf) >= wakename.MIN_SPEECH):
                 # 640 ms after the near miss: the name has been said; is it the name, at the start of what was said?
-                clip, name["cand"], name["last"] = list(namebuf), None, time.monotonic()
+                name["at"], name["from"] = ticks, name["cand"]
+                clip, name["cand"], name["last"] = namebuf[-(wakename.ASLEEP_BEFORE + ticks - name["cand"] if SOUND else wakename.BLOCKS):], None, time.monotonic()
                 if name_speech(vad, clip) >= wakename.MIN_SPEECH:
-                    box = {"done": False, "text": ""}
+                    box = {"done": False, "text": "", "failed": False}
 
                     def check_name(b=box, c=np.concatenate(clip)):
                         try:
                             b["text"] = transcribe(c, lang="en", fast=True)
+                            b["failed"] = HEAR_SERVER is not None and _server_failed[0]
                         except Exception:
-                            b["text"] = ""
+                            b["text"], b["failed"] = "", True
                         b["done"] = True
                     name["job"], name["pre"] = box, clip[-20:]      # (what a request keeps: the name and after)
                     threading.Thread(target=check_name, daemon=True).start()
             if trigger is None and name["job"] is not None and name["job"]["done"]:
-                heard, name["job"] = name["job"]["text"], None
+                heard, unread, name["job"] = name["job"]["text"], name["job"]["failed"], None
                 ok, rest = wakename.addressed(heard)
+                if SOUND:
+                    how, more = wakename.rouses(heard, name["score"] >= CFG["wake"])
+                    if unread and name["score"] >= CFG["wake"]:
+                        how = "name"        # the words cannot be read (the hearing server is away): his name, called twice, is the way
+                    since = name_speech(vad, namebuf[-max(1, ticks - name["at"]):])
+                    twice = how == "name" and time.monotonic() - name["alone"] <= wakename.TWICE
+                    if how == "name" and since and ticks - name["from"] < wakename.ASLEEP_MOST:
+                        name["cand"] = name["from"]          # "Assistant ... wake up", with a breath between: once more, with the rest
+                    else:
+                        name["alone"] = time.monotonic() if how == "name" else 0.0
+                    ok = how == "up" or twice
+                    # what they asked in the same breath, or went on to say while the words were read, is a request
+                    said = namebuf[-max(20, wakename.ASLEEP_BEFORE + ticks - name["from"]):]
+                    rest = len(more.split()) > 1 or since >= wakename.MIN_SPEECH
+                    name["pre"] = said
+                    if ok:
+                        wakebuf = said         # (whose voice it is: of the whole of it, not of the quiet after)
                 emit("namecheck", text=heard[:80], score=round(name["score"], 2), woke=ok)
                 if ok and not speaking_now:
                     trigger, score = "wake", name["score"]
@@ -2341,7 +2374,7 @@ def main():
             emit("wake", score=round(score, 2), **woke_by)
             set_idle(False)                # the big model comes back while he is still talking
             chime(wake_chime())
-            woken, ASLEEP = ASLEEP, False
+            woken, ASLEEP, SOUND = ASLEEP, False, False
             wake_voice(None, wv)           # (judged before the chime now: no race with a short request)
         emit("state", s="listening")
         over_him = False

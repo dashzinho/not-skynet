@@ -15,8 +15,12 @@ waits for their word:
 (19 Dec 2026. Before, one harness knew this from its own transcript, only a mail or a chat counted, and only the edit
 tools were held: engine/guard/guard_wall.py, which is still asked where a transcript is handed over.)
 
-A run nobody attends notes nothing: it reads for itself and has rules of its own (guard_unattended, the wall). A
-helper's reading comes back into the conversation when its report does, which may be after the person spoke again,
+A run nobody attends notes nothing: it reads for itself and has rules of its own (guard_unattended, the wall). One that was
+started for a change to himself notes its own reading, under its own name ("run"), and is held by that alone: it is
+not given the key that knows the person's words, so until 30 Dec 2026 whatever the conversation had read in the last six
+hours stopped every such run, for good, and its fix never got into the program. What the conversation had read is asked
+about where the person can answer: before such a run is started (lasting, workctl.py start --self).
+A helper's reading comes back into the conversation when its report does, which may be after the person spoke again,
 so it counts for a while whatever was said since.
 
 note(tool, inp, helper)   note the call if it reads from outside; returns what was noted, or ''
@@ -86,15 +90,25 @@ def _load():
     return v
 
 
+def run_of():
+    """"" for the conversation, "self-7" or "self-review" for a run started for a change to himself, None for any other nobody attends"""
+    if os.environ.get("NOTSKYNET_UNATTENDED") != "1":
+        return ""
+    return "self-" + (os.environ.get("NOTSKYNET_WORKER") or "review") if os.environ.get("NOTSKYNET_SELF") == "1" else None
+
+
 def note(tool, inp, helper=False):
-    if os.environ.get("NOTSKYNET_UNATTENDED") == "1":
+    run = run_of()
+    if run is None:
         return ""
     what = outside(tool, inp)
     if not what:
         return ""
     now = time.time()
-    kept = [x for x in (_load() or []) if now - x["at"] < OLD][-(KEEP - 1):]
-    kept.append({"at": now, "what": what, "helper": bool(helper)})
+    kept = [x for x in (_load() or []) if now - x["at"] < OLD]
+    mine = [x for x in kept if x.get("run", "") == run][:-(KEEP - 1)]          # (the many of one run never push out another's)
+    kept = [x for x in kept if x not in mine]
+    kept.append({"at": now, "what": what, "helper": bool(helper), **({"run": run} if run else {})})
     f = _file()
     os.makedirs(os.path.dirname(f), exist_ok=True)
     tmp = f"{f}.{os.getpid()}.tmp"
@@ -122,7 +136,7 @@ def read_since(now=None):
         except OSError:
             at = now
         return [] if _spoke_at(at) else ["something the record could not give back"]
-    notes = [x for x in notes if now - x["at"] < OLD]
+    notes = [x for x in notes if now - x["at"] < OLD and x.get("run", "") == (run_of() or "")]
     if not notes:
         return []
     spoke = _spoke_at(min(x["at"] for x in notes))
@@ -134,8 +148,14 @@ def read_since(now=None):
     return sorted(set(found))
 
 
-STANDING_CMD = re.compile(r"(?i)[\\/](?:profile|persona|instructions|duties|routines|brain)\.md\b|[\\/]skills[\\/]|[\\/]abilities[\\/]|[\\/]schedule\.json\b|[\\/]settings\.json\b")
-CHANGE = re.compile(r"(?i)\bchange\.py[\"']?\s+(?:start|finish)\b")
+STANDING_CMD = re.compile(r"(?i)[\\/](?:profile|persona|rules|instructions|duties|routines|brain)\.md\b|[\\/]skills[\\/]|[\\/]abilities[\\/]|[\\/]schedule\.json\b|[\\/]settings\.json\b")
+# (a run for a change to himself, however it is asked for: his tool, with its words behind a name, or the app's own door. 30 Dec 2026)
+CHANGE = re.compile(r"(?is)\bworkctl\.py[\"']?\s+[\"']?start\b(?:.*?\s[\"']?--self\b|.*?[$%`])|/work\b.*?\bself\b")
+# (asked for by them these need no yes; wanted by a page or a mail they are what does the harm)
+POWER = re.compile(r"(?i)\b(?:shutdown|Stop-Computer|Restart-Computer)\b")
+STARTS = re.compile(r"(?i)\bschtasks\b[^|;&\n]*/create|\bRegister-ScheduledTask\b|\bNew-Service\b|\bsc(?:\.exe)?\s+create\b|CurrentVersion[\\/]+Run|Start Menu[\\/]+Programs[\\/]+Startup")
+POWERS = "shut the PC down"
+OUT = "carry something out in an address"
 CARRIES = re.compile(r"\?[^\s\"']*=|\$\(|`|\$\{?\w|%\w+%")
 
 
@@ -147,9 +167,13 @@ def lasting(cmd, helper=False):
     if GW.writes_memory(cmd) and (STANDING_CMD.search(cmd.replace("\\\\", "\\")) or GW.shared_standing(cmd.replace("\\\\", "\\"))):
         return "change your standing memory"
     if CHANGE.search(cmd):
-        return "change the product"
+        return "change how you work"
+    if POWER.search(cmd):
+        return POWERS
+    if STARTS.search(cmd):
+        return "make something start by itself"
     if not helper and NET.search(cmd):
         for h, rest in URL.findall(cmd):
             if not LOCAL.match(h) and CARRIES.search(rest):
-                return "carry something out in an address"
+                return OUT
     return ""

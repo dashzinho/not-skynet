@@ -2,6 +2,7 @@
 
     BRAIN_HOME (default ~/not-skynet-brain/wiki, or ~/Brain/pages where that is there) / me people organisations projects documents topics systems log / ID.md
 """
+import hashlib
 import json
 import os
 import re
@@ -49,6 +50,11 @@ class Page:
     def personal(self):
         """What is not told unasked. Each day of the log is: any line of it may come from a page that is."""
         return self.front.get("personal") == "true" or self.type == "log"
+
+    @property
+    def main(self):
+        """Whether it stands over all there is on one thing, with a list of it that the program keeps (mains.py)."""
+        return self.front.get("main") == "true"
 
     @property
     def title(self):
@@ -133,10 +139,32 @@ CLEARED = "History cleared after forgetting something"       # the one commit th
 LISTS = (ALL, HERE)    # the pages the program keeps a list on
 
 
+# what the program can have written in the list of a main page; any other line there is somebody's own
+OURS = re.compile(r"- (?:It (?:belongs to|comes up on) )?\[\[[^\]|#]+\]\]|- More: \[\[[^\]|#]+\]\](?:, \[\[[^\]|#]+\]\])*")
+
+
+def listed(part):
+    """The lines under a heading of what was looked up."""
+    return [line.strip() for line in part.splitlines()[1:] if line.strip() and not line.startswith("Looked up by ")]
+
+
+def over(page):
+    """(the pages a main page stands over, the one it belongs to itself or ""), for the picture of the brain."""
+    its = [line for m in LOOKED.finditer(page.body) if m["by"] == "upkeep" for line in listed(m[0]) if OURS.fullmatch(line)]
+    return [line[4:-2] for line in its if line.startswith("- [[")], next((line[len("- It belongs to [["):-2] for line in its if line.startswith("- It belongs to ")), "")
+
+
+def ref(name, lines):
+    """The mark of the list of a main page: it no longer fits when somebody wrote in the list."""
+    return hashlib.sha256("\n".join(["main page", name, *lines]).encode()).hexdigest()[:12]
+
+
 def said(page):
     """A page without the list the program keeps on it. Such a list links it to what it names, so that it is found from
     there, but it says nothing about what belongs together. What somebody said on the same page does."""
-    return replace(page, body=LOOKED.sub("", page.body)) if page.id in LISTS else page
+    if page.id not in LISTS and "\nLooked up by upkeep on " not in page.body:
+        return page
+    return replace(page, body=LOOKED.sub(lambda m: "" if page.id in LISTS or m["by"] == "upkeep" else m[0], page.body))         # (upkeep: the list of a main page, mains.py)
 
 
 def groups(all_pages, text=None):
@@ -195,7 +223,7 @@ def problems(all_pages: dict) -> list:
                 out.append(f"{p.id}: links to {target}, which does not exist")
             elif p.type != "log":
                 linked.add(target)
-    out += [f"{p.id}: nothing links to it" for p in all_pages.values() if p.type != "log" and p.id not in linked and p.id not in (SELF, ALL)]
+    out += [f"{p.id}: nothing links to it" for p in all_pages.values() if p.type != "log" and p.id not in linked and p.id not in (SELF, ALL) and not p.main]
     return out
 
 

@@ -33,7 +33,7 @@ def trim(p, keep=400):
 
 for name in ("actions.log", "hook.log"):
     trim(P.data(name))
-# (the main log is not trimmed here: the nightly review and the guard that judges merged fixes read days of it; it
+# (the main log is not trimmed here: the nightly review reads days of it; it
 # rotates by size on its own, engine/run/context.js. 23 Nov 2026: cut to 200 lines weekly, the report said "0 requests")
 
 for p in glob.glob(os.path.join(D, "**", "*.bak*"), recursive=True):

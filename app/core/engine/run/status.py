@@ -1,6 +1,7 @@
 """What is running, in one sentence he can say: his parts (engine/run/running.js: mind, hearing, voice, other languages,
 display: starting, loading, ready or off, since when, why) and the PC (resources.py: what he uses, the mode, a game).
-For "what's running?", "why are you slow?", "are you ready?". Prints one line of JSON with a "say" line."""
+"status.py sleep" puts him to sleep once his answer is said, "status.py mute" silences his own voice: only in answer to
+something they said, and never back (engine/run/idle.js). For "what's running?", "why are you slow?", "are you ready?". Prints one line of JSON with a "say" line."""
 import json, sys, time
 import notskynet_paths as P  # noqa: E402
 
@@ -55,4 +56,8 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] in (["sleep"], ["mute"]):
+        ok = P.call_app("/rest", {"c": sys.argv[1]}, timeout=5) == "ok"
+        print(f"{sys.argv[1]}: " + ("done, once you have answered" if ok else "not done: say so"))
+        sys.exit(0 if ok else 1)
     print(json.dumps(main(), ensure_ascii=False))

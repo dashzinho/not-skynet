@@ -13,8 +13,10 @@ build goes red", "if Bitcoin drops below 60000", "when the render is done". A wa
         command "CMD" exit0|fails|changes|contains TEXT|lacks TEXT|below N|above N
                                           a command that only reads, run every minute; below/above take the first
                                           number it prints. In --say, {out} is the first line it printed.
+        a kind of an ability              what an ability can watch, each change said as it comes (listed at the end)
     watch.py list                         what is being watched
     watch.py remove NAME|all
+    watch.py new KIND                     begins a kind of their own: a small ability with a tool to fill in
     watch.py tick                         (the app) check what is due; prints one JSON line per watch that came true or ran out
 
 NAME is how it is said: "the download", "the build", "Bitcoin under 60000". Default: checked every 30 seconds (a
@@ -31,6 +33,7 @@ FILE = P.data("watches.json")
 HALF = (".crdownload", ".part", ".partial", ".download", ".opdownload")
 KINDS = ("download", "process-ends", "process-starts", "file-appears", "file-done", "file-changes", "window-appears", "window-gone", "command")
 MAX = 20
+KIND = re.compile(r"[a-z][a-z0-9-]{1,30}")                   # (as an ability's name)
 
 
 def load():
@@ -41,6 +44,85 @@ def load():
 
 def save(items):
     P.write_kept(FILE, items)
+
+
+# ---------------- kinds that abilities bring ----------------
+# "watches" in an ability.json: [{"kind", "usage", "run": ["tool.py"], "done", "every", "for", "what"}]. The tool prints ONE
+# line that changes only when something is worth saying, nothing while there is nothing to say, and ends with an exit
+# code other than 0 when it could not look (what it printed is then the reason, read only when the watch is added).
+def kinds():
+    """{kind: its declaration, with "tool" (the full path) and "ability"}. One of their own wins, as abilities do; the kinds
+    above cannot be replaced. A declaration that makes no sense is passed over: it never stops the other watches."""
+    out = {}
+    try:
+        abilities = sorted((a for a in P.abilities() if a["on"]), key=lambda a: a["own"])
+    except Exception:
+        return out
+    for a in abilities:
+        declared = a["manifest"].get("watches")
+        for d in declared if isinstance(declared, list) else ():
+            run = d.get("run") if isinstance(d, dict) else None
+            if not isinstance(run, list) or not run or not KIND.fullmatch(str(d.get("kind"))) or d["kind"] in KINDS:
+                continue
+            tool = os.path.join(a["dir"], str(run[0]))
+            if re.fullmatch(r"[\w-][\w.-]*\.pyw?", str(run[0])) and os.path.isfile(tool):
+                out[d["kind"]] = {**d, "tool": tool, "ability": a["name"]}
+    return out
+
+
+def quoted(words):
+    """One command line of these words, each in double quotes, where & | < > ( ) ; are only text, to cmd.exe as to the
+    guard. What still means something inside the quotes is refused, not escaped: the two do not escape alike."""
+    for x in words:
+        if re.search(r'["%$`\\\x00-\x1f\x7f]', x):
+            raise ValueError(x)
+    return " ".join(f'"{x}"' for x in words)
+
+
+def kinds_text():
+    rows = [f"    {k} {d.get('usage') or ''}".rstrip() + f"\n        {d.get('what') or ''} (ability: {d['ability']})" for k, d in sorted(kinds().items())]
+    return "\n\nKinds that abilities bring (watch.py add \"NAME\" KIND ...; --say, --every, --for and --done only to change what is set):\n" + "\n".join(rows) if rows else ""
+
+
+TEMPLATE = '''"""What the watch kind KIND looks at (features/presence/watch.py runs it again and again; no model)."""
+import sys
+import notskynet_paths as P
+
+
+def look(args):
+    """The one line to say. It changes only when something worth saying happened (no clock, no "3 minutes ago" in it); ""
+    while there is nothing. When it cannot look, let the error out: that is never taken for a change."""
+    raise NotImplementedError("look() in this tool is not written yet")
+    # page = P.fetch("https://example.com/orders/" + args[0], as_json=True)
+    # return f"Order {args[0]}: {page['status']}."
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        print(look(sys.argv[1:]))
+    except Exception as e:
+        print(e or type(e).__name__)
+        sys.exit(1)
+'''
+
+
+def new(kind):
+    if not KIND.fullmatch(kind) or kind in KINDS or kind in kinds():
+        print(f"{kind} is a kind already." if KIND.fullmatch(kind) else "A kind is one word: small letters, digits and dashes."); return 1
+    folder = os.path.join(P.data("abilities"), kind)
+    if os.path.exists(folder) or os.path.exists(os.path.join(P.ABILITIES, kind)):
+        print(f"There is an ability called {kind} already: give its ability.json a \"watches\" entry, or take another word."); return 1
+    tool, about = f"{kind}-look.py", os.path.join(folder, "ability.json")
+    os.makedirs(folder)
+    with open(os.path.join(folder, tool), "w", encoding="utf-8") as f:
+        f.write(TEMPLATE.replace("KIND", kind))
+    P.write_kept(about, {"name": kind, "description": f"Watches: {kind}.", "tools": [tool], "default": True,
+                         "watches": [{"kind": kind, "usage": "WHAT", "run": [tool], "done": "", "every": 60, "for": "24h", "what": "fill in: what it tells"}]})
+    print(f"Made {P.fwd(folder)}. Fill in:\n  {tool}: look(), which returns the one line to say\n"
+          "  ability.json: usage (its arguments), what (what it tells), done (words in the line that end the watch, or leave it empty), every (seconds)\n"
+          f"Then: watch.py add \"NAME\" {kind} ...")
+    return 0
 
 
 def downloads():
@@ -112,11 +194,20 @@ def allowed(cmd):
     then ran here every minute for up to a week with no rule ever having read it; so did one written straight into
     watches.json. It is read by the guard itself (engine/guard/guard.py, as for a helper: nobody can be asked), when it is
     added and again each time it is due. A check that cannot be made is a no."""
-    event = json.dumps({"tool_name": "Bash", "tool_input": {"command": str(cmd)}, "tool_use_id": "watch", "agent_id": "watch"})
+    cmd, where = str(cmd), None
+    # (the guard reads the code of the script a command runs, but not behind an interpreter in quotes, nor at a path with a
+    # space in it: it is handed the same command without them)
+    m = re.match(r'"[^"]*[\\/]pythonw?(?:\.exe)?" "([^"]+\.pyw?)"', cmd, re.I)
+    if m:
+        tool = m.group(1)
+        if " " in tool:
+            where, tool = os.path.split(tool)
+        cmd = f"python {tool}{cmd[m.end():]}"
+    event = json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}, "tool_use_id": "watch", "agent_id": "watch"})
     env = {**os.environ, "ASSISTANT": "1", "PYTHONUTF8": "1", "PYTHONPATH": os.pathsep.join(x for x in (P.SETUP, P.APPS, os.environ.get("PYTHONPATH")) if x)}
     try:
         r = subprocess.run([sys.executable, os.path.join(P.ROOT, "app", "core", "engine", "guard", "guard.py")], input=event, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=20, env=env, creationflags=0x08000000)
+                           errors="replace", timeout=20, env=env, cwd=where, creationflags=0x08000000)
     except Exception as e:
         return False, f"could not be checked ({type(e).__name__})"
     out = (r.stdout or "").strip()
@@ -193,6 +284,8 @@ def check(w):
         code, out = run_cmd(a[0])
         if code is None:
             return False, memo, ""                           # it could not be run this time: looked at again next time
+        if w.get("of") and (code or not out):
+            return False, memo, ""                           # an ability's kind: it could not look, or has nothing to say. The line before stands
         cond, arg = a[1], (a[2] if len(a) > 2 else "")
         w["seen"] = out                                      # (for --done; not kept)
         first = first_line(out)
@@ -203,7 +296,7 @@ def check(w):
         if cond == "changes":
             if memo is None:
                 return False, {"out": out}, ""
-            return out != memo.get("out"), memo, first
+            return out != memo.get("out"), {"out": out}, first
         if cond == "contains":
             return arg.lower() in out.lower(), memo, first
         if cond == "lacks":
@@ -236,8 +329,17 @@ def add(a):
             opts["repeat"] = True; i += 1
         else:
             rest.append(a[i]); i += 1
+    of = None
+    if len(rest) > 1 and rest[1] not in KINDS and rest[1] in (more := kinds()):
+        d, of = more[rest[1]], " ".join(rest[1:])
+        try:
+            cmd = quoted([P.fwd(sys.executable), P.fwd(d["tool"]), *map(str, d["run"][1:]), *rest[2:]])
+        except ValueError as e:
+            print(f"Not watched: {str(e)!r} holds a sign that means something in a command (\" % $ ` \\ or a new line). Write it without."); return 1
+        rest = [rest[0], "command", cmd, "changes"]
+        opts = {"say": "{out}", **{k: str(d[k]) for k in ("done", "every", "for") if d.get(k)}, **opts, "repeat": True}
     if len(rest) < 2 or rest[1] not in KINDS:
-        print("usage: watch.py add \"NAME\" KIND ...   kinds: " + ", ".join(KINDS)); return 1
+        print("usage: watch.py add \"NAME\" KIND ...   kinds: " + ", ".join([*KINDS, *kinds()])); return 1
     name, kind, args = rest[0].strip(), rest[1], rest[2:]
     need = {"download": 0, "command": 2}.get(kind, 1)
     if len(args) < need:
@@ -261,6 +363,8 @@ def add(a):
                 float(args[2])
             except ValueError:
                 print(f"{args[1]} needs a number"); return 1
+    if of:
+        w["of"] = of
     if opts.get("say"):
         w["say"] = opts["say"]
     if opts.get("repeat"):
@@ -286,6 +390,8 @@ def add(a):
         code, out = run_cmd(args[0])
         if code is None:
             print(f"That command could not be run ({out or 'no answer in 30 seconds'}), so it is not watched."); return 1
+        if of and code:
+            print(f"Not watched: {first_line(out) or 'its tool failed'}."); return 1
         if done.lower() in out.lower() and done:
             print(f"That is over already, so there is nothing to wait for (it printed: {first_line(out)})."); return 1
         if args[1] == "changes":
@@ -348,7 +454,7 @@ def tick():
                 w["told"] = True
                 print(json.dumps({"name": w["name"], "say": sentence(w, out), "kind": w["kind"], "repeat": True}, ensure_ascii=False))
             if w["kind"] == "command" and w["args"][1] == "changes" and ok:
-                w["memo"] = None; w["was"] = False
+                w["was"] = False                             # (compared with this one from now on: every change is told, also one right after another)
             keep.append(w)
         elif ok:
             print(json.dumps({"name": w["name"], "say": sentence(w, out), "kind": w["kind"]}, ensure_ascii=False))
@@ -366,7 +472,9 @@ def tick():
 
 def main(a):
     if not a:
-        print(__doc__); return 0
+        print(__doc__ + kinds_text()); return 0
+    if a[0] == "new" and len(a) == 2:
+        return new(a[1])
     if a[0] == "add":
         return add(a[1:])
     if a[0] == "tick":
@@ -376,7 +484,7 @@ def main(a):
         if not items:
             print("I am not watching for anything."); return 0
         print(f"Watching {len(items)} thing{'s' if len(items) > 1 else ''}: " + "; ".join(
-            f"{w['name']} ({w['kind']}{' ' + ' '.join(str(x) for x in w.get('args') or [])[:60] if w.get('args') else ''}, {max(0, round((w['until'] - time.time()) / 3600))} h left)" for w in items) + ".")
+            f"{w['name']} ({w.get('of') or w['kind'] + (' ' + ' '.join(str(x) for x in w['args'])[:60] if w.get('args') else '')}, {max(0, round((w['until'] - time.time()) / 3600))} h left)" for w in items) + ".")
         return 0
     if a[0] == "remove" and len(a) > 1:
         items = load()

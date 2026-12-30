@@ -395,7 +395,7 @@ def back(away_min=None, n=None):
         if told in ("kept", "said", "phone"):
             r["found"].append((e["name"], text, told))
         elif REVIEW.search(e["name"]) and OF_A_FIX.search(text):
-            # (a line from before 26 Dec 2026: which fixes wait is asked of their record alone, evolve/fixes.py, and "0 failed" is no failure)
+            # (a line from before 26 Dec 2026: what the review says of its own work is told in its report, and "0 failed" is no failure)
             r["did"].append(e["name"])
         elif FAILED.search(text):                           # it ran and could not do its work: that is not "found nothing"
             r["failed"].append((e["name"], text))

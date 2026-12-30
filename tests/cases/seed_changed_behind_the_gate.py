@@ -121,7 +121,7 @@ def run(check):
     check("nor one that is a text the product shipped before, when it is not the last one listed", a["done"] == [[], []] and a["now"] == o["OLD"] and len(a["logs"]) == 1, str(a)[:300])
     f = o["fine"]
     check("the product's current text still takes the place of an untouched file", f["done"] == [["brain/instructions.md"], []] and f["now"] == o["NEW"], str(f)[:300])
-    check("a file only the move of the folder changed is untouched too; with a word of theirs in it, it is theirs", o["renamed"] == [True, False], str(o["renamed"]))
+    check("a file only the move of the folder changed is untouched too; with a word of theirs in it, it is renewed all the same (30 Dec 2026: their own words are kept aside)", o["renamed"] == [True, True], str(o["renamed"]))
     files = o["files"]
     check("the start-up check of the safety files names the seed, its manifest and the code that copies it",
           all(x in files for x in ("starter/brain", "starter/manifest.json", "app/core/engine/run/instance.js", "app/core/engine/run/seedmanifest.js")) and "app/core/engine/guard/guard.py" in files and o["missing"] == [], str([files[-6:], o["missing"]]))

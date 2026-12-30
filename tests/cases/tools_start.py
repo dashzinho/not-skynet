@@ -15,7 +15,7 @@ RUNS = [
     ("app/core/memory/record/links.py", ["--broken"]),
     ("app/core/memory/record/semantic.py", []),
     ("app/core/memory/record/day.py", ["yesterday"]),
-    ("app/core/evolve/fixguard.py", ["proposals"]),
+    ("app/core/evolve/openitems.py", ["framework"]),
 ]
 
 

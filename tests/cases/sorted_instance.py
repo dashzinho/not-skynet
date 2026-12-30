@@ -47,8 +47,8 @@ console.log(JSON.stringify({ log, again, now: inst.VERSION, kept: P.data('kept-u
     check("who he is stays at the top of the brain; what the voice hooks read by path, the main log and files of his own making stay where they were",
           all(has(k) for k in ("brain/profile.md", "brain/instructions.md", "brain/research/vacuums.md", "state/muted", "state/endpoint.json", "state/logs/assistant.log", "state/my-own-thing.json")), "")
     check("a file already at the new place is never written over: the old one is left beside it", read("brain/tracking/reminders.json") == "[2]" and read("brain/reminders.json") == "[1]", "")
-    check("his instructions, skills and abilities are told where things are now",
-          read("brain/instructions.md") == "Read {STATE}/marks/briefing-notes.md and {BRAIN}/tracking/duties.md.\n"
+    check("his skills and abilities are told where things are now",
+          "An update renewed your instructions" in read("brain/rules.md")
           and read("brain/skills/round/SKILL.md") == "Write `{STATE}/marks/round-last.json`, see {BRAIN}/upkeep/selfreview-latest.md and {BRAIN}/skills/round/SKILL.md.\n"
           and "{BRAIN}/tracking/carts.json" in read("brain/abilities/shop/ability.json"), read("brain/instructions.md") + read("brain/skills/round/SKILL.md"))
     check("run again, nothing moves", o["again"] == [], str(o["again"]))

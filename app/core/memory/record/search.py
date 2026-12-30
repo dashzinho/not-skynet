@@ -171,7 +171,7 @@ NOT_NOTE_FILES = {"instructions.md", "BRAIN.md", "rework-plan.md", "index.md"}  
 
 # with a brain of its own, what stays in his folder is his: his character, what he tracks, the upkeep's files, his days
 # and his fact sheets
-STILL_HIS = ("persona.md", "cloud-routines", "tracking", "upkeep", "days", "sheets")
+STILL_HIS = ("persona.md", "rules.md", "cloud-routines", "tracking", "upkeep", "days", "sheets")
 
 
 def _library():

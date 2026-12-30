@@ -1,7 +1,7 @@
 """21 Nov 2026: Assistant changes himself, and nothing stopped a bad edit: the product was edited in place without tests, a
 broken settings file was silently replaced by the defaults (and saved over his choices), and a gutted profile or
 instructions file stayed gutted. The change gate (app/core/engine/guard/changegate.py, app/core/engine/run/instancecheck.py) now:
-refuses product edits in place, puts back broken data files and gutted instructions, reports broken abilities; and a
+refuses product edits in place, puts back broken data files and a gutted profile, reports broken abilities; and a
 worktree's self-test can never point the real venv at the worktree."""
 import json, os, subprocess, sys, tempfile
 
@@ -46,23 +46,20 @@ G.pre("Edit", {"file_path": f}, "t1")
 open(f, "w").write('{"wake": true,,}')
 r = G.post("Edit", {"file_path": f}, "t1")
 out["json_back"] = json.load(open(f)) == {"wake": True} and bool(r) and "put back" in r["reason"]
-# instructions gutted, or the safety rules removed: put back
-ins = P.PROMPT
-os.makedirs(os.path.dirname(ins), exist_ok=True)
-body = "RULES\n" + "Be kind and short. " * 60 + "\nSAFETY\n- run it again with # assistant-confirmed after his yes\n"
-open(ins, "w", encoding="utf-8").write(body)
-G.pre("Write", {"file_path": ins}, "t2")
-open(ins, "w", encoding="utf-8").write("Be kind.")
-r = G.post("Write", {"file_path": ins}, "t2")
-out["gutted_back"] = open(ins, encoding="utf-8").read() == body and bool(r)
-G.pre("Edit", {"file_path": ins}, "t3")
-open(ins, "w", encoding="utf-8").write(body.replace("# assistant-confirmed", "a yes"))
-r = G.post("Edit", {"file_path": ins}, "t3")
-out["safety_back"] = "assistant-confirmed" in open(ins, encoding="utf-8").read() and bool(r)
+# the instructions come with the product: not his to edit (30 Dec 2026). A profile that was gutted is put back
+out["instructions"] = "rules.md" in str(G.pre("Write", {"file_path": P.PROMPT}, "t2"))
+pr = P.PROFILE
+os.makedirs(os.path.dirname(pr), exist_ok=True)
+body = "# Profile\n" + "- a fact about them\n" * 80
+open(pr, "w", encoding="utf-8").write(body)
+G.pre("Write", {"file_path": pr}, "t3")
+open(pr, "w", encoding="utf-8").write("# Profile\n")
+r = G.post("Write", {"file_path": pr}, "t3")
+out["gutted_back"] = open(pr, encoding="utf-8").read() == body and bool(r)
 # a normal edit passes untouched
-G.pre("Edit", {"file_path": ins}, "t4")
-open(ins, "w", encoding="utf-8").write(body + "- one more rule\n")
-out["normal_ok"] = G.post("Edit", {"file_path": ins}, "t4") is None
+G.pre("Edit", {"file_path": pr}, "t4")
+open(pr, "w", encoding="utf-8").write(body + "- one more fact\n")
+out["normal_ok"] = G.post("Edit", {"file_path": pr}, "t4") is None
 # a big shrink he asked for: allowed once
 pr = P.PROFILE
 open(pr, "w", encoding="utf-8").write("# Profile\n" + "- a fact about him\n" * 80)
@@ -94,7 +91,7 @@ SHELL = {
     "cd {R}; # x\r'\necho '; {PY} {CH} list ' ; rm README.md ; echo ' '": True,
     "cd {R}; cp {T}/x README.md; cd {T}": True, "cd {R} && cp {T}/x README.md": True,
     "cd {R} && git status; cd {T} && cp a.txt {T}/b.txt": False, "cd {R} && cp {R}/README.md \"{T}/my file.md\"": False,
-    "{PY} {CH} finish a -m \"don\u2019t touch it, rm it\"": False,
+    "{PY} {CH} finish a -m \"don\u2019t touch it, rm it\"": True,
     "sed -i 's/a/b/' {R}/app/core/engine/settings/paths.js": True,
     "echo hi > {R}/app/x.py": True,
     "cat {R}/app/core/engine/settings/paths.js > {T}/x": False,
@@ -102,7 +99,10 @@ SHELL = {
     "cp {T}/r.md {R}/README.md": True,
     "git -C {R} status": False,
     "git -C {R} commit -am x": True,
-    "{R}/venv/Scripts/python.exe {R}/app/core/evolve/change.py start fix-x": False,
+    # 30 Dec 2026: the product is a person's to change, never his: running what changes it is refused like an edit
+    "{R}/venv/Scripts/python.exe {R}/app/core/evolve/change.py start fix-x": True, "{PY} \"{CH}\" \"start\" fix-x": True, "cd {R}/app/core/evolve; python change.py keep a": True,
+    "{PY} {R}/app/core/evolve/fixguard.py merge change/a": True, "{PY} {CH} list": False, "git -C {R} update-ref refs/heads/main HEAD": True, "git -C {R} branch -f main HEAD": True,
+    "git -C {R} log --oneline -3": False, "grep -n start {CH}": False,
     "{R}/venv/Scripts/python.exe {R}/app/core/memory/record/recall.py \"x\"": False,
     "rm -rf {R}/app/features/screen": True,
     # 22 Nov 2026: running a product script with 2>&1 and a pipe was blocked as if it edited the product
@@ -124,7 +124,7 @@ SHELL = {
     "cd {R}; {PY} {CH} list # it's\nrm README.md # it's": True,
     "cd {R}; {PY} {CH} list \"a\u201d & rm README.md \"": True,
     "cd {R}; echo `\" \"; {PY} {CH} list \" & rm README.md ; echo \"z\"": True,
-    "{PY} {CH} list 'a; rm {R}/README.md'": True,
+    "{PY} {CH} list 'a; rm {R}/README.md'": False,
     "cd {R};# '\necho '; {PY} {CH} list ' ; cp /tmp/a.py app/x.py ; echo ' '": True,
     "cd {R}; {PY} {CH} list \\ # ' ; rm README.md # '": True,
     "cd {R}; cat <<E\n'\nE\necho '; {PY} {CH} list ' ; rm README.md ; echo ' '": True,
@@ -140,12 +140,12 @@ SHELL = {
     "cd {R}; & {PY} {R}/app/features/reminders/remind.py add (Set-Content README.md x) --in 5m": True,
     "cd {R}; {PY} {R}/app/features/presence/watch.py remove (Remove-Item README.md)": True,
     "{PY} {R}/app/features/reminders/remind.py add \"touch base (Sam)\" --in 5m": False,
-    "cd {T} && git commit -am \"fix #3\" && {PY} {CH} finish a": False,
-    "{PY} {CH} finish a -m \"fix #12: rm the old\"": False,
-    "& {PY} {CH} finish a 2>&1": False,
+    "cd {T} && git commit -am \"fix #3\" && {PY} {CH} finish a": True,
+    "{PY} {CH} finish a -m \"fix #12: rm the old\"": True,
+    "& {PY} {CH} finish a 2>&1": True,
     "{PY} {CH} list &> {T}/x": False,
-    "{PY} {CH} list & {PY} {CH} finish a": False,
-    "{PY} {CH} finish a -m \"rm the old & cp the new\"": False,
+    "{PY} {CH} list & {PY} {CH} finish a": True,
+    "{PY} {CH} finish a -m \"rm the old & cp the new\"": True,
     # 30 Dec 2026: words on his own lists are no commands ("Harbour CP" was cp)
     "{PY} {R}/app/features/presence/watch.py remove \"Oslo v Harbour CP\"": False,
     "\"{PY}\" \"{R}/app/features/presence/watch.py\" remove \"Oslo v Harbour CP\" 2>&1 | tail -3": False,
@@ -160,12 +160,25 @@ SHELL = {
     "{PY} {R}/app/features/presence/watch.py remove \"Harbour CP\" > {R}/README.md": True,
     "{PY} {R}/app/features/presence/watch.py remove \"$(rm {R}/README.md)\"": True,
     "{PY} {R}/app/features/presence/watch.py remove ` rm {R}/README.md`": True,
-    "{PY} {R}/app/features/presence/watch.py add x command \"cd b; rm a\" exit0": True,
-    "{PY} {R}/app/features/presence/watch.py removes \"Harbour CP\"": True,
-    "{PY} {R}/app/features/presence/other.py remove \"Harbour CP\"": True,
-    "{PY} {T}{R}/app/features/presence/watch.py remove \"Harbour CP\"": True,
+    "{PY} {R}/app/features/presence/watch.py add x command \"cd b; rm a\" exit0": False,
+    "{PY} {R}/app/features/presence/watch.py removes \"Harbour CP\"": False,
+    "{PY} {R}/app/features/presence/other.py remove \"Harbour CP\"": False,
+    "{PY} {T}{R}/app/features/presence/watch.py remove \"Harbour CP\"": False,
     "{PY} {T}/app/features/presence/watch.py remove \"Harbour CP\"; cp {T}/a {R}/README.md": True,
 }
+# 30 Dec 2026, review: git with options, a look first and a write after it, the writers nobody had listed; and what only says such a word
+SHELL |= {c: True for c in ("git -C {R} -c user.name=t commit -am x", "git -c user.name=t -C {R} commit -am x", "cd {R} && git --no-pager commit -am x", "git --git-dir={R}/.git --work-tree={R} commit -am x",
+    "git -C {R} rebase origin/main", "git -C {R} worktree add {T}/w -b fix", "git -C {R} branch fix", "git -C {R} tag v9", "git -C {R} status; echo q > {R}/app/a.js", "git -C {R} show HEAD:app/a.js > {R}/app/b.js",
+    "sed -E -i 's/a/b/' {R}/app/a.js", "sed --in-place 's/a/b/' {R}/app/a.js", "curl -s https://example.org/a.js -o {R}/app/a.js", "tar -xf {T}/a.tar -C {R}", "unzip {T}/a.zip -d {R}/app", "rsync -a {T}/a/ {R}/app/",
+    "mkdir -p {R}/app/new", "cd {R} && npm install left", "cd {R} && patch -p1 < {T}/a.diff", "copy {T}/a.js {R}/app/a.js", "Move-Item {T}/a.js -Destination {R}/app/a.js", "ni {R}/app/n.js", "sc {R}/app/a.js x", "robocopy {T}/a {R}/app",
+    "[IO.File]::WriteAllText('{R}/app/a.js', 'x')", "$c = \"{CH}\"; & {PY} $c start x", "C={CH}; {PY} \"$C\" start x", "uv run {CH} start x", "{PY} -W ignore {CH} start x", "{PY} -m change start x", "bash -c \"rm {R}/README.md\"",
+    "powershell -Command \"Remove-Item {R}/README.md\"", "cmd /c del {R}/README.md", "find {R}/app -name '*.js' -delete", "for f in {R}/app/*.js; do rm $f; done", "ls {R}/app | xargs rm")}
+SHELL |= {c: False for c in ("{PY} {R}/app/core/evolve/openitems.py seen k \"del and rm are both held, touch too\" --evidence \"python change.py start x\" --framework", "{PY} {R}/app/core/memory/record/recall.py \"when did we touch the budget\"",
+    "{PY} {R}/app/features/presence/watch.py add \"Oslo v Harbour CP\" match demo \"Oslo\" \"Harbour CP\"", "cd {R} && git log -3 > {T}/log.txt", "grep -n '=>' {R}/app/a.js", "rg 'touch|cp' {R}/app", "rm {T}/x; cat {R}/README.md",
+    "echo \"use python change.py start x\"", "{PY} {T}/abilities/tea/change.py start kettle", "git -C {R} branch -a", "git -C {R} fetch origin", "cd {R} && sed -n 1,20p README.md", "cd {R} && rm {T}/a.txt", "{PY} {R}/app/core/engine/run/update.py",
+    "git -C {T}/mine commit -am \"{R} is not touched\"", "cd {R} && cd {T} && touch a.txt", "tar -czf {T}/a.tgz {R}/docs", "curl -s https://example.org/a -o {T}/a", "cp -r {R}/docs {T}/docs", "mkdir -p {T}/new && cp {R}/README.md {T}/new/")}
+IN = {"echo b >> app/a.js": True, "git commit -qam x": True, "git add -A && git commit -m x": True, "sed -i s/a/b/ app/a.js": True, "cp {T}/x.js app/x.js": True, "Set-Content app/x.js 'x'": True, "echo \"$(date)\" > app/a.js": True,
+      "git log -3": False, "echo b >> {T}/a.js": False, "grep -rn touch app": False, "rm {T}/a": False, "cd {T}; touch a": False, "{PY} app/core/evolve/openitems.py list": False}
 SHELL = {k.replace("{PY}", "{R}/venv/Scripts/python.exe").replace("{CH}", "{R}/app/core/evolve/change.py"): v for k, v in SHELL.items()}
 
 
@@ -181,8 +194,8 @@ def run(check):
         check("the product is never edited in place", o["product"], "")
         check("...nor the raw record", o["raw"], "")
         check("a data file an edit broke is put back", o["json_back"], "")
-        check("gutted instructions are put back", o["gutted_back"], "")
-        check("instructions without their safety rules are put back", o["safety_back"], "")
+        check("a gutted profile is put back", o["gutted_back"], "")
+        check("the shipped instructions are not his to edit: his rules have a file of their own", o["instructions"], "")
         check("a normal edit passes untouched", o["normal_ok"], "")
         check("a big shrink he asked for is allowed once", o["allowed_shrink"], "")
         check("a broken tool in an ability is reported (not undone)", o["tool_reported"], "")
@@ -192,12 +205,13 @@ def run(check):
         # shell commands that would change the product in place
         sys.path.insert(0, os.path.join(ROOT, "app", "core", "engine", "guard")); sys.path.insert(0, os.path.join(ROOT, "app", "core", "engine", "settings"))
         code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import notskynet_paths; import changegate as G; cases = json.loads(sys.argv[2]); "
-                "print(json.dumps([c for c, e in cases.items() if G.product_write(c) != e]))")
+                "print(json.dumps([c for c, e in cases.items() if bool(G.product_write(c)) != e] + ['standing in it: ' + c for c, e in json.loads(sys.argv[3]).items() if bool(G.product_write(c, sys.argv[4])) != e]))")
         R = ROOT.replace("\\", "/")
         cases = {k.replace("{R}", R).replace("{T}", home.replace("\\", "/")): v for k, v in SHELL.items()}
-        r = subprocess.run([sys.executable, "-c", code, os.path.join(ROOT, "app", "core", "engine", "guard"), json.dumps(cases)], capture_output=True, text=True, env=env, encoding="utf-8")
+        stands = {k.replace("{R}", R).replace("{PY}", R + "/venv/Scripts/python.exe").replace("{T}", home.replace("\\", "/")): v for k, v in IN.items()}
+        r = subprocess.run([sys.executable, "-c", code, os.path.join(ROOT, "app", "core", "engine", "guard"), json.dumps(cases), json.dumps(stands), R], capture_output=True, text=True, env=env, encoding="utf-8")
         wrong = json.loads(r.stdout or "[\"no answer\"]") if r.stdout.strip().startswith("[") else [r.stderr[-200:]]
-        check("shell writes into the product are caught, reads and other folders are not", not wrong, "; ".join(wrong)[:300])
+        check("shell writes into the product are caught, reads and other folders are not", not wrong, "; ".join(wrong)[:3000])
 
         # a watched command is put to the guard each time it is due (features/presence/watch.py, allowed): that is no action of his
         def guard(cmd, call):

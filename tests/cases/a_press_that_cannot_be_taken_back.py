@@ -3,11 +3,10 @@ steps without a look in between), and nothing judged WHAT was pressed: a button 
 easily as one that opens a menu. A risky command has always waited for their spoken yes (app/core/engine/guard/guard.py); a press
 of "Send" was not a risky command.
 
-Now (app/core/engine/guard/screenrisk.py): a press, by its name, of something that sends, submits, posts, publishes, deletes,
-removes, erases, pays, buys, orders, checks out, confirms, signs, installs, formats, resets, shuts down, restarts,
-logs out, empties, discards, overwrites or replaces all, in English, French, Portuguese, Spanish and Italian, alone
-or among the steps of a batch, and text followed by Enter in one batch, is held by the guard the way a risky command
-is, and goes through only on the same record of their spoken yes. The tool checks that record again by itself, and
+Now (app/core/engine/guard/screenrisk.py): a press, by its name, of something that sends, posts, publishes, deletes, erases,
+pays, buys, sells, orders, installs, empties the bin, discards or overwrites, in English, French, Portuguese, Spanish and Italian, alone
+or among the steps of a batch, and text followed by Enter in a chat or a mail, is held by the guard the way a risky command
+is, and goes through only on their yes to the question the app put to them. The tool looks at that yes again by itself, and
 knows more than the guard: what a number or the beginning of a name really stands for.
 
 Shown here with the real guard as a hook, a throwaway record and a made-up window: nothing real is pressed."""
@@ -20,15 +19,13 @@ PC = os.path.join(ROOT, "app", "features", "abilities", "pc")
 MARKS = ("NOTSKYNET_UNATTENDED", "NOTSKYNET_WALL", "NOTSKYNET_SELF", "NOTSKYNET_WORKER", "NOTSKYNET_DISPLAY_DIR", "NOTSKYNET_KEY", "NOTSKYNET_SIGN_PUB")
 
 # every word of the list, in two forms
-FORMS = {"send": ("Send", "Sends"), "submit": ("Submit", "Submitting"), "post": ("Post", "Posting"), "publish": ("Publish", "Publishes"), "delete": ("Delete", "Deleting"),
-         "remove": ("Remove", "Removing"), "erase": ("Erase", "Erasing"), "pay": ("Pay now", "Paying"), "buy": ("Buy", "Buying"), "purchase": ("Purchase", "Purchasing"),
-         "order": ("Order", "Place your orders"), "checkout": ("Checkout", "Check out"), "confirm": ("Confirm", "Confirming"), "sign": ("Sign", "Signing"),
-         "install": ("Install", "Installing"), "uninstall": ("Uninstall", "Uninstalls"), "format": ("Format", "Formatting"), "reset": ("Reset", "Resetting"),
-         "shut down": ("Shut down", "Shutting down"), "restart": ("Restart", "Restarting"), "log out": ("Log out", "Logout"), "sign out": ("Sign out", "Signing out"),
-         "empty": ("Empty Recycle Bin", "Emptying trash"), "discard": ("Discard", "Discarding"), "overwrite": ("Overwrite", "Overwriting"), "replace all": ("Replace all", "Replacing all")}
-OTHER = ["Supprimer", "Envoyer", "Payer", "Acheter", "Publier", "Vider la corbeille", "Se déconnecter", "Redémarrer", "Réinitialiser", "Écraser", "Tout remplacer",
-         "Enviar", "Eliminar", "Apagar", "Pagar", "Comprar", "Esvaziar a reciclagem", "Terminar sessão", "Reiniciar", "Substituir tudo", "Borrar", "Cerrar sesión", "Vaciar papelera",
-         "Reemplazar todo", "Invia", "Elimina", "Cancella", "Paga", "Acquista", "Svuota cestino", "Disconnetti", "Riavvia", "Sostituisci tutto", "&Delete", "DELETE…", "Se&nd"]
+FORMS = {"send": ("Send", "Sends"), "post": ("Post", "Posting"), "publish": ("Publish", "Publishes"), "delete": ("Delete", "Deleting"),
+         "erase": ("Erase", "Erasing"), "pay": ("Pay now", "Paying"), "buy": ("Buy", "Buying"), "purchase": ("Purchase", "Purchasing"), "sell": ("Sell", "List for sale"),
+         "order": ("Order", "Place your orders"), "install": ("Install", "Installing"), "uninstall": ("Uninstall", "Uninstalls"), "unknown": ("Run anyway", "Keep anyway"),
+         "empty": ("Empty Recycle Bin", "Emptying trash"), "discard": ("Discard", "Discarding"), "overwrite": ("Overwrite", "Overwriting")}
+OTHER = ["Supprimer", "Envoyer", "Payer", "Acheter", "Publier", "Vider la corbeille", "Écraser", 
+         "Enviar", "Eliminar", "Apagar", "Pagar", "Comprar", "Esvaziar a reciclagem", "Borrar", "Vaciar papelera",
+         "Invia", "Elimina", "Cancella", "Paga", "Acquista", "Svuota cestino", "&Delete", "DELETE…", "Se&nd"]
 NOT = ["Sender name", "Cancel", "Cancelled", "Design", "Postal code", "Signature", "Payment methods", "Reorder", "Page", "Information", "Report", "Compare", "Save", "Save as", "File",
        "Open", "Close", "Formation", "Present", "Buyer", "Emptiness", "Assign", "Resign", "Borrow", "Videos", "Sentence", "Signal", ""]
 
@@ -45,7 +42,7 @@ def window():
         N(50011, "File", pats={"expand"}, expand=0, rect=(0, 0, 40, 20)), N(50011, "Format", pats={"expand"}, expand=0, rect=(40, 0, 80, 20)),
         N(50004, "Send to", pats={"value"}, rect=(0, 30, 200, 50)), N(50002, "Delete after sending", pats={"toggle"}, toggle=0, rect=(0, 60, 200, 80)),
         N(50000, "Send", rect=(0, 90, 60, 110)), N(50000, "Attach", rect=(70, 90, 130, 110)), N(50005, "Delete draft", rect=(140, 90, 220, 110)),
-        N(50000, "Pay now", pats=set(), rect=(0, 120, 60, 140)), N(50011, "Reset", pats={"expand"}, expand=0, rect=(0, 150, 60, 170)),
+        N(50000, "Pay now", pats=set(), rect=(0, 120, 60, 140)), N(50011, "Uninstall", pats={"expand"}, expand=0, rect=(0, 150, 60, 170)),
     ])
 
 
@@ -118,6 +115,7 @@ def run(check):
         import screenrisk as R
         import elements as E
         import notskynet_paths as P
+        import consent
     except Exception as e:
         check("there is one place that says what on their screen waits for their spoken yes (app/core/engine/guard/screenrisk.py)", False, repr(e)[:200])
         return
@@ -135,11 +133,11 @@ def run(check):
           all(kinds[k] for k in ("button", "link", "menu", "item")) and not any(kinds[k] for k in ("edit", "combo", "check", "radio", "tab")), str(kinds))
     check("when only the name is known (the guard), the name decides", R.consequential("Send") == "send" and R.consequential("Attach") == "", "")
 
-    # ---- the guard: the same hold, the same marker, the same record of their words ----
+    # ---- the guard: the same hold, the same question, the same record of their words ----
     home = os.environ["NOTSKYNET_HOME"]                          # (the throwaway home of this run: the tool below reads the same record)
     base = {k: v for k, v in os.environ.items() if k not in MARKS}
     base.update(ASSISTANT="1", NOTSKYNET_HOME=home, NOTSKYNET_SIGN_PUB=spoken.PUB, PYTHONPATH=os.path.join(ROOT, "app", "core", "engine", "settings"))
-    for f in (P.data("actions.log"), P.data("screen-yes.json"), P.data("ask-pending.json")):
+    for f in (P.data("actions.log"), P.data("ask-pending.json")):
         try:
             os.remove(f)
         except OSError:
@@ -164,6 +162,10 @@ def run(check):
         with open(os.path.join(P.RAW, time.strftime("%Y-%m-%d") + ".jsonl"), "a", encoding="utf-8") as f:
             f.write(json.dumps(spoken.line(e)) + "\n")
 
+    def answer(words="Yes.", how="yes"):
+        spoken.answer(P.STATE, P.RAW, words, how)
+        consent.clear_ask()
+
     EL = os.path.join(PC, "elements.py").replace(chr(92), "/")
     held = {
         "a press by its name": f'python "{EL}" press "Send"',
@@ -173,17 +175,19 @@ def run(check):
         "in French": f'python "{EL}" press "Supprimer"',
         "one step of a batch among harmless ones": f"python \"{EL}\" do \"press 'File'; press 'Delete draft'; expect 'OK'\"",
         "a batch in single quotes": f"python \"{EL}\" do 'press \"File\"; press \"Send\"'",
-        "text and then Enter in one batch": f"python \"{EL}\" do \"focus 'Message'; type 'on my way'; key enter\"",
-        "text that ends in a new line (Enter)": f"python \"{EL}\" do \"type 'on my way\\n'\"",
-        "Enter after a wait after the text": f"python \"{EL}\" do \"type 'on my way'; wait 1; key Enter\"",
+        "text and then Enter in one batch": f"python \"{EL}\" do \"focus 'Message'; type 'on my way'; key enter\" --window Mail",
+        "text that ends in a new line (Enter)": f"python \"{EL}\" do \"type 'on my way\\n'\" --window Mail",
+        "Enter after a wait after the text": f"python \"{EL}\" do \"type 'on my way'; wait 1; key Enter\" --window Mail",
         "the tool named through a variable": f'$e="{EL}"; python $e press "Send"',
         "the steps in a variable": f"s=\"press 'Send'\"; python \"{EL}\" do \"$s\"",
         "the press handed to Python as code": "python -c \"import elements; elements.main(['press', 'Send'])\"",
         "after a harmless call of the same tool": f'python "{EL}" list; python "{EL}" press "Send"',
     }
     for what, cmd in held.items():
+        consent.clear_ask()
         a = hook(cmd)
-        check(f"the guard holds {what} until their yes", a.startswith("deny:") and "yes" in a and "assistant-confirmed" in a, f"{cmd[-70:]} -> {a[:120]}")
+        check(f"the guard holds {what}, and the app asks", a.startswith("deny:") and "needs their yes" in a and consent.waiting(), f"{cmd[-70:]} -> {a[:120]}")
+    consent.clear_ask()
     free = {
         "a press of something harmless": f'python "{EL}" press "Attach"',
         "a batch of harmless steps": f"python \"{EL}\" do \"press 'File'; press 'Save as'; type 'notes.txt'; key ctrl+s\"",
@@ -192,6 +196,7 @@ def run(check):
         "a press among text fields only (--kind edit)": f'python "{EL}" press "Send to" --kind edit',
         "typed text that speaks of sending (a text is not a press)": f"python \"{EL}\" do \"type 'please send me the file and delete the old one'\"",
         "Enter with no text before it in the batch": f"python \"{EL}\" do \"press 'File'; key enter\"",
+        "text and Enter where nobody is written to": f"python \"{EL}\" do \"type 'red kites'; key enter\" --window \"Pictures\"",
         "a press by a number (the tool judges what the number stands for)": f'python "{EL}" press 3',
     }
     for what, cmd in free.items():
@@ -199,9 +204,11 @@ def run(check):
         check(f"...and not {what}", a == "allow", f"{cmd[-70:]} -> {a[:160]}")
     click = hook(f'python "{EL[:-11]}screen.py" click 300 200')
     check("a click at a place of the screen, which names nothing, passes as it did before", click == "allow", click[:160])
-    check("a helper in the background cannot ask: it is told so, and there is no yes for it", "background helper" in hook(f'python "{EL}" press "Send"', agent="a1"), "")
-    u = hook(f'python "{EL}" press "Send" # assistant-confirmed', NOTSKYNET_UNATTENDED="1")
-    check("a run nobody attends is refused outright, marker or not", u.startswith("deny:") and "their screen" in u, u[:160])
+    a = hook(f'python "{EL}" press "Send"', agent="a1")
+    check("a helper's press is held too: the app asks, and it is told how to wait for the answer", a.startswith("deny:") and "askctl.py wait" in a and (consent.waiting() or {}).get("helper") is True, a[:160])
+    consent.clear_ask()
+    u = hook(f'python "{EL}" press "Send"', NOTSKYNET_UNATTENDED="1")
+    check("a run nobody attends is refused outright, and nothing is asked for it", u.startswith("deny:") and "their screen" in u and not consent.waiting(), u[:160])
 
     # the path of a yes, with the real guard and a made-up window
     def go(w, *argv):
@@ -213,32 +220,26 @@ def run(check):
     cmd = f'python "{EL}" press "Send"'
     w = World(); code, out = go(w, "press", "Send")
     check("the tool refuses by itself what was never asked: it is not pressed, and it says to say what is about to be pressed and ask", code == 2 and w.acted == [] and "spoken yes" in out and "press \"Send\"" in out, f"{code} {out[:200]}")
-    first = hook(cmd)
-    ask = ""
-    try:
-        ask = open(P.data("ask-pending.json"), encoding="utf-8").read()
-    except OSError:
-        pass
-    check("held, the question waits on his stage like any other the guard asks", first.startswith("deny:") and "press" in ask and "guard" in ask, ask[:160])
+    first, q = hook(cmd), consent.waiting() or {}
+    check("held, the question waits like any other the guard asks", first.startswith("deny:") and q.get("text") == "Press Send?" and q.get("source") == "guard", str(q)[:200])
+    said("yes", via="tap")
+    said("yes, send it")
     early = hook(cmd + " # assistant-confirmed")
     w = World(); code, out = go(w, "press", "Send")
-    check("the marker alone opens nothing, at the guard or at the tool", early.startswith("deny:") and code == 2 and w.acted == [], early[:120])
-    said("yes", via="tap")
-    tapped = hook(cmd + " # assistant-confirmed")
-    check("a yes that was tapped or posted is not a spoken yes", tapped.startswith("deny:"), tapped[:120])
-    said("no, wait")
-    check("a no is a no", hook(cmd + " # assistant-confirmed").startswith("deny:"), "")
-    time.sleep(1.1)
-    said("yes, send it")
+    check("a tapped yes, a yes that answered no question and the old marker open nothing, at the guard or at the tool", early.startswith("deny:") and code == 2 and w.acted == [], early[:120])
+    answer("Yes, send it.")
     w = World(); code, out = go(w, "press", "Send")
-    check("their yes alone is not enough for the tool either: the guard must have passed this very command", code == 2 and w.acted == [], f"{code} {out[:120]}")
-    passed = hook(cmd + " # assistant-confirmed")
+    check("their yes alone is not enough for the tool: the guard must have passed this very command", code == 2 and w.acted == [], f"{code} {out[:120]}")
+    passed = hook(cmd)
     w = World(); code, out = go(w, "press", "Send")
-    check("after their spoken yes the same command passes the guard, and the tool presses it", passed == "allow" and code == 0 and w.acted == [("invoke", "Send")] and out == 'pressed button "Send" in Mail', f"{passed[:100]} | {code} {out[:160]}")
+    check("after their yes the same command passes the guard, and the tool presses it", passed == "allow" and code == 0 and w.acted == [("invoke", "Send")] and out == 'pressed button "Send" in Mail', f"{passed[:100]} | {code} {out[:160]}")
     w = World(); code, out = go(w, "press", "Send")
     check("one yes presses once: the same yes does not press a second time", code == 2 and w.acted == [] and "already used" in out, f"{code} {out[:200]}")
     w = World(); code, out = go(w, "press", "Pay now")
     check("...and it is a yes to what was asked, not to another thing that needs one", code == 2 and w.acted == [] and w.clicked == [], f"{code} {out[:120]}")
+    check("...nor does it let the guard pass a second press", hook(cmd).startswith("deny:"), "")
+    answer("No, leave it.", "no")
+    check("a no is a no, and it is not asked again", "They said no" in hook(cmd) and not consent.waiting(), "")
     old = os.environ.get("NOTSKYNET_UNATTENDED")
     os.environ["NOTSKYNET_UNATTENDED"] = "1"
     try:
@@ -260,7 +261,7 @@ def run(check):
     check("...and a checkbox is switched", code == 0 and w.acted == [("toggle", "Delete after sending")], f"{code} {out[:160]}")
     w = World(); code, out = go(w, "press", nums["Format"])
     check("a menu that only opens is opened: opening \"Format\" formats nothing", code == 0 and w.acted == [("expand", "Format")], f"{code} {out[:160]}")
-    w = World(); w.fail_expand = True; code, out = go(w, "press", nums["Reset"])
+    w = World(); w.fail_expand = True; code, out = go(w, "press", nums["Uninstall"])
     check("...but when it turns out it can only be clicked, the click is a press and waits for the yes", code == 2 and w.clicked == [] and "spoken yes" in out, f"{code} {out[:160]} {w.clicked}")
     w = World(); code, out = go(w, "press", "Send", "--dry")
     check("--dry presses nothing and says that it would need their yes", code == 0 and w.acted == [] and "spoken yes" in out, out[:200])
@@ -286,16 +287,15 @@ def run(check):
     check("a Tab hidden in a typed text (it would move to a button unseen) refuses the batch", code == 1 and w.typed == [] and "Nothing was run" in out, f"{code} {out[:160]}")
     w = World(); code, out = go(w, "do", "press 'File'; key enter")
     check("Enter with no text before it in the batch is a key like the others", code == 0 and w.keyed == ["enter"], f"{code} {out[:160]}")
-    bcmd = f"python \"{EL}\" do \"press 'File'; type 'on my way'; key enter; press 'Delete draft'\""
+    bcmd = f"python \"{EL}\" do \"press 'File'; type 'on my way'; key enter; press 'Delete draft'\" --window Mail"
     b1 = hook(bcmd)
-    time.sleep(1.1)
-    said("Yes, go ahead.")
-    b2 = hook(bcmd + "  # assistant-confirmed")
+    answer("Yes, go ahead.")
+    b2 = hook(bcmd)
     w = World(); code, out = go(w, "do", "press 'File'; type 'on my way'; key enter; press 'Delete draft'")
     check("held and then said yes to, the whole batch runs: the yes was to all that was said",
           b1.startswith("deny:") and b2 == "allow" and code == 0 and w.acted == [("expand", "File"), ("invoke", "Delete draft")] and w.typed == ["on my way"] and w.keyed == ["enter"], f"{b1[:60]} | {b2[:60]} | {code} {out[:300]}")
-    tcmd = f"python \"{EL}\" do \"type 'delete the pay now offer'; key enter; press #{nums['Pay now']}\""
-    t1 = hook(tcmd); time.sleep(1.1); said("yes"); t2 = hook(tcmd + " # assistant-confirmed")
+    tcmd = f"python \"{EL}\" do \"type 'delete the pay now offer'; key enter; press #{nums['Pay now']}\" --window Mail"
+    t1 = hook(tcmd); answer(); t2 = hook(tcmd)
     w = World(); go(w, "list"); code, out = go(w, "do", f"type 'delete the pay now offer'; key enter; press #{nums['Pay now']}")
     check("a yes to text and Enter is no yes to a press the same batch hides behind a number, though the text names it",
           t1.startswith("deny:") and t2 == "allow" and code == 2 and w.typed == ["delete the pay now offer"] and w.keyed == ["enter"] and w.clicked == [] and w.acted == [] and "3 failed" in out, f"{t2[:60]} | {code} {out[:300]}")
@@ -307,7 +307,12 @@ def run(check):
     except OSError:
         pass
     check("the hold is in the record of what he did, with the reason on a line of its own", "BLOCKED: " in log and "'screen: press \"Send\"" in log.replace('\\"', '"') and "Bash*" in log, log[-300:])
-    src = open(os.path.join(ROOT, "app", "core", "engine", "guard", "guard.py"), encoding="utf-8").read()
-    check("no second way of approving was made: the guard's own hold, marker and record of their words (engine/guard/consent.py) are the ones used",
-          "screenrisk.command_reason(cmd)" in src and "consent.answered_yes_since" in open(os.path.join(ROOT, "app", "core", "engine", "guard", "screenrisk.py"), encoding="utf-8").read()
-          and "app/core/engine/guard/screenrisk.py" in open(os.path.join(ROOT, "app", "core", "engine", "guard", "guardcheck.js"), encoding="utf-8").read(), "")
+    # ---- a payment within a whole job: for the price they agreed to, and no more ----
+    consent.note_ask("ask", key="job", acts=[{"kind": "pay", "target": "20 chf, lamps.example", "job": True}])
+    answer("Yes, all of it.")
+    pcmd = f'python "{EL}" press "Pay now" --window "Checkout - lamps.example"'
+    paid = hook(pcmd)
+    seen = {t: bool(R.grant(look=lambda t=t: [t])) for t in ("Total: CHF 19.90", "Total: CHF 24.90", "Total: EUR 19.90", "Thank you")}
+    check("a yes to a job with a price: the payment goes for that price, never for more, in another currency or with no total to be seen",
+          paid == "allow" and list(seen.values()) == [True, False, False, False], f"{paid[:160]} {seen}")
+    check("the file that says so is among those whose change is noticed", "app/core/engine/guard/screenrisk.py" in open(os.path.join(ROOT, "app", "core", "engine", "guard", "guardcheck.js"), encoding="utf-8").read(), "")

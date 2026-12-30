@@ -65,7 +65,7 @@ def run(check):
     put("config/schedule.json", json.dumps([{"command": "PY {PRODUCT}/app/memory/day.py"}]))
     put("brain/raw/2026-12-01.jsonl", '{"text": "{PRODUCT}/app/mind/x"}\n')
     put("brain/BRAIN.md", "Forget with `app/memory/forget.py`, check with `app/core/doctor.py`; brain/raw is the record\n")
-    put("brain/tracking/fixes.json", json.dumps({"fixes": [{"files": ["app/mind/replies.js", "app/mind/gate.js", "brain/store.py", "abilities/pc/dock.py", "app/core/main.js"]}]}))
+    put("brain/tracking/goals.json", json.dumps({"fixes": [{"files": ["app/mind/replies.js", "app/mind/gate.js", "brain/store.py", "abilities/pc/dock.py", "app/core/main.js"]}]}))
     put("state/logs/undo.jsonl", json.dumps({"run": ["abilities\\spotify\\spotify.py", "play"]}) + "\n" + json.dumps({"run": ["..\\.notskynet\\brain\\abilities\\tea\\tea.py"]}) + "\n")
     prod = os.path.join(tempfile.mkdtemp(prefix="assistant-folders-p-"), "Old Helper")
     for f in ("app/mind/__pycache__/a.pyc", "app/engines/voice/mine.py", "app/engines/voice/__pycache__/b.pyc", "brain/venv/keep.txt", "abilities/pc/__pycache__/c.pyc", "app/screen/theirs.txt"):
@@ -82,8 +82,8 @@ def run(check):
           'A = f"{P.ROOT}/app/features/reminders/remind.py", os.path.join(P.ROOT, "app/features/reminders/remind.py"), os.path.join(P.APP, "core", "engine", "guard", "consent.py"), f"{P.APP}/core/engine/guard/consent.py", os.path.join(P.STARTER, "brain"), "{PRODUCT}/app/features/models/codex/"\n', get("brain/abilities/tea/more.py"))
     check("the record of what was said stays as it was said, and it is done once", "{PRODUCT}/app/mind/x" in get("brain/raw/2026-12-01.jsonl") and json.loads(get("config/instance.json"))["version"] == 7, get("config/instance.json"))
     check("the lists that name the product's files from its folder follow, and his own places in them do not", get("brain/BRAIN.md") == "Forget with `app/core/memory/record/forget.py`, check with `app/core/engine/run/doctor.py`; brain/raw is the record\n"
-          and json.loads(get("brain/tracking/fixes.json"))["fixes"][0]["files"] == ["app/core/mind/replies.js", "app/gateway/act/gate.js", "app/core/memory/read/store.py", "app/features/abilities/pc/dock.py", "app/core/engine/run/main.js"]
-          and [json.loads(x)["run"][0] for x in get("state/logs/undo.jsonl").split("\n")[:2]] == ["app\\features\\abilities\\spotify\\spotify.py", "..\\.notskynet\\brain\\abilities\\tea\\tea.py"], get("brain/BRAIN.md") + get("brain/tracking/fixes.json") + get("state/logs/undo.jsonl"))
+          and json.loads(get("brain/tracking/goals.json"))["fixes"][0]["files"] == ["app/core/mind/replies.js", "app/gateway/act/gate.js", "app/core/memory/read/store.py", "app/features/abilities/pc/dock.py", "app/core/engine/run/main.js"]
+          and [json.loads(x)["run"][0] for x in get("state/logs/undo.jsonl").split("\n")[:2]] == ["app\\features\\abilities\\spotify\\spotify.py", "..\\.notskynet\\brain\\abilities\\tea\\tea.py"], get("brain/BRAIN.md") + get("brain/tracking/goals.json") + get("state/logs/undo.jsonl"))
     check("a product folder of another name is known by it, somebody else's app is not", get("brain/notes/own.md") == f"{prod}/app/features/abilities/pc/pcctl.py and D:/made-up/app/mind/x\n", get("brain/notes/own.md"))
     left = sorted(os.path.relpath(os.path.join(d, f), prod).replace(os.sep, "/") for d, _, fs in os.walk(prod) for f in fs)
     check("an engine they added moves along, what Python kept is gone, and nothing of theirs is", left == ["app/features/engines/voice/mine.py", "app/screen/theirs.txt", "brain/venv/keep.txt"] and not os.path.isdir(os.path.join(prod, "app", "mind")) and not os.path.isdir(os.path.join(prod, "abilities")), str(left))
@@ -116,8 +116,7 @@ def run(check):
     r = subprocess.run([sys.executable, "-c", "import appkit, sys; print(appkit.__file__)"], capture_output=True, text=True, encoding="utf-8", timeout=60, cwd=home,
                        env={**env, "PYTHONPATH": subprocess.run(["node", "-p", "require('./app/core/engine/settings/paths').env().PYTHONPATH"], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", timeout=60).stdout.strip()})
     check("an ability of his that begins with import appkit finds it", "apps" in r.stdout, r.stdout + r.stderr[-300:])
-    import importlib, fixguard
-    check("a rate is blamed on the core's own files and the mind, not on a routine or the memory", [fixguard._in(f, fixguard.CAN_MOVE["Claude errors /100"]) for f in ("app/core/engine/run/main.js", "app/core/mind/a.js", "app/features/presence/watch.py", "app/core/memory/record/day.py")] == [True, True, False, False], "")
+    import importlib
     bare = "import sys, os; print(os.path.isfile(os.path.join(os.path.dirname(sys.argv[1]), 'settings', 'notskynet_paths.py')))"
     cg = open(os.path.join(app, "features", "models", "codex", "guard.py"), encoding="utf-8").read()
     check("Codex's guard finds the paths by itself", "\"settings\"), env.get(" in cg and subprocess.run([sys.executable, "-c", bare, os.path.join(app, "core", "engine", "guard")], capture_output=True, text=True).stdout.strip() == "True", "")

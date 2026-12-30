@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.54.0
+
+- **"Go to sleep" and "mute yourself" work however you say them**, also both in one breath, after a "yes", or heard a little wrong; and when
+  the words were none it knows, he can still do it himself instead of only promising it.
+- **Told to sleep, he stays asleep until you say "wake up" with his name.** What only sounds like it counts too, so an accent is no
+  problem, and so does his name said twice. His name in passing, or misheard, no longer wakes him. A press or a typed request does. He says nothing
+  unasked meanwhile, except a reminder you set, and a restart does not wake him.
+- **He never changes the framework any more.** One change of his to the program, and that installation could take no update. Now
+  everything he makes or learns for you is in your own folder, which no update touches: abilities, watches, skills, and `rules.md`, new, for what
+  you want always or never. The guard holds him to it, and now reads where a command writes, so a harmless line that only mentions
+  one is no longer refused. Instructions edited on your PC are renewed: the edited text is kept, and he moves what is yours into `rules.md`.
+- **"What could go in the framework?"** Bugs only the program can mend, and things of yours that others could use too, he puts on a list with
+  the evidence, for a person to build and test. His nightly review no longer writes, merges or undoes program changes. A new user is offered
+  that review once.
+- **Follow a match.** "Tell me the goals in Fulham against Burnley": he says kick-off, every goal and full time, for any team and league,
+  then stops by himself (`match`, a new ability; scores from ESPN's public scoreboard, no key).
+- **In a game he just plays.** Picking a day, making an offer or accepting a deal in a game asks nothing any more, though the button says "Confirm";
+  what pays, buys, deletes or sends a message still asks, once. "Yes, you don't need my yes for this" is a yes now, and a short "yes, go ahead"
+  counts the first time when he has just heard you plainly.
+- **Seven things need your yes, and nothing else:** buying or paying, selling, installing, uninstalling, sending something in your name, deleting your
+  things for good, and what could harm the PC or your privacy (unknown code, private data going out, a protection switched off). Ending a
+  program, changing a setting or tidying up asks nothing. If you said whom to write to and what, that was the yes.
+- **One yes, for the whole job.** He says once what the job needs, and your yes covers every step of it, what follows from it, a second try and a helper's
+  part. He asks again only for what goes beyond it: a higher price, another person, something he did not name.
+- **The question comes from the app now, not from the model.** It is short, says what will really happen, and listens at once. A yes counts the first
+  time, however you say it, and only for what was asked. If he could not make it out he says so and asks once more, instead of doing nothing.
+- **Your own kinds of watch.** An ability can bring kinds of "tell me when ..." (`"watches"` in its `ability.json`), and `watch.py new KIND`
+  begins one: a small tool to fill in that prints one line, said whenever it changes. A look that failed is never news.
+- **A watch no longer misses a change that comes right after another**, and the safety guard reads a watched script also when it stands in quotes.
+- **The brain's picture has layers:** a topic, what is in it, and the details of that, each further out and smaller.
+- **The brain makes main pages by itself.** Several pages on one thing and none that stands for it, or a thing that comes up again and again and has
+  no page: at night it notices, and makes one that leads to all there is on it. No line is moved, and one you remove does not come back.
+
 ## 0.53.0
 
 - **Cutting him off is easier, at a normal voice.** Speak while he speaks and he stops in the middle of the word, after about half a second,

@@ -63,6 +63,10 @@ module.exports = function localActions(J) {
     // his own voice, muted or back (26 Dec 2026: muted, nothing they could say lifted it). At once, without a question,
     // and only when they said it: the same words typed, posted by a program or "tapped" change nothing (a page he
     // shows can post a tap with nobody there, screen/display.js). By touch: the orb's menu and the switch.
+    if (li.selfMute && li.pcmode === 'idle') {          // both in one breath: his line first, and "wake up" takes both back
+      J.say(J.pcmode.set('idle', { muted: !!spoken && !J.isMuted() }), { interrupt: true });
+      return;
+    }
     if (li.selfMute !== undefined) {
       if (!spoken) { J.log(`mute: left as it is ("${li.selfMute ? 'mute' : 'unmute'}" was not said)`); return; }
       if (!li.selfMute && !J.isMuted()) { J.say("I'm not muted.", { interrupt: true }); return; }

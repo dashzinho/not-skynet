@@ -91,7 +91,6 @@ const MODULES = [
   '../plugs/incoming',
   '../../../gateway/act/gate',
   '../guard/asks',
-  '../guard/whichyes',
   '../../mind/threads',
   '../../mind/missions',
   '../../../features/screen/display',

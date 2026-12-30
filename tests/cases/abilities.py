@@ -51,10 +51,10 @@ def run(check):
             check("abilities checks ran", False, (r.stderr or r.stdout)[-300:])
             return
         check("the product ships the basic abilities and a few that anyone may want: the rest are each person's own",
-              set(o["shipped"]) == {"apps", "pc", "web", "weather", "trains", "spotify", "vscode", "whatsapp"}, str(o["shipped"]))
+              set(o["shipped"]) == {"apps", "pc", "web", "weather", "trains", "spotify", "vscode", "whatsapp", "match"}, str(o["shipped"]))
         check("every tool an ability names is there", o["gone"] == [], str(o["gone"]))
         # (Spotify and VS Code only where they are installed, trains only in Switzerland: abilities_on_and_off.py)
-        check("the basic abilities and the weather are on by default, WhatsApp is not", [n for n in o["defaults"] if n not in ("spotify", "vscode")] == ["apps", "pc", "weather", "web"], str(o["defaults"]))
+        check("the basic abilities and the weather are on by default, WhatsApp is not", [n for n in o["defaults"] if n not in ("spotify", "vscode")] == ["apps", "match", "pc", "weather", "web"], str(o["defaults"]))
         check("a tool is found by file name, only plain names", o["quotes"] and o["unknown"], str(o))
         check("the instructions list what enabled abilities offer", "ABILITIES" in o["block"] and "news.py" in o["block"] and "pcctl.py" in o["block"], o["block"][:200])
         # 14 Dec 2026, two weeks of sessions: 87% of tool steps carried one tool, and 98 times a Chrome step was followed

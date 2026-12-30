@@ -95,7 +95,7 @@ def run(check):
         def earlier(days):          # the nights so far, moved back in time
             rows = json.load(open(nights, encoding="utf-8"))
             for x in rows:
-                x["at"] -= days * 86400
+                x["at"] -= days * 86400 + 60      # (a minute more: a night is kept to the whole second, and on the very edge that second decided)
             put(nights, json.dumps(rows))
         put(report, f"# Self-review\n{c1[1]}\n- Nothing worth changing.\n")
         earlier(3)
@@ -110,13 +110,12 @@ def run(check):
         rows = json.load(open(nights, encoding="utf-8"))
         shown = go(os.path.join(EVOLVE, "selfreport.py")).stdout
         check("asking how he is by day shows how many nights counted, and starts none", "The nightly review counted on 1 of 4 days" in shown and "code 1 of 2" not in shown and json.load(open(nights, encoding="utf-8")) == rows, shown[-400:])
-        w = [go(os.path.join(EVOLVE, f), a) for f, a in (("fixguard.py", "check"), ("fixes.py", "night"), ("openitems.py", "due"))]
+        w = [go(os.path.join(EVOLVE, f), a) for f, a in (("openitems.py", "framework"), ("openitems.py", "due"))]
         check("the other first steps work in that home too", all(x.returncode == 0 and x.stdout.strip() for x in w), str([(x.returncode, (x.stdout + x.stderr)[-200:]) for x in w]))
 
     skill = open(os.path.join(ROOT, "starter", "brain", "skills", "self-improve", "SKILL.md"), encoding="utf-8").read()
-    watch = skill[skill.index("## 6. Watch"):]
-    check("a review caught up by day never restarts him, and its first step hides nothing it printed",
-          "between midnight and six" in watch and "At any other hour" in watch and "| grep" not in watch, "")
+    check("it never restarts him, says nothing out loud, and its first step hides nothing it printed",
+          "restart.ps1" not in skill and "say nothing out loud" in skill and "| grep" not in skill, "")
 
     # ---- what the digest counts ----
     import selfreport as SR
@@ -144,7 +143,6 @@ def run(check):
     got = SR.brain_lines(rows, now)
     check("how often the brain was beside an answer is a share of the week, counted from the first line that knows", got == ["- the brain in a week of answers: in 60% of 5 requests (pages came along with 2, it was looked at in 2)"]
           and SR.brain_lines(rows[:5], now) == [], str(got))
-    import fixguard as FG
-    check("...and no merge is judged by it", "recalled" not in open(FG.__file__, encoding="utf-8").read() and not any("brain in a week" in k for k in SR.analyse(now, now)["rates"]), "")
+    check("...and it is no rate of his", not any("brain in a week" in k for k in SR.analyse(now, now)["rates"]), "")
     long = SR.fit(["# x", *["- " + "a word " * 400] * 40, "READ, code 2 of 2: abc123. " + "z" * 300])
     check("a digest too long for one answer of a shell is cut in its longest lines, never in its codes, and says so with the file that holds them whole", sum(len(l) + 1 for l in long) < 28000 and len(long) == 43 and long[1].startswith("(40 lines are shortened") and "selfreview-input.md" in long[1] and SR.fit(["# x", "- y"]) == ["# x", "- y"] and long[-1].endswith("zzz") and "abc123" in long[-1], str(sum(map(len, long))))

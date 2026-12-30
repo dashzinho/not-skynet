@@ -98,6 +98,8 @@ module.exports = function ear(J) {
     const late = m.late === true, since = Date.now() - stopAt;
     if (since < 3000 && (late || stopLate)) { J.log('voice stop: heard twice, the second left out'); return; }
     J.log(`voice stop: ${m.text}`);
+    const quiet = HUSH_RE.test(asKnown(m.text || '')) || /\b(?:talking|speaking)\b/i.test(String(m.text));     // (only his voice: a question that waits is said later)
+    if (J.asking && !quiet) J.asking.typed(m.text);               // (else it is over with it: engine/guard/asks.js)
     if (HUSH_RE.test(asKnown(m.text || ''))) { J.hush(); if (J.turn && J.turn.hushed) J.turn.hushed(); }      // (15 Dec 2026: and the rest of that reply, mind/replies.js)
     else if (late && since < 10000) { J.log('voice stop: a late one after another stop, his voice only'); J.hush(); }
     else J.cancelJob();
@@ -116,6 +118,7 @@ module.exports = function ear(J) {
     openAt = Date.now(); openUntil = openAt + secs * 1000;
     tellEar(`open ${secs} ${kind}`);
   }
+  J.closeTalk = (why) => closeTalk(why);
   function closeTalk(why) { if (openUntil > Date.now()) { J.log(`open conversation: closed (${why})`); tellEar('open 0'); } openUntil = 0; }
   J.on('speech:started', () => { if (openUntil > Date.now() && Date.now() - openAt > 10e3) openTalk(); });     // (sent four times a second while he speaks)
   // he asked them something: for a minute the next words in their voice are the answer, whatever their form
@@ -172,6 +175,7 @@ module.exports = function ear(J) {
     if (m.e === 'wake' || m.e === 'bargein') J.emit('addressed', { barge: m.e === 'bargein' });   // stop talking the moment he speaks to Assistant
     if (m.e === 'duck') J.ttsWrite({ op: 'duck', gain: m.on ? (m.wait ? 0 : 0.3) : 1 });         // he waits, or lowers his voice, while he may be cutting in
     // (vouched: after a wake word plainly in their voice the request is trusted whatever is under it, ears/listener.py)
+    if (m.e === 'speaker' && Number(m.score) >= PLAINLY) E.plain = Date.now();
     if (m.e === 'speaker') E.voice = { score: Number(m.score) || 0, at: Date.now(), vouched: Number(m.need) === 0 && Number(m.wake_voice) >= 0.5 };
     if (m.e === 'enrolling') J.log(`learning his voice (${m.seconds} s at most)`);
     if (m.e === 'enrolled' || m.e === 'enrollfailed') { J.log(`voiceprint: ${m.e === 'enrolled' ? `made from ${m.seconds} s (steadiness ${m.consistency})` : `not made: ${m.why}`}`); J.emit('ear:enrolled', m); }
@@ -192,24 +196,18 @@ module.exports = function ear(J) {
       const other = typeof m.other === 'string' ? m.other.replace(/["\[\]\n]/g, ' ').trim() : '', asYes = asKnown(other);
       E.other = other && !m.bareyes && !YESLIKE.test(asYes) && !YESFIRST.test(asYes) ? { text: String(m.text), other, at: Date.now() } : null;
       if (E.unsure) J.log(`heard unclearly (${m.sure}): ${String(m.text).slice(0, 80)}`);
-      // A yes that lets something go must sound like them (20 Dec 2026, see unsureYes below): not heard, not sent on.
-      const fresh = Date.now() - E.voice.at < 5000;
-      if (unsureYes({ ask: J.pendingAsk && J.pendingAsk(), text: m.text, voice: fresh ? E.voice.score : null, bar: voiceBar(), trigger: m.trigger, vouched: fresh && E.voice.vouched })) {
-        J.log(`a yes while something waits for it, in a voice under the bar (${E.voice.score} of ${voiceBar()}): not taken`);
-        J.say(SAY_MORE, { interrupt: false });
-        return;
-      }
-      // A bare yes in Open conversation answers his question, and is never the yes something waits for: that needs his name.
-      if (m.bareyes && J.pendingAsk && J.pendingAsk()) {
-        J.log('a yes without his name while something waits for it: not taken');
-        openTalk();
-        J.say(NAME_IT, { interrupt: false });
-        return;
-      }
       // (25 Dec 2026: the quiet before their first word, ears/listener.py, handed on only while he has said nothing since
       // he last stopped, and read before anything answers these words: what follows a silence is not his echo)
       const lead = typeof m.lead === 'number' && !J.isSpeaking() && J.lastSayAt() < J.speechEndedAt() ? m.lead : 0;
       const after = !J.isSpeaking() && J.lastSayAt() < J.speechEndedAt() ? (Date.now() - J.speechEndedAt()) / 1000 - (m.waited || 0) - (m.written || 0) : 0;
+      // the answer to the question that waits for their yes goes no further (engine/guard/asks.js)
+      const fresh = Date.now() - E.voice.at < 5000;
+      if (J.asking && J.asking.hear(m.text, { score: fresh ? E.voice.score : null, vouched: fresh && !!E.voice.vouched, plainAt: E.plain || 0, bar: voiceBar(), enrolled: fs.existsSync(J.P.data('voiceprint.npy')), trigger: m.trigger, bareyes: !!m.bareyes, barge: !!m.barge, after })) {
+        E.unsure = E.other = null;
+        openTalk();
+        J.send({ t: 'ear', ...m });
+        return;
+      }
       J.emit('heard', m.text, m.waited + m.written);
       if (GOODBYE.test(asKnown(m.text))) closeTalk('they said goodbye'); else openTalk();
       J.submit(m.text, { barge: !!m.barge, noConsent: !!m.bareyes, trigger: m.trigger || (m.barge ? 'barge' : 'followup'), voice: Date.now() - E.voice.at < 5000 ? E.voice.score : undefined, lead, after });
@@ -314,20 +312,10 @@ module.exports.GOODBYE = GOODBYE;
 // action go, which a television or someone in the room could say. Not held: their key, a wake word plainly theirs,
 // no voiceprint (voice null) or the check off (bar 0), nothing waiting, and anything that is not a yes.
 const YESLIKE = /\b(?:yes|yeah|yep|yup|ok|okay|sure|please|send(?: it)?|go ahead|do it|confirm(?:ed)?|correct|right|absolutely|affirmative)\b/i;
-const NOTYES = /\?|\b(?:no|nope|not|don'?t|cancel|stop|wait|change|first|instead|later)\b/i;
 // (25 Dec 2026: the listening for an answer now opens after every line of his while a question waits, voice/speech.js,
 // and the words above are fewer than engine/guard/consent.py takes for a yes: "alright", "fine", "sounds good", "of course",
 // "mhm", "you can" went on at the gentle bar, as said. Its other words, where it looks for them: at the start of
 // the reply, after a sound or his name (a word and a comma) at most; and as long a reply as it reads for one, ten words.)
 const YESFIRST = /^\W*(?:(?:hey|ok|okay|uh+|um+|oh|well|so|and)[\s,.!]+)*(?:(?:assistant\b[,.!]?|[\p{L}'-]+[,.!])\s+)?(?:go right ahead|proceed|go for it|go on|go(?=\W*$)|run it|please do|(?:it|that)(?:'s| is) (?:ok|okay|fine|alright|all right|good|a yes)|fine|alright|all right|sounds good|that works|works for me|all good|do that|just (?:do|run|send) it|i (?:already |just )?said yes|mhm+|mm-?hm+|uh[- ]?huh|sure thing|definitely|of course|post it|buy it|delete it|exactly|i do(?=\W*$)|you (?:can|may)|you (?:have|got|'ve got) my|i (?:approve|authori[sz]e|agree|allow it)|approved|permission granted|feel free|sim|claro|pode|podes|envia|manda|oui|ouais|vas-y|envoie|d'accord|s[i\u00ed]|vale|ja|genau|certo)(?![\p{L}\p{N}_])/iu;
-function unsureYes(o) {
-  if (!o || !o.ask || o.trigger === 'key' || o.vouched) return false;
-  if (typeof o.voice !== 'number' || !(o.bar > 0) || o.voice >= o.bar) return false;
-  const t = asKnown(String(o.text || ''));
-  return t.trim().split(/\s+/).length <= 10 && (YESLIKE.test(t) || YESFIRST.test(t)) && !NOTYES.test(t);
-}
-const SAY_MORE = "I couldn't tell that was you. Say a bit more, like yes, go ahead.";
-const NAME_IT = 'That one needs my name with the yes.';
-module.exports.unsureYes = unsureYes;
-module.exports.NAME_IT = NAME_IT;
-module.exports.SAY_MORE = SAY_MORE;
+// a sentence plainly theirs: for a while after it a short word needs less to be taken for theirs (engine/guard/asks.js)
+const PLAINLY = 0.6;

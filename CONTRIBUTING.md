@@ -24,9 +24,13 @@ real assistant. Exit code 0 means all passed. The same run happens on GitHub for
 
 ## A change
 
+Only a person changes the framework. The assistant keeps a list of what it needs, bugs and ideas, each with its evidence:
+`venv\Scripts\python.exe app\core\evolve\openitems.py framework`. Pick from it, leave out what is personal, and build the general version:
+`app\core\evolve\change.py start <name>`, edit the folder it prints, `change.py finish <name>`.
+
 - **Start from the failure.** Add a case to `tests/cases/` (a file with `def run(check):`) that fails for the reason
   the user met, then make it pass. Name the file after what the person experienced.
-- **Comments say why**, with the date and the words of the report when there is one. The code says what.
+- **Comments say why**, with the date and what went wrong, in made-up words: never what somebody really said, everybody can read it. The code says what.
 - **No new dependency without a reason** written in the change that adds it to `pyproject.toml` (then `uv lock`), and never one that sends data out.
 - **Tools are plain command lines** that print what the assistant should say. Never name a Python file like a module of the
   standard library (`typing.py` once broke every tool; a test now refuses it).

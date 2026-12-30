@@ -432,6 +432,45 @@ def two(tick):
         p = go("send", args=["Sam", MSG])["r"]; res.append([p.get("ordered", False), go("send", args=["--confirm", p["prepared"]])["r"]])
     return [res, list(gone)]
 on("used", lambda: [two(0), two(None)])
+def yes_once():
+    "a yes to the question, and the very same message prepared again"
+    told(); fresh(); a = go("send", args=["Sam", MSG])["r"]; spoken.answer(P.STATE, P.RAW)
+    return [bool(a.get("ask")), W.gate.take(a["prepared"], do="send")["text"], bool(go("send", args=["Sam", MSG])["r"].get("ask"))]
+on("yes once", yes_once)
+# what else they order in words: a call, a file, a forward, a message for later
+PLAN = os.path.join(P.STATE, "garden plan.pdf"); open(PLAN, "w").write("x")
+def also(words, cmd, *args, cs=("Sam", "Kim"), kind="Contact", signed=True, then=()):
+    told((2, words), *then)
+    if not signed:
+        f = os.path.join(P.RAW, datetime.date.today().isoformat() + ".jsonl"); line = json.loads(open(f, encoding="utf-8").readline()); line.pop("sig")
+        open(f, "w", encoding="utf-8").write(json.dumps(line) + "\n")
+    fresh({"text": "the boat leaves at nine", "at": "08:01", "tick": "Read"}); chats(*[(c, "Monday", "x") for c in cs]); page.kind = kind
+    r = go(cmd, args=[str(x) for x in args])["r"]
+    return ["ordered" if r.get("ordered") else "asked" if r.get("ask") else r, W.gate._ordered(json.load(open(W.gate.file, encoding="utf-8"))["what"])[0]]
+def later(words, at, said=(2026, 3, 4, 10, 30)):        # (a Wednesday)
+    t = datetime.datetime(*said).timestamp()
+    return W._Gate._is_timed(words, t, {"chat": "Sam", "text": MSG, "at": at})
+in5 = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 2 + 300)); in9h = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() + 32400))
+YES = {
+    "later": ("In five minutes, tell Sam that the parcel arrived", "schedule-send", "Sam", *MSG.split(), "--at", in5),
+    "call": ("Call Sam", "call", "Sam"), "call politely": ("Hey, can you please give Sam a call now?", "call", "Sam"), "video": ("Video call Sam", "call", "Sam", "--video"),
+    "file": ("Send Sam the file garden plan", "send-file", "Sam", PLAN), "file to": ("Please send the garden plan PDF to Sam", "send-file", "Sam", PLAN), "file, caption": ("Send Sam the garden plan saying here it is", "send-file", "Sam", PLAN, "--caption", "here it is"),
+    "forward": ("Forward the message about the boat from Kim to Sam", "forward", "Kim", "--message", "the boat", "--to", "Sam"),
+}
+NO = {
+    "another person": ("Call Kim", "call", "Sam"), "voice for video": ("Call Sam", "call", "Sam", "--video"), "video for voice": ("Video call Sam", "call", "Sam"), "not to call": ("Don't call Sam", "call", "Sam"), "whether to call": ("Should I call Sam?", "call", "Sam"),
+    "more in it": ("Call Sam a taxi", "call", "Sam"), "another file": ("Send Sam the file holiday plan", "send-file", "Sam", PLAN), "a file not named": ("Send Sam the file", "send-file", "Sam", PLAN), "a caption of its own": ("Send Sam the garden plan", "send-file", "Sam", PLAN, "--caption", "here it is"),
+    "the last one": ("Forward the last message from Kim to Sam", "forward", "Kim", "--message", "last", "--to", "Sam"), "to somebody else": ("Forward the message about the boat from Kim to Lee", "forward", "Kim", "--message", "the boat", "--to", "Sam"),
+    "another time": ("In ten minutes, tell Sam that the parcel arrived", "schedule-send", "Sam", *MSG.split(), "--at", in9h), "no time": ("Tell Sam that the parcel arrived", "schedule-send", "Sam", *MSG.split(), "--at", in9h),
+}
+on("ordered so", lambda: {k: also(*v) for k, v in YES.items()})
+on("not ordered so", lambda: {**{k: also(*v) for k, v in NO.items()}, "a group": also("Call Sam", "call", "Sam", kind="Group"), "two that fit": also("Call Sam", "call", "Sam", cs=("Sam", "Sam Kim")),
+    "taken back": also("Call Sam", "call", "Sam", then=((1, "No, wait"),)), "unsigned": also("Call Sam", "call", "Sam", signed=False)})
+on("times", lambda: [
+    [later(*x) for x in (("Tell Sam tomorrow at ten that the parcel arrived", "2026-03-05 10:00"), ("Tomorrow at 10:30 tell Sam the parcel arrived", "2026-03-05 10:30"), ("At 8 pm tell Sam the parcel arrived", "2026-03-04 20:00"),
+        ("Schedule a message to Sam for tonight at nine saying the parcel arrived", "2026-03-04 21:00"), ("At eight tell Sam the parcel arrived", "2026-03-04 20:00"), ("On Friday at 15:00 tell Sam the parcel arrived", "2026-03-06 15:00"), ("At three in the afternoon tell Sam the parcel arrived", "2026-03-04 15:00"))],
+    [later(*x) for x in (("Tell Sam tomorrow at ten that the parcel arrived", "2026-03-06 10:00"), ("Tell Sam tomorrow at three that the parcel arrived", "2026-03-05 03:00"), ("At eight tell Sam the parcel arrived", "2026-03-05 08:00"),
+        ("Tell Sam at ten the parcel arrived", "2026-03-05 10:00"), ("Tell Sam the parcel arrived tomorrow at ten", "2026-03-05 10:00"), ("Tomorrow tell Sam the parcel arrived", "2026-03-05 10:00"), ("Don't tell Sam tomorrow at ten that the parcel arrived", "2026-03-05 10:00"), ("Tomorrow at ten tell Kim the parcel arrived", "2026-03-05 10:00"))]])
 print(json.dumps(out))
 """
 
@@ -498,12 +537,17 @@ def run(check):
     ok("...said with the whole name", "surname said", yes("Sam Costa"), d)
     ok("...or with \"that\" before the message", "that", yes("Sam"), d)
     ok("...or a name with its accent", "accent said", yes("Jos\u00e9"), d)
+    ok("...or a name whose emoji they did not say, when no other chat fits it", "star unsaid", yes("Sam \u2b50"), d)
     ok("...or a question to pass on", "their question", yes("Sam"), d)
-    for what, name in (("a surname left unsaid", "surname unsaid"), ("an emoji left unsaid", "star unsaid"), ("a (You) left unsaid", "you unsaid"), ("him, Sam says", "him"), ("words between name and message", "words in between"),
+    for what, name in (("a surname left unsaid", "surname unsaid"), ("a (You) left unsaid", "you unsaid"), ("him, Sam says", "him"), ("words between name and message", "words in between"),
                        ("words after the message", "words after"), ("what Sam is to say to Kim", "to say"), ("Jose for Jos\u00e9", "accent"), ("a question mark they did not say", "a question made of it"), ("another surname", "surname of another"), ("two that fit", "two fit"), ("a word that is no name", "a filler word"), ("a chat with more to its name", "a group by its name"), ("a group", "a group"),
                        ("the words of one order with the name of another", "two orders"), ("other words than theirs", "words changed"), ("a don't", "a no"), ("a reply", "reply")):
         ok(f"...{what}: they are asked", name, asks, d)
     ok("whatsapp safe: an order sends one message, also when that one may only be out", "used", lambda v: all(r[0][0] is True and r[1][0] is False and "not answered" in err(r[1][1]) and g == ["the parcel arrived"] for r, g in v), d)
+    ok("whatsapp safe: one yes is for one message, also when the same one is prepared again", "yes once", lambda v: v == [True, "the parcel arrived", True], d)
+    ok("whatsapp safe: a call, a file, a forward or a message for later that they ordered in words is not asked again", "ordered so", lambda v: len(v) == 8 and all(x == ["ordered", True] for x in v.values()), d)
+    ok("...another person, file, kind or time, a group, two that fit, a no, or words that are not on record as theirs: they are asked", "not ordered so", lambda v: len(v) == 17 and all(x == ["asked", False] for x in v.values()), d)
+    ok("...and a time counts only as they said it, before the message", "times", lambda v: all(v[0]) and len(v[0]) == 7 and not any(v[1]), d)
     # d, e and the rest
     ok("whatsapp safe: two rules never share an id, and each writes to its own person", "rules", lambda v: v[0][0] != v[0][1] and v[1].get("sent_to") == "Sam Kim" == v[2])
     ok("whatsapp safe: a forward ticks exactly that name, and only if there is one", "forward", lambda v: all("no single chat" in err(r) and g == [] and k == [] for r, g, k in v[:4]) and v[4][2] == ["Kim"] and v[4][1] == ["forwarded on my way"])

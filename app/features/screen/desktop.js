@@ -149,7 +149,7 @@ module.exports = function desktop(J) {
     // (idle is shown as idle also while the PC has room to keep his models: he is then back at once, and his core stays)
     // he hears and can answer now: the core of the brain is that, and nothing else (27 Dec 2026: "no core = no ready")
     const ready = !bad && !waking && !rest;
-    return { muted, quiet: L.isQuiet(), down, ready, wakes, sleeps, back, nomic: listens && ear.lost && !ear.mic,
+    return { muted, quiet: L.isQuiet(true), down, ready, wakes, sleeps, back, nomic: listens && ear.lost && !ear.mic,
       // how near he is to falling idle by himself, and the mode they chose: the brain pales, the core is smaller or fuller
       tired: J.idleMode && J.idleMode.tired ? J.idleMode.tired() : 0, mode: J.settings && J.settings.resourceMode || 'auto', job: jobsRunning() > 0, full: fullScreenNow() };
   }

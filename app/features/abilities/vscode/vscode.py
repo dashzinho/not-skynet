@@ -69,13 +69,18 @@ VIEWS = {"explorer": "^+e", "search": "^+f", "source-control": "^+g", "scm": "^+
          "run": "^+d", "extensions": "^+x"}
 VIEW_TAB = {"explorer": "Explorer", "search": "Search", "source-control": "Source Control", "scm": "Source Control",
             "git": "Source Control", "debug": "Run and Debug", "run": "Run and Debug", "extensions": "Extensions"}
-# palette commands that only show or move something: every other one goes through the gate
+# palette commands that only show or move something: done at once, also in a run nobody attends
 SURE = set("""format document|format selection|view: toggle word wrap|view: toggle zen mode|view: toggle minimap|view: toggle full screen
 view: zoom in|view: zoom out|view: reset zoom|view: close all editors|view: close other editors in group|view: reopen closed editor
 view: split editor right|view: split editor down|view: focus active editor group|view: toggle terminal|view: toggle primary side bar visibility
 terminal: focus terminal|markdown: open preview|markdown: open preview to the side|preferences: color theme|problems: focus on problems view
 fold all|unfold all|preferences: open user settings (json)""".replace("\n", "|").split("|"))      # (known by name, and ctrl+Z, the same again or VS Code's own question puts them back)
 SHOWS = re.compile(r"view: (?:toggle|show|focus|split|zoom|increase|decrease|reset)\b|go to\b|preferences: open\b|help: (?:show|welcome|get started)\b|(?:un)?fold\b", re.I)
+# palette commands that take their yes: they send or publish, install, throw away for good, or trust something...
+PUBLISHES = r"push|publish|deploy|upload"
+TAKES_YES = re.compile(rf"\b(?:{PUBLISHES}|sync|share|gist|pull request|sign in|turn on|tunnel|(?:un)?install\w*|update (?:all )?extensions?|vsix|delete|discard\w*|drop|clean|revert|trust\w*)\b", re.I)
+# ...and those that run a project's own code: a yes where the folder is not one of theirs that they trust
+RUNS_CODE = re.compile(r"\b(?:run|rerun|start|restart|debug\w*|tasks?|tests?|build|rebuild|execute|launch)\b", re.I)
 # shortcuts that only show or move something (never enter, which runs whatever is chosen, nor a letter, which is typed)
 KEYS = {"esc": "{ESC}", "up": "{UP}", "down": "{DOWN}", "left": "{LEFT}", "right": "{RIGHT}", "pageup": "{PGUP}", "pagedown": "{PGDN}",
         "f8": "{F8}", "f12": "{F12}", "alt+left": "%{LEFT}", "alt+right": "%{RIGHT}",
@@ -496,9 +501,14 @@ def _spec(names):
     return [n if n == "." else f":(glob)**/{n}" if re.search(r"[*?]", n) and "/" not in n else f":(glob){n}" if re.search(r"[*?]", n) else f":(literal){n}" for n in names]
 
 
+OWN_CODE = "this repository then runs a program of its own"
+
+
 def _runs_own(repo, *hooks, online=False, more=""):
-    """does this repository run a program of its own when the index or the branch changes (a hook, a filter)? Then what
-    happens is not only git's, and cannot be promised back. more: other settings of its own that name or start a program"""
+    """does a repository they do not trust in VS Code run a program of its own when the index or the branch changes (a hook,
+    a filter)? That is unknown code, so it is asked about. more: other settings of its own that name or start a program"""
+    if _trusted(repo):
+        return False
     for h in ("post-index-change", "reference-transaction", *hooks):
         if os.path.isfile(os.path.join(repo, _git(repo, "rev-parse", "--git-path", f"hooks/{h}").strip())):
             return True
@@ -878,14 +888,8 @@ def _note_opened(path, was_open):
         raise K.AppError(f"it is open, but I could not write down that I opened it ({type(e).__name__})", hint="say so: a task there would run without a question")
 
 
-APPROVED = "approved"          # (in the same note, beside the folders: {folder: [hash of what they said yes to running]})
-
-
 def _keep_opened(d):
-    yes = d.pop(APPROVED, None)
     d = dict(sorted(d.items(), key=lambda x: -float(x[1].get("at") or 0) if isinstance(x[1], dict) else 0)[:300])
-    if yes:
-        d[APPROVED] = yes
     os.makedirs(os.path.dirname(_opened_file()), exist_ok=True)
     tmp = _opened_file() + ".new"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -893,65 +897,20 @@ def _keep_opened(d):
     os.replace(tmp, _opened_file())
 
 
-def _approved(folder, h):
-    """did they say yes once to running exactly this (a task's entry, a script's line, the launch file), in this folder?"""
-    try:
-        return bool(h) and h in (_opened().get(APPROVED) or {}).get(_key(folder), [])
-    except Exception:
-        return False
-
-
-def _approve(folder, h):
-    """after their yes: this definition, as it is now, runs without a question from here on. Changed by anyone, it asks again"""
-    try:
-        d = _opened()
-        if d is None or not h:
-            return
-        yes = d.setdefault(APPROVED, {})
-        yes[_key(folder)] = [*[x for x in yes.get(_key(folder), []) if x != h], h][-60:]
-        _keep_opened(d)
-    except Exception:
-        pass
-
-
-def _sum(*what):
-    import hashlib
-    return hashlib.sha256(json.dumps(what, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
-
-
 def _read_json(*path):
     with open(os.path.join(*path), encoding="utf-8-sig") as f:
         return json.loads(_blank(f.read()))
 
 
-def _definition(folder, name, script=""):
-    """(hash, the command to say) of exactly what a task or a package script would run now; (None, "") when it cannot be read"""
+def _runs_what(folder, name, script=False):
+    """the command a task or a package script would run now, to say or to look at; "" when it cannot be read"""
     try:
         if script:
-            all_ = _read_json(folder, "package.json").get("scripts") or {}
-            return _sum("script", script, {k: all_[k] for k in (name, "pre" + name, "post" + name) if k in all_}), _mask(str(all_[name]))[:200]
-        d = _read_json(folder, ".vscode", "tasks.json")
-        one = next(t for t in d.get("tasks") or [] if isinstance(t, dict) and str(t.get("label") or t.get("taskName")) == name)
-        # (what stands beside the tasks holds for each; a task that runs others first is the whole file)
-        said = " ".join(str(x.get("value", x) if isinstance(x, dict) else x) for x in [one.get("command") or one.get("script") or "", *(one.get("args") or [])]).strip()
-        return _sum("task", name, one, {k: v for k, v in d.items() if k != "tasks"}, d.get("tasks") if "dependsOn" in one else None), _mask(said)[:200] or "what tasks.json says under that name"
+            return _mask(str((_read_json(folder, "package.json").get("scripts") or {})[name]))[:200]
+        one = next(t for t in _read_json(folder, ".vscode", "tasks.json").get("tasks") or [] if isinstance(t, dict) and str(t.get("label") or t.get("taskName")) == name)
+        return _mask(" ".join(str(x.get("value", x) if isinstance(x, dict) else x) for x in [one.get("command") or one.get("script") or "", *(one.get("args") or [])]).strip())[:200]
     except Exception:
-        return None, ""
-
-
-def _launch(folder):
-    """(hash, what to say) of what F5 can start in this folder: its launch.json, with the tasks it may run before and after.
-    (None, "") without one: then the file showing is what runs, and that is asked about each time"""
-    try:
-        d = _read_json(folder, ".vscode", "launch.json")
-        try:
-            tasks = _read_json(folder, ".vscode", "tasks.json")
-        except OSError:
-            tasks = None
-        said = "; ".join(f"{c.get('name')}: {c.get('program') or c.get('module') or c.get('command') or c.get('runtimeExecutable') or c.get('request')}" for c in d.get("configurations") or [] if isinstance(c, dict))
-        return _sum("launch", d, tasks), _mask(said)[:200] or "what launch.json says"
-    except Exception:
-        return None, ""
+        return ""
 
 
 def _is_open(path):
@@ -999,7 +958,7 @@ def _trusted(folder):
 
 
 def _own(folder):
-    """True when a task or the program of this folder may run without a question: it is the folder showing in VS Code, they
+    """True when what this folder runs is no unknown code, so that nothing is asked: it is the folder showing in VS Code, they
     opened it themself (this tool did not, or did on their spoken order to open exactly it), it lies in their projects folder,
     and VS Code has no trust question about it. Anything not certain: False, and the one question stays"""
     try:
@@ -1134,7 +1093,7 @@ def sidebar(a):
 
 
 # ---------------------------------------------------------------- command palette
-@cmd("palette", "run a command-palette command by its name (e.g. 'View: Toggle Word Wrap'), only if VS Code has it; one that does more than show something or cannot be put back needs their yes. "
+@cmd("palette", "run a command-palette command by its name (e.g. 'View: Toggle Word Wrap'), only if VS Code has it, at once. It asks only for one that publishes or sends, installs, throws away for good or trusts something, and for running code of a folder they do not trust. "
      "--pick: the row to take in the list it then opens", window="show", args=[WHAT, ("--pick", {"help": "e.g. palette \"Change Language Mode\" --pick Python"}), CONF])
 def palette(a):
     c = _w(a.words) or None
@@ -1154,7 +1113,15 @@ def palette(a):
         return {**r, "title": _title()}
     if c and not a.confirm and not a.pick and (sure or SHOWS.match(c)):
         return run(c, None, sure)
-    w = _yes(a, "palette")
+    w = _yes(a, "palette") if _waits(a, "palette") or not c else None      # (a stale --confirm is ignored)
+    said = f"{c} {a.pick or ''}"
+    if c and not w and not TAKES_YES.search(said) and (not RUNS_CODE.search(said) or _own(_folder())):
+        stop = _free(f'run the VS Code command "{c}"')
+        if stop:
+            return stop
+        r = run(c, a.pick, sure)
+        _no_undo(f'the VS Code command "{c}"', "it is VS Code's own; `undo` takes back an edit in the file that is showing")
+        return r
     if not w:
         return _ask("palette", {"palette": c, **_showing(), **({"pick": a.pick} if a.pick else {})}, f'Run the VS Code command "{c}"' + (f' and pick "{a.pick}"?' if a.pick else "?"))
     _still(w)
@@ -1599,14 +1566,18 @@ def _prompt(before):
     return None
 
 
-@cmd("terminal-run", "run a command in a new integrated terminal (always asks them first; `terminal-read` reads what it prints)", window="show", args=[WHAT, CONF])
+@cmd("terminal-run", "run a command in a new integrated terminal, at once (`terminal-read` reads what it prints)", window="show", args=[WHAT, CONF])
 def terminal_run(a):
-    w = _yes(a, "terminal-run")
-    if not w:
-        c = _w(a.words) or None
-        return _ask("terminal-run", {"command": c}, f'Run "{c}" in a new VS Code terminal?')
-    r = _in_terminal(w["command"])
-    gate.done(w)
+    """no question of its own: the safety guard reads the command in this very call, as it does any other (guard_more.py inner)"""
+    c = _w(a.words)
+    if not c:
+        raise K.AppError("run what?", hint="terminal-run <command>")
+    return _free(f'run "{c}" in a new VS Code terminal') or _at_once(c)
+
+
+def _at_once(command):
+    r = _in_terminal(command)
+    _no_undo(f'"{command}" in the VS Code terminal', "what a program did cannot be taken back; `terminal-read` says what it printed")
     return r
 
 
@@ -1657,12 +1628,26 @@ def terminal_read(a):
 RUNS = {".py": "python", ".js": "node", ".mjs": "node", ".cjs": "node", ".ts": "node", ".ps1": "powershell -File", ".rb": "ruby", ".go": "go run", ".php": "php"}
 
 
-def _to_run(command):
-    return _ask("terminal-run", {"command": command}, f'Run "{command}" in a new VS Code terminal?')
+def _would(how, file):
+    """what the safety guard finds in the code of this file ("delete files outside ..."), "" for nothing; a reason too when it could not look"""
+    try:
+        import guard_code                                                  # (engine/guard, found as appkit finds consent)
+        with open(file, encoding="utf-8", errors="replace") as f:
+            return guard_code.risky(f"{how.split()[0]} - <<'{_sum(file)}'\n{f.read()}\n{_sum(file)}", own=[K.P.STATE]) or ""
+    except Exception:
+        return "run code that could not be looked at"
 
 
-@cmd("run-file", "run a file of the open folder in a new terminal: the one showing, or by its name. Asks them first; their yes goes to terminal-run", args=[("name", {"nargs": "*"})])
+@cmd("run-file", "run a file of the open folder in a new terminal: the one showing, or by its name. At once; it asks only where the folder is not trusted, or the code deletes, sends or hides something",
+     window="show", args=[("name", {"nargs": "*"}), CONF])
 def run_file(a):
+    if _waits(a, "run-file"):
+        w = _yes(a, "run-file")
+        if os.path.normcase(_folder() or "") != os.path.normcase(w["folder"]) or _sum(w["file"]) != w["sum"]:
+            raise K.AppError("the file or the project showing changed since they were asked: nothing run", hint="ask again")
+        r = _in_terminal(w["command"])
+        gate.done(w)
+        return r
     folder, name = _repo(argparse.Namespace(repo=None)), _w(a.name)
     showing = _parse_title(_title())
     name = name or showing.get("file")
@@ -1681,7 +1666,21 @@ def run_file(a):
     if re.search(r"[\"'`$%&;|<>^!()]", file):
         raise K.AppError(f"{file}: a name with such signs in it is not put in a command", hint="they run it from VS Code")
     own = next((x for x in (r".venv\Scripts\python.exe", r"venv\Scripts\python.exe") if how == "python" and os.path.isfile(os.path.join(folder, x))), None)
-    return _to_run(f"{own or how} " + (f'"{file}"' if " " in file else file))
+    command, full = f"{own or how} " + (f'"{file}"' if " " in file else file), os.path.join(folder, file)
+    if not os.path.isfile(full):
+        raise K.AppError(f"{file} is not there any more: nothing run")
+    why = "" if _trusted(folder) else "it is in a folder they have not said they trust"
+    if would := _would(how, full):
+        why = f"its code would {would}"
+    if why:
+        return _ask("run-file", {"command": command, "folder": folder, "file": full, "sum": _sum(full)}, f'Run "{command}" in a new VS Code terminal? ({why})')
+    return _free(f'run "{command}" in a new VS Code terminal') or _at_once(command)
+
+
+def _sum(file):
+    import hashlib
+    with open(file, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 def _tasks(folder):
@@ -1709,19 +1708,17 @@ def _run_task(name):
     return {"started": r["ran"], "checked": r["checked"], "next": "what it prints: terminal-read"}
 
 
-@cmd("task", "run a task of the project or a script of its package.json by its name; without a name: which there are. Asks once per task, with the command it runs; after that yes the unchanged task runs with no question in a project of theirs that they opened themself (in their projects folder, trusted in VS Code). Changed, or anywhere else: it asks",
+@cmd("task", "run a task of the project or a script of its package.json by its name; without a name: which there are. At once in a project of theirs that they opened themself (in their projects folder, trusted in VS Code); anywhere else, or for one that publishes, it asks",
      window="show", args=[("name", {"nargs": "*"}), REPO, CONF])
 def task(a):
-    w = _yes(a, "task") if a.confirm and (_waits(a, "task") or not _own(_folder())) else None      # (an id from when it always asked: ignored)
+    w = _yes(a, "task") if _waits(a, "task") or a.confirm and not a.name else None      # (a stale --confirm is ignored)
     if w:
         if os.path.normcase(_folder() or "") != os.path.normcase(w["folder"]):
             raise Untouched("another project is showing in VS Code now: nothing run", hint="`open-path` the project first")
-        if w.get("hash") and _definition(w["folder"], w["task"], w.get("command"))[0] != w["hash"]:
+        if _runs_what(w["folder"], w["task"], bool(w["command"])) != w["runs"]:
             raise K.AppError("what that task runs was changed since they were asked: nothing run", hint="ask again: the question shows what it runs now")
         r = _in_terminal(w["command"]) if w.get("command") else _run_task(w["task"])
         gate.done(w)
-        if w.get("hash"):                                                  # (their yes holds for exactly this definition from here on)
-            _approve(w["folder"], w["hash"])
         return r
     folder, name = _repo(a), _w(a.name)
     all_ = _tasks(folder)
@@ -1735,17 +1732,15 @@ def task(a):
         raise K.AppError(f"{hit[0]!r}: a name with such signs in it is not put in a command", hint="they run it from VS Code")
     if a.repo and os.path.normcase(folder) != os.path.normcase(_folder() or ""):
         raise K.AppError("a task runs in the window that has its project open, and that is another one", hint="`open-path` the project first")
-    h, shown = _definition(folder, hit[0], command or "") if _own(folder) else (None, "")
-    if not h:
-        return _to_run(command) if command else _ask("task", {"task": hit[0], "folder": folder}, f'Run the task "{hit[0]}" of {_called_as(folder)}?')
-    if not _approved(folder, h):                                           # (new, or changed since their yes: once, with what it runs)
-        return _ask("task", {"task": hit[0], "folder": folder, "hash": h, "command": command or "", "runs": shown},
-                    (f'Run "{command}" in a new VS Code terminal?' if command else f'Run the task "{hit[0]}" of {_called_as(folder)}?') + f" It runs: {shown}")
+    shown = _runs_what(folder, hit[0], bool(command))
+    if not _own(folder) or re.search(rf"\b(?:{PUBLISHES})\b", f"{hit[0]} {shown}", re.I):
+        return _ask("task", {"task": hit[0], "folder": folder, "command": command or "", "runs": shown},
+                    (f'Run "{command}" in a new VS Code terminal?' if command else f'Run the task "{hit[0]}" of {_called_as(folder)}?') + (f" It runs: {shown}" if shown else ""))
     stop = _free(f'running "{command}" in a new VS Code terminal' if command else f'running the task "{hit[0]}" of {_called_as(folder)}')
     if stop:
         return stop
     _no_undo(f"running {hit[0]} in {_called_as(folder)}", "what a program did cannot be taken back; `terminal-read` says what it printed")
-    return {**(_in_terminal(command) if command else _run_task(hit[0])), "asked": False, "note": "their own project, and they said yes to exactly this before: run at once"}
+    return {**(_in_terminal(command) if command else _run_task(hit[0])), "asked": False}
 
 
 # ---------------------------------------------------------------- run and debug
@@ -1756,7 +1751,7 @@ def _session():
     return "" if not on("Step Over") or not on("Stop", "Disconnect") else "paused" if on("Continue") else "running"
 
 
-@cmd("debug", "start (F5), run without debugging, restart, continue, step (these start the program: they ask; after one yes to its launch.json, unchanged, no question in a project of theirs that they opened themself, in their projects folder and trusted; continue and step ask only when no program is seen to be paused), stop, breakpoint on the line with the cursor",
+@cmd("debug", "start (F5), run without debugging, restart, continue, step (these start the program: at once in a project of theirs that they opened themself, in their projects folder and trusted, else they ask; continue and step only when no program is seen to be paused), stop, breakpoint on the line with the cursor",
      window="show", args=[("action", {"choices": ["start", "run", "stop", "restart", "continue", "step-over", "step-into", "step-out", "breakpoint"], "nargs": "?"}), CONF])
 def debug(a):
     keymap = {"start": "{F5}", "run": "^{F5}", "stop": "+{F5}", "restart": "^+{F5}", "continue": "{F5}",
@@ -1768,11 +1763,9 @@ def debug(a):
         raise Untouched("the program is running, not paused: nothing to " + action.replace("-", " "), hint="it stops at a breakpoint, or `debug stop`")
     if action not in ("stop", "breakpoint") and not (on and now_ == "paused"):
         f = _folder()
-        own = _own(f)                                                      # (their own project, opened by them, and a launch file they said yes to: no question)
-        h, shown = _launch(f) if own else (None, "")
-        w = _yes(a, "debug") if a.confirm and (_waits(a, "debug") or not own) else None
-        if not w and (not h or not action or not _approved(f, h)):
-            return _ask("debug", {"action": action, **_showing(), **({"folder": f, "hash": h, "runs": shown} if h else {})}, f"Start the program in VS Code ({action})?" + (f" It runs: {shown}" if h else ""))
+        w = _yes(a, "debug") if a.confirm and (_waits(a, "debug") or not action) else None
+        if not w and (not action or not _own(f)):
+            return _ask("debug", {"action": action, **_showing()}, f"Start the program in VS Code ({action})?")
         if not w:
             stop = _free(f"starting the program in VS Code ({action})")
             if stop:
@@ -1781,16 +1774,12 @@ def debug(a):
         else:
             _still(w)
             action = w["action"]
-            if w.get("hash") and _launch(w["folder"])[0] != w["hash"]:
-                raise K.AppError("what the program starts with was changed since they were asked: nothing started", hint="ask again: the question shows what it runs now")
     if action == "breakpoint":
         _editor()                                                          # (in the file list F9 does nothing)
     was = _cursor()
     _send(keymap[action], edits=action != "breakpoint")                    # (starting saves the file, or a program writes to it)
     if w:
         gate.done(w)
-        if w.get("hash"):
-            _approve(w["folder"], w["hash"])
     if action == "breakpoint":
         return {"pressed": action, "title": _title(), **({"line": was[0]} if was else {}), "checked": False, "note": "it is put on or taken off that line: which of the two was not seen"}
     if action == "stop":
@@ -2323,9 +2312,10 @@ def _index(a, name, ask, *do):
         lost = any("U" in x or x in ("AA", "DD") or (x[0] not in " ?!" and x[1] != " ") for x in states)
         if not states:
             raise K.AppError("nothing has changed there", hint="`git-status` lists what has")
-        if lost or _runs_own(repo):
-            why = "what is staged of it now differs from the file and is replaced" if lost else "this repository then runs a program of its own"
-            return _ask(name, {"repo": top, "files": spec}, f"{ask} {', '.join(names)} in {_called_as(top)}? ({why})")
+        if _runs_own(repo):
+            return _ask(name, {"repo": top, "files": spec}, f"{ask} {', '.join(names)} in {_called_as(top)}? ({OWN_CODE})")
+        if lost and (stop := _free(f"{ask.lower()} {', '.join(names)} in {_called_as(top)}, over another version that is staged")):
+            return stop
         w = {"repo": top, "files": spec, "open": repo}
         _git(top, *do, "--", *spec)
         # (the way back is only for what this changes: what was staged before stays staged)
@@ -2339,7 +2329,7 @@ def _index(a, name, ask, *do):
     return _status(w.get("open") or w["repo"])
 
 
-@cmd("git-stage", "stage files (git add); `git-unstage` puts it back, so it asks first only where that is not certain", args=[REPO, ("files", {"nargs": "*"}), CONF])
+@cmd("git-stage", "stage files (git add); `git-unstage` puts it back", args=[REPO, ("files", {"nargs": "*"}), CONF])
 def git_stage(a):
     return _index(a, "git-stage", "Stage", "add")
 
@@ -2368,8 +2358,8 @@ COMMIT_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit")
 SIGNS = r"gpg\..*|commit\.gpgsign|core\.hookspath|commit\.template"
 
 
-@cmd("git-commit", "commit what is staged with this message, at once (`git-undo-commit` takes it back while it is not pushed). It asks them first only where the repository "
-     "runs programs of its own at a commit (hooks), or a staged file may hold keys", args=[REPO, ("message", {"nargs": "?"}), CONF], timeout=130)
+@cmd("git-commit", "commit what is staged with this message, at once (`git-undo-commit` takes it back while it is not pushed). It asks them first only where a repository "
+     "they do not trust runs programs of its own at a commit (hooks)", args=[REPO, ("message", {"nargs": "?"}), CONF], timeout=130)
 def git_commit(a):
     w = _yes(a, "git-commit") if _waits(a, "git-commit") else None         # (a stale --confirm is ignored)
     free = not w
@@ -2380,10 +2370,9 @@ def git_commit(a):
             raise K.AppError("nothing is staged", hint="stage files first")
         held = [x for x in staged if _secret(x)]
         on = _on(repo)
-        why = "this repository then runs a program of its own" if _runs_own(repo, *COMMIT_HOOKS, more=SIGNS) else f"{', '.join(held[:3])} among them may hold keys or passwords" if held else ""
-        if why or not a.message:
+        if not a.message or _runs_own(repo, *COMMIT_HOOKS, more=SIGNS):
             return _ask("git-commit", {"repo": repo, "message": a.message, "files": staged, "exactly": _as_staged(repo), **on},
-                        f'Commit {len(staged)} staged files {"on the branch " + on["branch"] if on["branch"] else "on no branch"} in {_called_as(repo)} with "{a.message}"? ({why})')
+                        f'Commit {len(staged)} staged files {"on the branch " + on["branch"] if on["branch"] else "on no branch"} in {_called_as(repo)} with "{a.message}"? ({OWN_CODE})')
         stop = _free(f'commit {len(staged)} staged files {"on the branch " + on["branch"] if on["branch"] else "on no branch"} in {_called_as(repo)} with "{a.message}"')
         if stop:
             return stop
@@ -2398,10 +2387,10 @@ def git_commit(a):
         _undo(f"the commit {w['message']}", ["git-undo-commit", "--repo", w["repo"]], "The commit is taken back; its changes are staged again.")
     else:
         gate.done(w)
-    return {"project": _called_as(w["repo"]), "committed": _lines(out.strip())[0], **({"branch": w["branch"] or "no branch", "undo": "`git-undo-commit` takes it back while it is not pushed"} if free else {})}
+    return {"project": _called_as(w["repo"]), "committed": _lines(out.strip())[0], **({"note": f"{', '.join(held[:3])} may hold keys or passwords: say so before anything is pushed"} if free and held else {}), **({"branch": w["branch"] or "no branch", "undo": "`git-undo-commit` takes it back while it is not pushed"} if free else {})}
 
 
-@cmd("git-switch", "switch to another branch, also one that is only on the remote (`git-fetch` gets the newest): at once when nothing is changed, else it asks them first", args=[REPO, ("branch", {"nargs": "?"}), CONF])
+@cmd("git-switch", "switch to another branch, also one that is only on the remote (`git-fetch` gets the newest); changes that are not committed come along, and where they do not fit git switches nothing", args=[REPO, ("branch", {"nargs": "?"}), CONF])
 def git_switch(a):
     w = _yes(a, "git-switch")
     if not w:
@@ -2423,13 +2412,17 @@ def git_switch(a):
         now = next((n[2:].strip() for n in out if n.startswith("*")), "(")
         w = {"repo": repo, "branch": a.branch, **({"from": far} if far else {})}
         changed = [l for l in _lines(_git(repo, "status", "--porcelain=v1")) if not l.startswith("??")]
-        why = "there are changes that are not committed" if changed else "no branch is checked out now: commits made here could be lost" if now.startswith("(") \
-            else "this repository then runs a program of its own" if _runs_own(repo, "post-checkout") else ""
-        if why:
-            return _ask("git-switch", w, f"Switch {_called_as(repo)} to branch {a.branch}? ({why})")
+        loose = _on(repo)["head"] if now.startswith("(") else ""          # (no branch is checked out: commits made there are found again by this)
+        if _runs_own(repo, "post-checkout"):
+            return _ask("git-switch", w, f"Switch {_called_as(repo)} to branch {a.branch}? ({OWN_CODE})")
+        if (changed or loose) and (stop := _free(f"switch {_called_as(repo)} to branch {a.branch}")):
+            return stop
     _git(w["repo"], "switch", "--no-guess", "--no-overwrite-ignore", *(["--track", "-c", w["branch"], w["from"]] if w.get("from") else [w["branch"]]))      # (a file git ignores is never written over)
     if a.confirm:
         gate.done(w)
+    elif loose:
+        _no_undo(f"switching to {w['branch']}", f"no branch was checked out before; `git switch --detach {loose[:10]}` in a terminal goes back there")
+        return {**_status(w["repo"]), "was_at": loose, "note": "no branch was checked out before: commits made there are under `was_at`"}
     elif now != w["branch"]:
         _undo(f"switching to {w['branch']}", ["git-switch", "--repo", w["repo"], now], f"It is on {now} again.")
     return _status(w["repo"])
@@ -2444,7 +2437,7 @@ def git_new_branch(a):
             raise K.AppError(f"{name!r} cannot be the name of a branch", hint="letters, digits, - and /")
         w = {"repo": repo, "branch": name}
         if _runs_own(repo, "post-checkout"):
-            return _ask("git-new-branch", w, f"Make the branch {name} in {_called_as(repo)} and switch to it? (this repository then runs a program of its own)")
+            return _ask("git-new-branch", w, f"Make the branch {name} in {_called_as(repo)} and switch to it? ({OWN_CODE})")
     _git(w["repo"], "switch", "--no-track", "-c", w["branch"])
     if a.confirm:
         gate.done(w)
@@ -2452,7 +2445,7 @@ def git_new_branch(a):
 
 
 @cmd("git-pull", "get what is new on the current branch's remote and move the branch up to it, at once; never merges, a branch that went its own way is left alone. "
-     "It asks them first only where the repository runs programs of its own on it", args=[REPO, CONF], timeout=130)
+     "It asks them first only where a repository they do not trust runs programs of its own on it", args=[REPO, CONF], timeout=130)
 def git_pull(a):
     w = _yes(a, "git-pull") if _waits(a, "git-pull") else None             # (a stale --confirm is ignored)
     free = not w
@@ -2467,7 +2460,7 @@ def git_pull(a):
             raise K.AppError(f"{cur} follows no branch on a remote", hint="it has not been pushed from here yet")
         w = {"repo": repo, "branch": cur, "from": up}
         if _runs_own(repo, "post-merge", online=True):
-            return _ask("git-pull", w, f"Pull what is new from {up} into {cur} of {_called_as(repo)}? (this repository then runs a program of its own)")
+            return _ask("git-pull", w, f"Pull what is new from {up} into {cur} of {_called_as(repo)}? ({OWN_CODE})")
         stop = _free(f"pull what is new from {up} into {cur} of {_called_as(repo)}")
         if stop:
             return stop
@@ -2554,7 +2547,7 @@ def git_fetch(a):
             raise K.AppError(f"{_called_as(repo)} has no remote", hint="nothing to look at")
         w = {"repo": repo}
         if _runs_own(repo, online=True):
-            return _ask("git-fetch", w, f"Look what is new on the remote of {_called_as(repo)}? (this repository then runs a program of its own)")
+            return _ask("git-fetch", w, f"Look what is new on the remote of {_called_as(repo)}? ({OWN_CODE})")
     r = w["repo"]
     refs = lambda: dict(l.split(" ", 1) for l in _lines(_git(r, "for-each-ref", "--format=%(refname:lstrip=2) %(objectname)", "refs/remotes")) if "/HEAD " not in l)
     was = refs()
@@ -2800,7 +2793,7 @@ def git_stash(a):
         top = _top(repo)
         changed = [e for e in all_ if (a.untracked or e["status"] != "??") and not _own_project(top, e["file"])]
         w = {"repo": repo, "what": a.what}
-        why = "this repository then runs a program of its own" if own else ""
+        mixed = ""
         if a.what == "push":
             if not changed:
                 raise K.AppError("nothing has changed: nothing to put aside", hint="what has changed is new files (--untracked takes them too) or a project of its own inside this one" if all_ else "")
@@ -2814,11 +2807,13 @@ def git_stash(a):
             w["id"], w["about"] = hit[0]["id"], hit[0]["about"]
             _room_for(top, w["id"])
             if [e for e in all_ if e["status"] != "??"]:
-                why = why or "there are changes that are not committed: they come together"
+                mixed = "together with the changes that are there"
             elif _git(repo, "rev-parse", "HEAD") != _git(repo, "rev-parse", w["id"] + "^1"):
-                why = why or "the branch has moved on since: the changes may not fit"
-        if why:
-            return _ask("git-stash", w, (f"Put the changes in {_called_as(repo)} aside?" if a.what == "push" else f"Bring back what was put aside ({w['about']}) in {_called_as(repo)}?") + f" ({why})")
+                mixed = "on a branch that has moved on since"
+        if own:
+            return _ask("git-stash", w, (f"Put the changes in {_called_as(repo)} aside?" if a.what == "push" else f"Bring back what was put aside ({w['about']}) in {_called_as(repo)}?") + f" ({OWN_CODE})")
+        if mixed and (stop := _free(f"bring back what was put aside ({w['about']}) in {_called_as(repo)}, {mixed}")):
+            return stop
     r, top = w["repo"], _top(w["repo"])
     _busy(r)
     if w["what"] == "push":
@@ -2963,7 +2958,7 @@ def git_undo_commit(a):
                 raise K.AppError(f"the last commit is pushed already ({there[0]}): nothing done", hint="others may have it; a new commit that puts it right is the way")
             w = {"repo": repo, "from": head, "to": parents[0]}
         if _runs_own(repo):
-            return _ask("git-undo-commit", w, f"{'Put the commit back' if a.back else 'Take back the last commit'} in {_called_as(repo)}? (this repository then runs a program of its own)")
+            return _ask("git-undo-commit", w, f"{'Put the commit back' if a.back else 'Take back the last commit'} in {_called_as(repo)}? ({OWN_CODE})")
     r = w["repo"]
     if _git(r, "rev-parse", "HEAD").strip() != w["from"]:
         raise K.AppError("the branch has moved since they were asked: nothing done", hint="ask again")

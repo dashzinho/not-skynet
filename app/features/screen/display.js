@@ -748,7 +748,7 @@ module.exports = function display(J) {
     const pa = J.pendingAsk ? J.pendingAsk() : null;
     // (a long one keeps its end, and says what is left out: "... && del /s D:/photos" was cut off without a sign)
     const cut = (t) => (t.length <= 220 ? t : `${t.slice(0, 100)} … (${t.length - 180} more characters) … ${t.slice(-80)}`);
-    const ask = pa && pa.text ? { text: cut(pa.text), mins: pa.mins, at: pa.at } : null;
+    const ask = pa && pa.text ? { text: cut(pa.text), more: pa.shown ? cut(pa.shown) : '', mins: pa.mins, at: pa.at } : null;
     // finished, waiting in the queue for them (mind/tray.js): always on the stage, his own screen; by the desktop orb,
     // over their work, only as it comes in and while he is active (it can wait there for hours)
     const ready = (J.tray ? J.tray.shown() : []).filter((x) => onStage() || active || !x.mins).slice(0, 3);

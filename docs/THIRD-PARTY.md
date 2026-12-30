@@ -56,6 +56,7 @@ so that it is ready when you ask (`self/settings/prefetch.json` changes that); e
 |---|---|---|
 | [Open-Meteo](https://open-meteo.com) (forecast and place search) | `app/features/abilities/weather` | Data CC BY 4.0, credited on the weather card. The free service is for **non-commercial use**, under 10,000 calls a day |
 | [transport.opendata.ch](https://transport.opendata.ch) (Swiss timetable; source: opentransportdata.swiss) | `app/features/abilities/trains`, only with Switzerland as the country in the profile | Open data, credited on the trains card |
+| ESPN's public scoreboard (`site.api.espn.com`, no key) | `app/features/abilities/match`, only while a match is watched | Not a documented service, and ESPN's own terms of use apply: for personal use, and it can change or stop without notice |
 
 `app/features/abilities/spotify`, `app/features/abilities/vscode` and `app/features/abilities/whatsapp` drive the app you installed, under that app's own terms.
 WhatsApp's do not allow automated or bulk messaging and it can close an account for it: that ability is off until you

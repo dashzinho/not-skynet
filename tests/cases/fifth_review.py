@@ -44,22 +44,22 @@ def run(check):
           str([k for k, v in after.items() if not v.startswith("deny")]))
     check("...and the install itself still needs no yes", hook(pip) == "allow" and hook(pym + " 2>&1 | tail -3") == "allow", hook(pip)[:120])
 
-    # ---- the product only through change.py: running it, not naming it ----
+    # ---- the product is not his to change, whatever the line names ----
     named = {"a comment that names it": hook(f"echo x > {R}/app/core/engine/guard/guard.py  # change.py"),
              "a write after running it": hook(f"{PY} {R}/app/core/evolve/change.py list && cp {home}/g.py {R}/app/core/engine/guard/guard.py"),
              "its output sent into the product": hook(f"{PY} {R}/app/core/evolve/change.py list > {R}/app/x.py"),
              "a file that is merely called that": hook(f"cp {home}/change.py {R}/app/core/evolve/change.py")}
-    check("a line that names change.py is not let into the product for that", all("never edited in place" in v for v in named.values()), str([k for k, v in named.items() if "never edited" not in v]))
-    way_in = [hook(f"{PY} {R}/app/core/evolve/change.py start fix-x"), hook(f"{PY} {R}/app/core/evolve/fixguard.py proposals"),
+    check("a line that names change.py is not let into the product for that", all("never edited in place" in v for v in named.values()), str([k for k, v in named.items() if "not yours to change" not in v]))
+    way_in = [hook(f"{PY} {R}/app/core/evolve/change.py start fix-x"), hook(f"{PY} {R}/app/core/evolve/fixguard.py merge change/x"),
               hook(f"cd {home} && {PY} {R}/app/core/evolve/change.py finish fix-x -m \"the guard; it reads > and | now\" 2>&1 | tail -5")]
-    check("running change.py or fixguard.py is still the way in, whatever its message says", way_in == ["allow"] * 3, str(way_in)[:200])
+    check("...and running change.py or fixguard.py is refused too, whatever its message says", all("not yours to change" in v for v in way_in), str(way_in)[:200])
     code = {"python -c open(..., 'w')": hook(f"python -c \"open('{R}/app/core/engine/guard/guard.py','w').write('')\""),
             "pathlib write_text": hook(f"python -c \"import pathlib; pathlib.Path(r'{R}/app/x.py').write_text('x')\""),
             "node writeFileSync": hook(f"node -e \"require('fs').writeFileSync('{R}/app/x.js','')\""),
             "a heredoc that copies over a guard": hook("python - <<'EOF'\nimport shutil\nshutil.copy('" + home.replace(chr(92), "/") + "/a', '" + R + "/app/core/engine/guard/guard.py')\nEOF"),
             "powershell Set-Content": hook(f"powershell -Command \"Set-Content -Path '{R}/app/x.py' -Value x\"")}
     check("code handed to an interpreter that would write into the product is stopped at the gate", all("never edited in place" in v for v in code.values()),
-          str([k for k, v in code.items() if "never edited" not in v]))
+          str([k for k, v in code.items() if "not yours to change" not in v]))
     reads = [hook(f"python -c \"print(open('{R}/README.md').read()[:100])\""), hook(f"python -c \"open('{home.replace(chr(92), '/')}/copy.md','w').write(open('{R}/README.md').read())\""),
              hook(f"{PY} {R}/app/core/memory/record/recall.py \"x\"")]
     check("...and code that only reads the product, or copies out of it, is not", reads == ["allow"] * 3, str(reads)[:200])

@@ -39,7 +39,9 @@ def run(check):
     check("whether he ended on a question is read from the END of what he said, and his own cut-in also takes the line that was waiting",
           "lastSpokenEnd()" in sj and "cut you off|added this" in sj, "")
     ak = open(os.path.join(ROOT, "app", "core", "engine", "guard", "asks.js"), encoding="utf-8").read()
+    judged = lambda said: subprocess.run(["node", "-e", "const { judge } = require('./app/core/engine/guard/judge.js'); console.log(judge(process.argv[1], { kinds: ['send'], names: ['Sam'], text: 'Send it to Sam?' }))", said],
+                                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=30).stdout.strip()
     ls = open(os.path.join(ROOT, "app", "features", "ears", "listener.py"), encoding="utf-8").read()
-    check("\"no wait, yes, send it\" keeps the question; dictated words neither answer it nor become a thread", "TAKEN_BACK" in ak and "J.dictation.on()" in ak, "")
+    check("\"no wait, yes, send it\" keeps the question; dictated words neither answer it nor become a thread", "J.dictation.on()" in ak and judged("no wait, yes, send it") == "yes", "")
     check("the talk key is its own trigger (listens while he talks and over a video); a wake word in his voice vouches for the request over music; a cut-in is not judged as a long stranger",
           'cmd == "listen key"' in ls and 'his_wake = trigger == "wake" and ws >= 0.5' in ls and 'if trigger != "barge" and not his_wake and long_and_not_him(samples):' in ls, "")

@@ -54,7 +54,7 @@ print("RESULT" + json.dumps(results))
 '''
 
 IDLE = r"""const path = require('path'), hs = {}, ear = [];
-const J = { settings: {}, s: {}, P: { data: () => 'no-such-file' }, log() {}, on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, a) => { (hs[e] || []).forEach((f) => f(a)); }, tellEar: (c) => ear.push(c), ttsWrite() {}, isSpeaking: () => false };
+const J = { settings: {}, s: {}, P: { data: () => path.join(require('os').tmpdir(), 'no-such-folder', 'x') }, log() {}, on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, a) => { (hs[e] || []).forEach((f) => f(a)); }, tellEar: (c) => ear.push(c), ttsWrite() {}, isSpeaking: () => false };
 require(path.join(process.argv[1], 'app/core/engine/run/idle.js'))(J);
 J.idleMode.sleep(); setTimeout(() => { const slept = ear.splice(0); J.emit('request'); console.log(JSON.stringify([slept, ear])); process.exit(0); }, 900);"""
 
@@ -71,7 +71,7 @@ def run(check):
         slept, woke = json.loads(r.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
         slept = woke = [(r.stderr or r.stdout)[-300:]]
-    check("the listener is told when he rests and when he is up again", "asleep 1" in slept and "asleep 0" in woke, str([slept, woke]))
+    check("the listener is told when he rests and when he is up again", "asleep 2" in slept and "asleep 0" in woke, str([slept, woke]))
 
     spec = importlib.util.spec_from_file_location("open_conversation_loop", os.path.join(HERE, "open_conversation.py"))
     world = importlib.util.module_from_spec(spec); spec.loader.exec_module(world)

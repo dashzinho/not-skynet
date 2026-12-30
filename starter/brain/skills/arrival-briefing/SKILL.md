@@ -42,7 +42,7 @@ For a long report as well, write it first as its own page and put `<meta name="d
 ## Spoken reply
 Your reply is the overview's data-say, then each topic's data-say in order, then one real offer when there is a natural next step ("Want a reminder for the parcel tomorrow?"). Only the headline is said at first, with a question asking where to start; each topic's sentences are said when it is opened. Say numbers the way the page shows them (rounded is fine: "about twelve thousand francs" for CHF 12,480). No lists, no paths.
 ## Self-review
-Last, after everything they may have asked: run `{PY} {PRODUCT}/app/core/evolve/fixes.py waiting`. If it lists a fix, one short sentence: what goes wrong without the first one, that it is tested, and whether to keep it (the self-improve skill handles the answer). It is the only place that knows: never offer a fix from a note, a list of open problems or your memory, and say nothing of it when it lists none. If the review left a question for them (`{PY} {PRODUCT}/app/core/evolve/openitems.py due`, the ones marked needs_him), ask the first one, once.
+Last, after everything they may have asked: if the nightly review left a question for them (`{PY} {PRODUCT}/app/core/evolve/openitems.py due`, the ones marked needs_him), ask the first one, once.
 
 ## Make it theirs
 This is a starting point. When they say what they want in their briefing (markets, sport, news on a topic, a

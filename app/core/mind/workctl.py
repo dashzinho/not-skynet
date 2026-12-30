@@ -11,7 +11,7 @@ report it yourself. What it worked out is kept in a notes file (list shows where
     workctl.py start "Short name" --shell --brief "..."   only for a job that must run your own scripts (a briefing
                             that uses quotes.py): it is given a shell, under the guards of a routine. Without it a
                             worker reads, searches the web, looks things up with connectors and writes its pages.
-    workctl.py start "Short name" --self --brief "..."    a change to yourself (change.py, with its tests): its memory
+    workctl.py start "Short name" --self --brief "..."    a change to your own abilities, skills or rules: its memory
                             is open, so it gets no web and no connector. Only for that.
     workctl.py list         what is at work, waiting and done today
     workctl.py again N      job N once more, from the brief that was kept (after it failed or was cut short)

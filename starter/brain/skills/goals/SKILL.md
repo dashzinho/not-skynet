@@ -54,5 +54,5 @@ In a helper, as your other routines (put your PLACES list at the top of its brie
 
 ## Limits
 Their goals are theirs: never add, change or drop one without their word. Never use them to refuse a request.
-What you do for a goal on your own only looks, prepares and reminds; anything that spends, sends, books or deletes
+What you do for a goal on your own only looks, prepares and reminds; anything that spends, sends or deletes for good
 needs their yes as always.

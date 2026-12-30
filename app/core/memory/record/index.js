@@ -7,7 +7,7 @@
 //   and his own folders  plain markdown linked with [[note name]], each saying which raw entries it came from.
 //   index.md           every note in a line, written from the notes (noteindex.js) and carried into a session.
 //   tracking/          what he keeps track of for them, each file kept by its own tool (mind/*.py, routine/*.py).
-//   upkeep/            the brain's own bookkeeping: recall checks, health log, self-review, merged fixes.
+//   upkeep/            the brain's own bookkeeping: recall checks, health log, self-review.
 //
 // What he knows can be in a brain of its own instead (P.SHARED, engine/settings/paths.js). He reads that one and never writes in
 // it: it learns from the record by itself (app/features/sources/tools/not_skynet.py) and keeps itself in order. In his own folder he
@@ -53,7 +53,7 @@ const NOT_NOTE_FILES = new Set(['instructions.md', 'BRAIN.md', 'profile.md', 're
 // cloud routines (selfreview-latest.md at the top is where an older brain kept it). They are not in the list a
 // session carries; they stay in the brain, in index.md, and found by recall, as before.
 const BOOKKEEPING_DIRS = new Set(['upkeep', 'tracking', 'cloud-routines']);
-const BOOKKEEPING_FILES = new Set(['persona.md', 'selfreview-latest.md']);
+const BOOKKEEPING_FILES = new Set(['persona.md', 'rules.md', 'selfreview-latest.md']);
 // the pages of a brain of its own that are listed to him: the ones about them are their profile, the log goes with his journal
 const PAGES = ['people', 'organisations', 'projects', 'documents', 'topics', 'systems'];
 const bookkeeping = (rel) => BOOKKEEPING_FILES.has(rel) || BOOKKEEPING_DIRS.has(rel.split('/')[0]);
@@ -84,17 +84,17 @@ module.exports = function brain(J) {
   const BENCH_WAIT = 4 * 60e3;
   let benchUntil = 0;
   J.on('turn:end', () => { benchUntil = 0; });
-  // pressed: the Yes or No on the card of a waiting question, by the time it was asked (mind/requests.js: pressed). It is
-  // written with that mark, which engine/guard/consent.py reads; nothing else may carry it.
-  function logTurn(role, text, { pressed = 0 } = {}) {
+  // mark: these words answered the question that waited, what they were to it and which one it was ("yes AT H",
+  // engine/guard/asks.js). engine/guard/consent.py reads it; nothing said, typed or posted may carry it.
+  function logTurn(role, text, { mark = '' } = {}) {
     // (cut by character, not by half of one: a lone half broke the check of the signature, 10 Dec 2026)
     text = cut(String(text || '').trim(), 4000);
-    if (role === 'user') text = text.replace(/\[\s*pressed\b/gi, '[');
+    if (role === 'user') text = text.replace(/\[\s*(?:yes|no|but)\s+(?=[\d.])/gi, '[');
     if (!text) return null;
-    const plain = text; if (pressed) text = `[pressed ${pressed}] ${text}`;
+    const plain = text; if (mark) text = `[${mark}] ${text}`;
     // (posted to the app's /ask, not spoken or typed by them: recorded as such, and never a yes: engine/guard/consent.py)
-    const tap = role === 'user' && !pressed && J.s.viaTap && Date.now() - J.s.viaTap < 3000;
-    const api = tap || (role === 'user' && !pressed && J.s.viaApi && Date.now() - J.s.viaApi < 3000);
+    const tap = role === 'user' && !mark && J.s.viaTap && Date.now() - J.s.viaTap < 3000;
+    const api = tap || (role === 'user' && !mark && J.s.viaApi && Date.now() - J.s.viaApi < 3000);
     if (role === 'user') benchUntil = tap && J.s.viaBench && Date.now() - J.s.viaBench < 3000 ? Date.now() + BENCH_WAIT : 0;
     const bench = Date.now() < benchUntil;
     // (signed by this run of the app, with a key only it holds: a line added to the record by anything else is not

@@ -26,13 +26,12 @@ HIDDEN = re.compile(r"getattr\(\s*(?:os|shutil|pathlib|subprocess)\s*,|__import_
                     r"\b(?:exec|eval)\(\s*(?:base64|codecs|bytes|zlib|compile|__import__|requests|urllib|urlopen)|"
                     r"(?:iex|Invoke-Expression)\b[^\n]*(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString|DownloadFile|FromBase64String)|"
                     r"(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod|DownloadString)\b[^\n]*\|\s*(?:iex|Invoke-Expression)", re.I)
-REGISTRY = re.compile(r"winreg\.(?:SetValue|SetValueEx|CreateKey|CreateKeyEx|DeleteKey|DeleteValue)")
 # shell commands written inside code only matter when the code runs a shell (a print or a comment that mentions
-# "Stop-Process" is just text)
+# "git push" is just text)
 RUNS_SHELL = re.compile(r"\bsubprocess\b|os\.(?:system|popen|startfile)|child_process|execSync|spawnSync|\bspawn\(|\bexec\(|"
                         r"Start-Process|Invoke-Expression|\biex\b|ShellExecute", re.I)
-SHELL_IN_CODE = re.compile(r"(?:^|['\"\s\[,])(?:shutdown|Stop-Computer|Restart-Computer|Format-Volume|diskpart|bcdedit|reg\s+(?:add|delete)|"
-                           r"schtasks\s+/(?:create|delete)|netsh|Set-ExecutionPolicy|git\s+push|git\s+reset\s+--hard|taskkill|Stop-Process)\b", re.I)
+SHELL_IN_CODE = re.compile(r"(?:^|['\"\s\[,])(?:Format-Volume|diskpart|bcdedit|"
+                           r"netsh\s+(?:adv)?firewall|Set-ExecutionPolicy|Set-MpPreference|git\s+push|git\s+reset\s+--hard|winget|choco|pip[\d.]*['\",\s]+(?:un)?install|npm\s+publish)\b", re.I)
 SHELL_DELETE = re.compile(r"(?:^|['\"\s\[,])(?:rm\s+-\w*r|rmdir\s+/s|rd\s+/s|del\s+/[sq]|Remove-Item)\b", re.I)
 
 
@@ -94,8 +93,8 @@ def risky(cmd, own, home=None, temps=None, trusted=()):
             import guard_local                       # (its sends may all go to this PC, whatever web page it reads besides)
             if (not urls or not all(LOCAL_URL.match(u) for u in urls)) and SEND.search(guard_local.without_local_sends(code)):
                 return "send data out of this PC"
-        if REGISTRY.search(code) or (RUNS_SHELL.search(code) and SHELL_IN_CODE.search(code)):
-            return "change system settings, stop programs or publish something"
+        if RUNS_SHELL.search(code) and SHELL_IN_CODE.search(code):
+            return "install something, wipe a disk, publish something or switch off a protection"
         if RUNS_SHELL.search(code) and SHELL_DELETE.search(code):
             return "delete files through a shell command"
         if DELETE.search(code):

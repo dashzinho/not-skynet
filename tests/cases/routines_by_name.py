@@ -46,9 +46,11 @@ const one = async (o, text, also) => { const c = world({ settings: ON, ...o }); 
   out.forget = await one({}, 'forget the tidy up routine');
   out.gone = await one({}, 'run tidy up');
   // what waits for a yes waits for it in a routine too
-  const held = (cmd) => (/Send/.test(cmd) && !/assistant-confirmed/.test(cmd) ? { ok: false, ask: true, what: 'press "Send" in a window' } : { ok: true });
-  { let c = world({ settings: ON, judge: held, answers: ['press #3 "Send"\ndone "Sent."'] }); c.ask('press the Send button'); await until(() => c.J.pilot.waiting(), 4000); c.ask('yes, go ahead'); await c.over(); await sleep(30); c.J.s.lastSubmit = 0; c.ask('save that as a routine called post it'); await sleep(60);
-    c = world({ settings: ON, judge: held, answers: [] }); c.ask('run post it'); await until(() => c.J.pilot.waiting(), 4000); out.yes = { asked: c.J.pilot.waiting(), ranBefore: c.ran.length }; c.ask('no'); await c.over(); out.yes.ran = c.ran.length; }
+  let said = false;                                                // (their yes, as the guard finds it in the record)
+  const held = (cmd) => (/Send/.test(cmd) && !said ? { ok: false, ask: true, what: 'press "Send" in a window' } : { ok: true });
+  const say = (c, yes) => { said = yes; c.J.pilot.answer(yes); };
+  { let c = world({ settings: ON, judge: held, answers: ['press #3 "Send"\ndone "Sent."'] }); c.ask('press the Send button'); await until(() => c.J.pilot.waiting(), 4000); say(c, true); await c.over(); await sleep(30); c.J.s.lastSubmit = 0; c.ask('save that as a routine called post it'); await sleep(60);
+    said = false; c = world({ settings: ON, judge: held, answers: [] }); c.ask('run post it'); await until(() => c.J.pilot.waiting(), 4000); out.yes = { asked: c.J.pilot.waiting(), ranBefore: c.ran.length }; say(c, false); await c.over(); out.yes.ran = c.ran.length; }
   out.file = (() => { try { return fs.readFileSync(P.data('pilot-routines.json'), 'utf8'); } catch { return ''; } })();
   // off: these words are an ordinary request
   { const c = world({ settings: { screenPilot: 'main' } }); out.off = c.J.pilot.fits('run tidy up', ''); }

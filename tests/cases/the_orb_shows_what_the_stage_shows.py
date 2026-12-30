@@ -130,7 +130,7 @@ def run(check):
     check("a question and a finished job together take more room than either", both and alone["ask"] and alone["ready"] and both.height > max(alone["ask"].height, alone["ready"].height))
     check("nothing to say: no panel", card.render(None, {k: ([] if isinstance(v, list) else None) for k, v in CAPS.items()}) == (None, None))
     check("the orb asks the same question of the captions as the panel, not a list of its own", "cardlib.has_captions(cap)" in rd("orb.pyw"))
-    check("the question stays by the orb while it waits", o["ask"] == {"text": "Send the note to Sam?", "mins": 14}, str(o["ask"]))
+    check("the question stays by the orb while it waits", o["ask"] == {"text": "Send the note to Sam?", "more": "", "mins": 14}, str(o["ask"]))
     check("a job finished hours ago is not kept over the desktop at rest; a new one is shown, and all of them while he is active",
           o["rest"] == ["Hotels"] and o["busy"] == ["Flights", "Hotels"], f'{o["rest"]} {o["busy"]}')
     check("...the stage, his own screen, keeps them all", o["stage"] == ["Flights", "Hotels"], str(o["stage"]))

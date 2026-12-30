@@ -193,6 +193,7 @@ module.exports = function speech(J) {
     heldSpeech = [];
     // in order, and never cutting each other off (22 Nov 2026: a mode's "interrupt" ended the time answer held before it)
     items.forEach((h, i) => {
+      if (h.opts.ask && (!J.pendingAsk || (J.pendingAsk() || {}).at !== h.opts.ask)) return;      // (a question that was answered meanwhile, on the card)
       if (J.turn && J.turn.dropped()) { J.log(`never said (they cut in): ${String(h.text).slice(0, 80)}`); return; }
       // (nor what was said since it was held: that is newer)
       say(h.text, { ...h.opts, interrupt: i === 0 && !!h.opts.interrupt && lastSayAt < h.at, now: true, held: true });
@@ -203,6 +204,7 @@ module.exports = function speech(J) {
   // What kind of line and how long, for a line that is not said: never its words.
   const lineKind = (text, opts) => `${opts.held ? 'a line that had waited' : opts.part ? 'part of a reply' : opts.interrupt ? 'a line that interrupts' : 'a line'}, ${text.split(/\s+/).length} words`;
   function say(text, opts = {}) {
+    if ((opts.part || opts.mind) && J.asking) text = J.asking.muffle(text);      // (the question that waits is the app's to ask: engine/guard/asks.js)
     const tagged = sounds.pass(String(text || '').trim());   // his sounds in measure (engine/settings/text.js)
     text = noTags(tagged);           // his sounds ([chuckle], [sigh]) only reach the natural voice
     J.emit('speech:before', text);   // idle: the natural voice is woken for it
@@ -241,6 +243,7 @@ module.exports = function speech(J) {
     try { process.kill(pid, 0); return true; } catch { return false; }
   }
   function hush() {
+    J.emit('voice:hushed');
     if (other) return other.send({ t: 'hush' });
     write({ op: 'stop', at: Date.now() });   // (when it was asked: the daemon times the stop from here, for the log)
     sapiQueue.length = 0;
@@ -291,7 +294,7 @@ module.exports = function speech(J) {
     if (speaking) { pendingFollow = false; J.emit('speech:started'); }
     if (pendingFollow && !speaking && Date.now() - speechEndedAt > 900) {
       if (Date.now() - speechEndedAt > 20000) pendingFollow = false;
-      else if (Date.now() - J.s.lastOut > 2500 && !J.s.thinking) {
+      else if ((Date.now() - J.s.lastOut > 2500 && !J.s.thinking) || (J.asking && J.asking.put())) {
         pendingFollow = false;
         // (25 Dec 2026: ...or a question is waiting for their yes, engine/guard/asks.js, whatever his last sentence ended in:
         // "I am about to empty the list." opened no listening, and the yes was said to nobody)
@@ -417,7 +420,7 @@ module.exports = function speech(J) {
 
   Object.assign(J, {
     VOICES, voiceChoices, voiceLabels, chosenVoice, setVoice, findVoice, voiceNames, voiceName, switchLine, say, hush, isSpeaking, lastSpoken, lastSpokenEnd, isMuted, setMuted, voiceDown: () => (noVoice || other || !sapiMode() ? '' : T.readyAt || T.deaths.length ? 'voice' : 'start'), currentVoice, voiceLevel, warmVoice: warm,
-    speechEndedAt: () => speechEndedAt, lastSayAt: () => lastSayAt, heldSpeech: () => heldSpeech.length,   // (lines kept back while they talk)
+    speechEndedAt: () => speechEndedAt, lastSayAt: () => lastSayAt, voicePieces: () => !other && !sapiMode(), heldSpeech: () => heldSpeech.length,   // (lines kept back while they talk)
     recentSaid: (ms) => recent.filter((r) => Date.now() - r.t < ms).map((r) => r.text),
     tts: T, ttsWrite: write, startTts: start,
   });

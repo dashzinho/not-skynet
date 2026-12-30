@@ -212,7 +212,7 @@ class Brain:
         return {"version": self.version, "pages": [
             {"id": p.id, "title": p.title, "type": kind(p), "group": home[p.id], "within": drawn[home[p.id]], "around": list(tree.get(drawn[home[p.id]], ())), "groups": its(p.id), "summary": p.front.get("summary", ""), "updated": p.front.get("updated", ""),
              "personal": p.personal, "points": sum(b["kind"] == "point" for b in blocks(p.body, self.pages)),
-             "latest": self.latest(p), "near": sorted(self.near.get(p.id, ())), "listed": sorted(self.listed.get(p.id, ())), "list": p.id in store.LISTS, "drawn": self.drawn.get(p.id, {})} for p in self.pages.values()]}
+             "latest": self.latest(p), "near": sorted(self.near.get(p.id, ())), **(dict(zip(("parts", "parent"), store.over(p))) if p.main else {}), "listed": sorted(self.listed.get(p.id, ())), "list": p.id in store.LISTS, "drawn": self.drawn.get(p.id, {})} for p in self.pages.values()]}
 
     def page(self, name):
         p = self.pages.get(name)
@@ -232,7 +232,8 @@ class Brain:
 
     def search(self, words, most=8):
         """The best pages for some words, each with the piece that holds them."""
-        out = {}
+        named = search.called(words)        # (a page called so first: a main page answers nothing, and is what they look for here)
+        out = {p.id: {"id": p.id, "text": p.front.get("summary", "")} for p in self.pages.values() if p.main and named and named == search.called(p.title)}
         for hit in search.search(words, k=most * 2, all_pages=self.pages):
             if hit["page"] not in out and len(out) < most:
                 out[hit["page"]] = {"id": hit["page"], "text": self._line(hit["text"], words)}

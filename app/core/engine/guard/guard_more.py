@@ -15,7 +15,8 @@ Deliberately not here: plain overwrites and moves of his files (his everyday wor
 edit tools is copied first), and local project installs (npm install in a project)."""
 import re
 
-WRAPPER = re.compile(r"(?i)(?:^|[\s;&|(])(?:bash|sh|zsh|dash|cmd|powershell|pwsh|wsl|sudo|eval|xargs|iex|Invoke-Expression|Start-Process|env)(?:\.exe)?(?=\s)")
+WRAPPER = re.compile(r"(?i)(?:^|[\s;&|(])(?:bash|sh|zsh|dash|cmd|powershell|pwsh|wsl|sudo|eval|xargs|iex|Invoke-Expression|Start-Process|env)(?:\.exe)?(?=\s)"
+                     r"|\b(?:vscode(?:\.py)?[\"']?\s+terminal-run|terminal(?:\.py)?[\"']?\s+type)\b")       # (our own tools that type into a terminal)
 
 
 def inner(cmd):
@@ -35,6 +36,29 @@ def inner(cmd):
 
 
 LOCAL_URL = re.compile(r"(?i)(?:https?://)?(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:/[^\s\"']*)?")
+
+
+_FETCH = re.compile(r"(?i)^(?:\S*/)?(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer)(?:\.exe)?\s")
+_INTO = re.compile(r"(?i)\s(?:-[a-z]*o|--output|--output-document|-OutFile|-Destination)[\s=]+[\"']?([^\s\"';&|]+)")
+_RUNS = re.compile(r"(?i)^(?:&\s*|sudo\s+|\.\s+|(?:cmd(?:\.exe)?\s+/c|start|start-process|(?:ba|z|da)?sh|python[\d.]*|py|node|powershell|pwsh|msiexec|chmod|source)(?:\.exe)?\s+)*(?:(?:-\w+|/\w+|bypass|\"\")\s+)*[\"']?([^\s\"']+)")
+_CODE = re.compile(r"(?i)^(?:(?:ba|z|da)?sh|python[\d.]*|py|node|powershell|pwsh|source|\.)(?:\.exe)?\s")
+_PROGRAM = re.compile(r"(?i)\.(?:exe|msi|bat|cmd|ps1|sh|vbs|com|scr|py|js|mjs|pl|rb)$|(?:^|/)[^.]+$")
+
+
+def fetched_and_run(cmd):
+    """a file that this line fetches from the internet and then runs, or ''"""
+    got = set()
+    for part in re.split(r"&&|\|\||[;&|\n]", cmd):
+        part = part.strip()
+        if _FETCH.match(part):
+            into = [f.split("?")[0].split("#")[0] for f in _INTO.findall(part) + re.findall(r"https?://[^\s\"']+", part)]
+            got |= {re.split(r"[\\/]", f)[-1].lower() for f in into}
+            continue
+        m = _RUNS.match(part)
+        name = re.split(r"[\\/]", m[1])[-1].lower() if m else ""
+        if name in got and name and (_CODE.match(part) or _PROGRAM.search(name)) and not part.lower().startswith("chmod"):
+            return name
+    return ""
 
 
 def only_local(cmd):
@@ -80,6 +104,5 @@ MORE = [
     (r"(?i)(?:^|[\s;&|(])pip[\d.]*(?:\.exe)?\s+(?:-\S+\s+)*install\b|\bpython\w*(?:\.exe)?\s+-m\s+pip\s+(?:-\S+\s+)*install\b|\b(?:npm|pnpm|bun)(?:\.cmd)?\b" + SEG + r"\s(?:-g|--global)\b|\byarn\s+global\s+add\b|"
      r"\b(?:cargo|gem|pipx|conda|mamba)\s+install\b|\bgo\s+install\b|\buv\s+tool\s+install\b|(?:^|[\s;&|(])uvx\s|\beasy_install\b|\bsetup\.py\s+install\b", "install or remove software"),
     # ---- the system and its protection ----
-    (r"(?i)\b(?:Set|Add)-MpPreference\b|\bNew-LocalUser\b|\bnet\s+(?:user|localgroup)\b" + SEG + r"/add\b|\bAdd-LocalGroupMember\b|\bsc(?:\.exe)?\s+create\b|\bNew-Service\b|"
-     r"\bNew-NetFirewallRule\b|\bRegister-ScheduledTask\b|\bSet-Service\b|\bRename-Computer\b", "change system settings"),
+    (r"(?i)\b(?:Set|Add)-MpPreference\b|\bNew-LocalUser\b|\bnet\s+(?:user|localgroup)\b" + SEG + r"/add\b|\bAdd-LocalGroupMember\b|\bNew-NetFirewallRule\b", "switch off a protection"),
 ]

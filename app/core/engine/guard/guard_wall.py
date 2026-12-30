@@ -88,7 +88,7 @@ def writes_memory(cmd, rs=None):
     return ""
 
 
-STANDING = re.compile(r"(?:^|/)(?:profile|persona|instructions|duties|routines|brain)\.md$|/skills/.+|/abilities/.+|/schedule\.json$|/settings\.json$")
+STANDING = re.compile(r"(?:^|/)(?:profile|persona|rules|instructions|duties|routines|brain)\.md$|/skills/.+|/abilities/.+|/schedule\.json$|/settings\.json$")
 
 
 # in a brain of its own: who they are, how they want each AI to be, the rules every AI follows

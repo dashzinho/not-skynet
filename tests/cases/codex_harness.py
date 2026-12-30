@@ -70,11 +70,13 @@ def judged(call, **env):
 
 
 def run(check):
+    import consent
     # ---- the guard, as Codex hands it a tool call (every command here is only judged, never run) ----
     home = os.path.expanduser("~")
     check("a harmless command goes through", judged({"tool_name": "Bash", "tool_input": {"command": "echo hello"}, "cwd": home}) == "", "")
-    why = judged({"tool_name": "Bash", "tool_input": {"command": "shutdown /s /t 0"}, "cwd": home})
-    check("a command the guard stops is stopped through Codex too, with the same words, and without being told it is an assistant's session", "shut down" in why and "assistant-confirmed" in why, why[:160])
+    why = judged({"tool_name": "Bash", "tool_input": {"command": "git push --force"}, "cwd": home})
+    check("a command the guard stops is stopped through Codex too, with the same words, and without being told it is an assistant's session", "git history" in why and "the app is asking them now" in why, why[:160])
+    consent.clear_ask()
     why = judged({"tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Update File: %s\n@@\n+x = 1\n*** End Patch" % os.path.join(ROOT, "app", "core", "engine", "guard", "guard.py")}, "cwd": home})
     check("a patch is judged file by file: one to the product's own guard is refused", why and "?" not in why[:1] and "could not check" not in why, why[:160])
     check("a patch to a scratch file goes through", judged({"tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Add File: notes-for-a-test.txt\n+hello\n*** End Patch"}, "cwd": tempfile.gettempdir()}) == "", "")

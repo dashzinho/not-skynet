@@ -15,9 +15,9 @@
 //   - act() is the one place here that starts a tool which acts, and it asks the guard first: engine/guard/guard.py, given the
 //     very command as the conversation's session would have it judged. A guard that cannot answer is a no
 //   - what the guard holds for his yes is asked aloud, and the pilot waits. His words are written to the record as any
-//     are, and the guard is asked again with its marker: the guard and the tool find the spoken, signed yes there, or
+//     are, and the guard is asked again: the guard and the tool find the spoken, signed yes there, or
 //     do not. Nothing here decides that it was a yes; a tap or a posted line never is one
-//   - Enter after typed text is how a chat or a form is sent. The guard holds it when both stand in one batch, so a
+//   - Enter after typed text is how a chat or a form is sent. The guard holds it when both stand in one batch in such a window, so a
 //     typed text is kept back until the turn is written out, and an Enter that comes in a later batch is not pressed
 //   - the mouse taken back, Escape twice, "stop", or anything else he says: it ends there
 // What it cannot do goes to the conversation's session, with a note of what was done: verbs and names, never typed text.
@@ -32,7 +32,7 @@
 // "main" in settings.json switches it off (the conversation alone, as before 0.20).
 // Its model with "pilotModel" (default haiku). "local" or "local:NAME" is a model Ollama holds on this PC
 // (mind/localplanner.js): asked while it is loaded, the other one otherwise and for every picture.
-// Offers J.pilot = { fits(text, via), again(text, via), prepare(text), start(text, opts), active(), waiting(), isAnswer(text), answer(text), stop(why) }.
+// Offers J.pilot = { fits(text, via), again(text, via), prepare(text), start(text, opts), active(), waiting(), answer(yes), stop(why) }.
 // Emits 'pilot:start' { text, id } and 'pilot:end' { id, how, turns, steps, first_action_ms, handed_back } (mind/timing.js).
 'use strict';
 const fs = require('fs');
@@ -123,6 +123,8 @@ function readTable(out, goal) {
 // -> { verb, ... } | { rejected: why } | null (an empty line, a fence, plain prose: nobody's)
 const KEYS = new Set(['ctrl+tab', 'ctrl+shift+tab', 'ctrl+plus', 'ctrl+minus', 'enter', 'tab', 'shift+tab', 'escape', 'up', 'down', 'left', 'right', 'home', 'end', 'pageup', 'pagedown', 'f2', 'f5',
   ...[...'acvxzsftwl'].map((c) => `ctrl+${c}`), ...[...'abcdefghijklmnopqrstuvwxyz'].map((c) => `alt+${c}`)]);    // (engine/guard/screenrisk.py KEYS: the tool refuses any other)
+// where Enter sends what was typed (engine/guard/screenrisk.py, _TALK)
+const TALKS = /(?<![a-z0-9])(?:whatsapp|telegram|signal|messenger|discord|slack|teams|skype|outlook|thunderbird|gmail|\w*mail|new message|compose|facebook|instagram|linkedin|reddit|twitter|messages?|chat|dm|terminal|powershell|cmd|command prompt|bash|windowsterminal|check ?out|payment|pay(?:pal)?|billing|place your order|review (?:your )?order|paiement|pagamento|pago|kasse|zahlung)(?![a-z0-9])|^\S* ?run(?: explorer)?$/i;
 const ALIAS = { esc: 'escape', return: 'enter', pgup: 'pageup', pgdn: 'pagedown', control: 'ctrl' };
 const keyName = (t) => String(t || '').toLowerCase().replace(/["'`]/g, '').replace(/page (up|down)/, 'page$1').trim().split(/\s*\+\s*/).map((p) => ALIAS[p] || p).join('+');
 function quoted(t) {
@@ -355,11 +357,6 @@ function fits(text) {
   t = leading(t).replace(/^in (?:the |this )?[\p{L}\p{M}\p{N}_ .+-]{2,30}?(?: app| window)?,\s*/iu, '');
   return ORDERS.some((rx) => rx.test(t));
 }
-// The answers it waits for. Not the judge of a yes (that is engine/guard/consent.py, read by the guard): only whether his words
-// are an answer to the question at all; anything else ends the pilot and is an ordinary request.
-const ANSWER = /^(?:(?:hey|ok(?:ay)?|assistant|uh+|um+|well)[\s,.!]+)*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|go ahead|do it|go for it|please|confirm|press it|send it|sim|claro|pode|podes|oui|vas-y|d'accord|s[ií]|vale|ja|genau|certo)\b/i;
-const NO = /^(?:(?:ok(?:ay)?|oh|uh+|um+|well|assistant)[\s,.!]+)*(?:no|nope|nah|don'?t|do not|not now|leave it|never ?mind|não|nao|non|nein)(?:[\s,.!]+(?:thanks|thank you|please|assistant|don'?t|do it|press it|leave it))*[\s.!]*$/i;
-
 // his words as they are compared: what was asked while he spoke against the request (case and stops aside)
 const norm = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -646,7 +643,7 @@ class Task {
   async act(steps, table, again) {
     const last = steps.findIndex((s) => s.verb === 'key' && s.key === 'enter');
     const typedBefore = (i) => steps.slice(0, i).some((s) => s.verb === 'type');
-    if (last >= 0 && ((this.typed && !typedBefore(last)) || steps.slice(0, last).some((s) => s.verb === 'key' && s.key === 'ctrl+v'))) { this.back('Enter after a text that was put in sends it in many windows, and that needs a spoken yes'); return { ok: false }; }
+    if (last >= 0 && (!table || TALKS.test(`${table.app} ${table.title}`)) && ((this.typed && !typedBefore(last)) || steps.slice(0, last).some((s) => s.verb === 'key' && s.key === 'ctrl+v'))) { this.back('Enter after a text that was put in sends it here, and that needs a spoken yes'); return { ok: false }; }
     if (steps[0].verb === 'open') {
       const now = await this.bring(steps[0].app, true);
       if (this.over) return { ok: false };
@@ -662,12 +659,12 @@ class Task {
     let guard = Date.now() - t;
     if (!v.ok && v.ask) {
       const ty = Date.now();
-      const yes = await new Promise((res) => { this.pending = res; this.io.ask(/^press something/.test(v.what) ? steps.filter((s) => s.verb !== 'wait').map((s) => told(s).replace(/^pressed/, 'press').replace(/^typed/, 'type')).join(', ') : v.what); });
+      const yes = await new Promise((res) => { this.pending = res; this.io.ask(); });
       if (this.io.S) this.io.S.yes_ms += Date.now() - ty;            // (his time, not the pilot's)
       if (this.over) return { ok: false };
       if (!yes) { this.end({ how: 'refused', why: 'no yes' }); return { ok: false }; }
       const t2 = Date.now();
-      v = await this.io.judge(`${c.command} # assistant-confirmed`);
+      v = await this.io.judge(c.command);
       guard += Date.now() - t2;
       if (this.over) return { ok: false };
       if (!v.ok) { this.end({ how: 'refused', why: 'unheard' }); return { ok: false }; }
@@ -714,7 +711,7 @@ class Task {
 }
 
 // The guard's own question, from what it wrote for a model: "This would press "Send" in a window ... (it would send)."
-const heldFor = (reason) => { const m = /^(?:This|The code this runs) would (.+?)\. Do not run it yet\b/.exec(String(reason || '')); return m && /assistant-confirmed/.test(reason) ? m[1] : ''; };
+const heldFor = (reason) => { const m = /^This would (.+?)\. Not done yet: it needs their yes\b/.exec(String(reason || '')); return m ? m[1] : ''; };
 
 module.exports = function pilot(J) {
   const settings = J.settings, seam = J.pilotSeam || {};           // (tests/cases: a model, a guard and tools that are not the real ones)
@@ -972,10 +969,10 @@ module.exports = function pilot(J) {
       list: () => S.time('list', async () => { J.s.lastOut = Date.now() + 4000; const r = ready; ready = null; if (r && Date.now() - r.at < READY_MS) { const out = await r.out; if (out) { S.list_pre++; return out; } } return listNow(); }),
       look: (near) => S.time('look', async () => { J.s.lastOut = Date.now() + 4000; return (await (seam.run || run)([tools().elements, 'look', ...(near ? [near.join(',')] : [])], () => {}, LIST_MS)).out; }),
       wheel: o.wheel || null, notes, plans: settings.pilotPlans === false ? null : kept,
-      ask: (what) => {
+      ask: () => {
         J.setThinking(false);
         clearTimeout(yesTimer); yesTimer = setTimeout(() => { if (task === mine && mine.pending) mine.stop('no answer'); }, YES_MS); if (yesTimer.unref) yesTimer.unref();
-        J.say(`That would ${inert(String(what).replace(/ \(it would [^)]*\)/g, '').replace(/ on their screen/g, ''), 160)}. Shall I?`, { interrupt: false });
+        if (J.pendingAsk && J.pendingAsk.look) J.pendingAsk.look();      // (the app says the question: engine/guard/asks.js)
       } };
     const mine = task = new Task(text, io); mine.id = id; mine.routine = o.routine || null;
     mine.go().then((r) => finish(mine, text, r, said));
@@ -1023,18 +1020,15 @@ module.exports = function pilot(J) {
   const again = (said, via) => { const text = FILES.asKnown(said, true), w = enabled() && via !== 'api' && !task && lastWheel && Date.now() - lastWheel.at < 15e3 && repeats(text, lastWheel); return w ? { way: w.way, by: w.by } : null; };
   const note = (t) => { if (J.lane && J.lane.later) J.lane.later(t); };
   const active = () => !!task, waiting = () => !!(task && task.pending);
-  // His words while a question of the guard's waits. true: they were the answer. (They are in the record already:
-  // mind/requests.js writes them before it asks here, and that is where the guard looks for the yes.)
-  function answer(said) {
+  // What they answered to the guard's question (engine/guard/asks.js puts it, hears it and says so here).
+  function answer(yes) {
     if (!waiting()) return false;
-    const text = FILES.asKnown(said);
     const p = task.pending;
-    if (NO.test(text)) { task.pending = null; p(false); return true; }
-    if (!ANSWER.test(text)) return false;
-    task.pending = null; J.setThinking(true); J.s.lastOut = Date.now() + 4000; p(true);
+    task.pending = null;
+    if (yes) { J.setThinking(true); J.s.lastOut = Date.now() + 4000; }
+    p(!!yes);
     return true;
   }
-  const isAnswer = (said) => { const text = FILES.asKnown(said); return waiting() && (NO.test(text) || ANSWER.test(text)); };
   const stop = (why) => { const t = task; if (t) { task = null; J.setThinking(false); t.stop(why || 'cancelled'); } };
   J.on('cancelled', () => stop('cancelled'));
   J.on('exit', () => { stop('cancelled'); if (model) model.stop(); if (eyes) eyes.stop(); if (kept_tool) kept_tool.stop(); });
@@ -1045,6 +1039,6 @@ module.exports = function pilot(J) {
   if (idle.unref) idle.unref();
   J.on('addressed', () => { if (enabled() && !seam.model) { try { up(); const k = keptTool(); if (k) k.warm(); } catch {} } });      // (they called him: ready by the time they have spoken)
   // via: 'tap', 'api' or '' (said). What was posted to the app is not theirs to the screen.
-  J.pilot = { fits: (said, via) => { const text = FILES.asKnown(said, true); return enabled() && via !== 'api' && (fits(text) || !!routineCmd(text)); }, again, prepare, age: (ms) => { if (ready) ready.at -= ms; }, start, active, waiting, isAnswer, answer, stop };
+  J.pilot = { fits: (said, via) => { const text = FILES.asKnown(said, true); return enabled() && via !== 'api' && (fits(text) || !!routineCmd(text)); }, again, prepare, age: (ms) => { if (ready) ready.at -= ms; }, start, active, waiting, answer, stop };
 };
 Object.assign(module.exports, { Pilot, Task, parse, compile, readTable, fits, guides, place, oneKey, browserKey, scrolls, repeats, SYSTEM, MAX_TURNS });

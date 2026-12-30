@@ -374,7 +374,7 @@ def forget(phrase, by, confirm=False):
     if len(phrase) < 3:
         raise Refused("Too short to forget safely: give a few words.")
     with lock():
-        changed, held, touched, name = {}, [], set(), page_name(phrase)
+        changed, held, touched, gone_whole, name = {}, [], set(), [], page_name(phrase)
         named = re.compile(rf"(?:\[\[|\")(?:[a-z0-9-]*-)?{re.escape(name)}(?:-[a-z0-9-]*)?[\]|#\"]") if name else None        # (a page is called zoe-miller where they say Zoë Miller)
         has = lambda t: phrase.lower() in " ".join(t.split()).lower() or phrase.lower() in shown(t) or bool(named and named.search(t))
         for path in sorted(store.home().rglob("*")):
@@ -403,8 +403,20 @@ def forget(phrase, by, confirm=False):
                 changed[path] = "".join(json.dumps({**g, "pages": without(g["pages"]), **({"theirs": {**g["theirs"], "pages": without(g["theirs"]["pages"]), "not": without(g["theirs"]["not"])}} if "theirs" in g else {})}, ensure_ascii=False) + "\n" for g in _groups(text) if not has(f"{g['name']} | {g['about']}"))
                 held.append((rel.as_posix(), sum(has(line) for line in text.splitlines()), True))
                 continue
-            lines = text.splitlines()
-            keep, gone, at = [], [], 0
+            front, body = store.split_front(text)
+            lines, gone = text.splitlines(), []
+            if front.get("main") == "true" and rel.parts[0] == "topics":
+                title, own = store.Page(path.stem, path, front, body).title, lambda m: "" if m["by"] == "upkeep" and m["ref"] == store.ref(path.stem, store.listed(m[0])) else m[0]
+                # (a main page the brain made of it goes whole, unless somebody wrote on it or in its list)
+                if has(title) and not re.search(r"(?m)^(?!#)\S", store.LOOKED.sub(own, body)):
+                    held.append((rel.as_posix(), len(lines), True))
+                    gone_whole.append(path)
+                    continue
+                if not has(title):          # (what it says of it is the brain's own line: a plain one does)
+                    gone = [line for line in lines[:lines.index("---", 1)] if line.startswith("summary:") and has(line)]
+                    lines = [f"summary: All there is on {title}." if line in gone else line for line in lines]
+                    gone = ["its line"] * len(gone)
+            keep, at = [], 0
             while at < len(lines):
                 end = whole(lines, at)
                 point = lines[at:end]
@@ -451,6 +463,8 @@ def forget(phrase, by, confirm=False):
             changed[asks] = "".join(line for line in there if line.strip() and not ((c := json.loads(line)).get("by") == "upkeep" and c.get("page") in touched))
         for path, text in changed.items():
             put(path, text)
+        for path in gone_whole:
+            path.unlink(missing_ok=True)
         put(store.home() / "index.md", store.index(store.pages()))
         _unsign()
         clean = squash(by)

@@ -22,8 +22,7 @@ def run(check):
     open(os.path.join(dev, "a.txt"), "w").write("v1\n"); g(dev, "add", "."); g(dev, "commit", "-qm", "v1"); g(dev, "push", "-q", "origin", "main")
     g(t, "clone", "-q", origin, assistant)
     upd = lambda *a: json.loads(subprocess.run([sys.executable, UPD, *a, "--repo", assistant], capture_output=True, text=True, env=env, encoding="utf-8").stdout.strip().splitlines()[-1])
-    say = lambda text, ahead=True: open(os.path.join(home, "brain", "raw", time.strftime("%Y-%m-%d") + ".jsonl"), "a", encoding="utf-8").write(
-        json.dumps(spoken.line({"kind": "turn", "role": "user", "t": time.time() + 1 if ahead else time.time(), "text": text})) + "\n")
+    say = lambda text: spoken.answer(os.path.join(home, "state"), os.path.join(home, "brain", "raw"), text)
     head = lambda: g(assistant, "rev-parse", "--short", "HEAD").stdout.strip()
 
     check("nothing new: says so", upd("check").get("say") == "already up to date", "")
@@ -48,14 +47,14 @@ def run(check):
     check("a failing self-test puts the exact previous version back", not a2["ok"] and a2.get("rolled_back") and head() == good
           and open(os.path.join(assistant, "a.txt")).read() == "v2\n", str(a2))
 
-    time.sleep(1.1); upd("check")                          # (the words before this one were written a second ahead)
+    time.sleep(1.1); upd("check")
     ask = "import sys, notskynet_paths, consent; consent.note_ask('guard', key='git push')"
     subprocess.run([sys.executable, "-c", ask], env={**env, "PYTHONPATH": os.path.join(ROOT, "app", "core", "engine", "settings")})
-    time.sleep(0.05); say("yes, push it", ahead=False)
+    time.sleep(0.05); say("yes, push it")
     a4 = upd("apply", "--test", "exit 1")
-    time.sleep(0.05); say("yes, update", ahead=False)
+    upd("check"); spoken.answer(os.path.join(home, "state"), os.path.join(home, "brain", "raw"), "yes, update", key="update.py")
     a5 = upd("apply", "--test", "exit 1")
-    check("a yes to something asked since the check is none to the update, and the next one is", "another question" in a4["why"] and a5.get("rolled_back"), str([a4, a5]))
+    check("a yes to something asked since the check is none to the update, and the next one is", "not said yes" in a4["why"] and a5.get("rolled_back"), str([a4, a5]))
 
     # 23 Dec 2026: only the app's packages were followed. (uv is a stand-in here: it writes down what it was asked.)
     fake, asked = os.path.join(t, "fake"), os.path.join(t, "asked.txt")
@@ -72,7 +71,7 @@ def run(check):
         nonlocal n
         n += 1
         open(os.path.join(dev, "uv.lock"), "w").write(f"{n}\n"); g(dev, "add", "."); g(dev, "commit", "-qm", f"packages {n}"); g(dev, "push", "-q", "origin", "main")
-        time.sleep(1.1); upd("check"); time.sleep(0.05); say("yes, update", ahead=False)
+        time.sleep(1.1); upd("check"); time.sleep(0.05); say("yes, update")
         return upd("apply", "--test", test)
     uv()
     r = release()

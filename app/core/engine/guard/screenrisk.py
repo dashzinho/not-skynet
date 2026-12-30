@@ -7,27 +7,28 @@ look in between), and nothing judged WHAT was pressed: a button that sends, pays
 opens a menu. Now a press whose target is named like something that cannot be taken back waits for the same yes a
 risky command waits for:
 
-  the guard    holds the command (BLOCKED in actions.log, the question on his stage), and lets the same command
-               through with  # assistant-confirmed  only after his recorded, spoken yes (engine/guard/consent.py). Nothing new
-               was invented for this: it is the path every risky command takes. A tap or a posted answer is no yes.
+  the guard    holds the command and lets it through once the question the app put to him got his yes
+               (engine/guard/consent.py). It is the path every risky command takes. A tap or a posted answer is no yes.
   the tool     knows more than the guard (the real name and kind of what a number or a beginning of a name stands
-               for), and presses such a thing only when that same record holds: this very command was held, confirmed
-               by the guard a moment ago, and his yes was said after the hold and after the last press it was used
-               for. One yes, one command.
+               for), and presses such a thing only when that same yes stands: the guard passed this very command on it a
+               moment ago, and it was not used for a press yet. One yes, one press.
 
     consequential(name, kind)      the word that makes it so ("send", "delete" ...), or ''
     parse_steps(text)              the steps of `elements.py do`, checked against its small vocabulary
-    pressing(name, kind, cart)     the same, but taking an item out of a shopping cart (cart: the page is one) is free
-    in_cart(app, title)            is this window a shop's cart? (cart_page(title): by what its title says alone)
-    risks(steps, cart)             what in a batch needs his yes, by name alone (before anything is looked at)
+    place(app, title, hwnd)        what the window is: a game, a page that pays, one that talks, or nothing special
+    pressing(name, kind, spot)     the same as consequential, knowing that place
+    risks(steps, spot)             what in a batch needs his yes, by name alone (before anything is looked at)
     command_reason(cmd)            for the guard: what this command line would press that needs his yes, or ''
     grant()                        for the tool: the yes that stands for the command now running, or None
+
+Only what the person wants to be asked about: paying, buying and selling, installing, sending or publishing as them,
+deleting or losing their work for good, running what nobody knows. Confirm, Submit, Remove, Accept, Restart and the like ask
+nothing by themselves: what they do is told by the page (a page that pays) or by the dialog they stand in.
 
 Words are matched as words with their endings ("Deleting", "Sends", "Supprimer"), in the five languages of
 voice/phrases.json (en, fr, pt, es, it), never inside another word ("Sender name", "Design", "Cancel"). Only what is
 pressed counts: a button, a link, a menu item, a row. A text field or a checkbox named "Send to" is not a press of
 Send. Standard library only: the guard's hook runs without the app's environment."""
-import datetime as dt
 import json
 import os
 import re
@@ -39,46 +40,35 @@ HARMLESS = {"edit", "check", "tab"}                     # --kind values under wh
 MAX_STEPS = 6
 MAX_WAIT = 3.0
 FRESH = 120            # s: the guard's confirmation of the command now running is at most this old
-WINDOW = 900           # s: how far back the hold of that command is looked for (as guard.py does)
 
 # (what it does, the words). Each alternative is a whole word, or whole words, of a name with its accents taken off.
 WORDS = [
     ("send", r"send(?:s|ing)?|sent|resend(?:s|ing)?|envo[iy]\w*|envi(?:ar|a|e|ou|ado|ando)|invi(?:are|a|o|ato|ando)|spedi(?:re|sci|to)"),
-    ("submit", r"submit(?:s|ted|ting)?|soumet\w*|soumis|submet\w*"),
     ("post", r"post(?:s|ed|ing)?|poster|postez|postar"),
     ("publish", r"publish(?:es|ed|ing)?|publi(?:er|e|ez|es)|public(?:ar|a|ado|ando)|publique|pubblic\w*"),
     ("delete", r"delet(?:e|es|ed|ing|ion)|supprim\w*|suppression|elimin\w*|apag\w*|exclu(?:ir|i|a)|borr(?:ar|a|e|ando)|suprim\w*|cancell(?:a|are|i|ato|ata)"),
-    ("remove", r"remov\w*|retir(?:er|ez|e)|enlev(?:er|ez|e)|quitar|rimuov\w*|rimozione"),
     ("erase", r"eras(?:e|es|ed|ing)|effac\w*"),
-    ("pay", r"pay(?:s|ing)?|paid|payer|payez|paye|paie|paiement|pag(?:ar|are|ue|a|o|hi|ando|amento|amentos)"),
+    ("pay", r"(?:submit|confirm|make|complete|authori[sz]e) (?:the |your )?payment|pay(?:s|ing)?|paid|payer|payez|paye|paie|paiement|pag(?:ar|are|ue|a|o|hi|ando|amento|amentos)"),
     ("buy", r"buy(?:s|ing)?|bought|achet(?:er|ez|e)|achat|compr(?:ar|are|a|e|i|o|ando)|acquist\w*"),
     ("purchase", r"purchas(?:e|es|ed|ing)"),
-    ("order", r"order(?:s|ed|ing)?|command(?:er|ez|e|es)|encomend\w*|pedidos?|pedir|ordin(?:a|are|i|e)"),
-    ("check out", r"checkouts?|check(?:s|ed|ing)? out|finalizar (?:a )?compra"),
-    ("confirm", r"confirm(?:s|ed|ing|er|ez|e|ar|a|o|are)?|conferm\w*"),
-    ("sign", r"sign(?:s|ed|ing)?|signer|signez|signe|assin(?:ar|a|e)|firm(?:ar|are|a|e|i|ado|ato)"),
+    ("order", r"(?:place|submit|send|confirm|complete|finish) (?:(?:your|my|the|this) )?orders?|order(?:ing)?(?: now)?$|command(?:er|ez)|encomend\w*|pedidos?|pedir|ordin(?:a|are|i|e)"),
     ("install or uninstall", r"(?:re|un|des|dis|de)?instal\w*"),
-    ("format", r"format(?:s|ted|ting|er|ez|e|age|ar|a|acao|ear|ea|tare|ta|tazione)?"),
-    ("reset", r"reset(?:s|ting)?|reinitialis\w*|redefin\w*|repor|restablec\w*|reimpost\w*|ripristin\w*"),
-    ("shut down", r"shut(?:s|ting)? down|shutdown|eteindre|eteins|eteignez|arret(?:er|ez)|deslig\w*|encerr(?:ar|a|e)|spegn\w*|arresta(?:re)?"),
-    ("restart", r"restart(?:s|ed|ing)?|reboot(?:s|ed|ing)?|redemarr\w*|reinici\w*|riavvi\w*"),
-    ("log out", r"log(?:s|ged|ging)? (?:out|off)|logout|logoff|sign(?:s|ed|ing)? out|signout|deconnect\w*|deconnexion|terminar sessao|cerrar sesion|disconnett\w*|disconnessione|esci"),
-    ("empty", r"empt(?:y|ies|ied|ying)|vider|videz|esvazi\w*|vaci(?:ar|a|e|ando)|svuot\w*"),
+    ("empty", r"(?:empt(?:y|ies|ied|ying)|vider|videz|esvazi\w*|vaci(?:ar|a|e|ando)|svuot\w*).{0,16}(?:bin|trash|corbeille|recicla\w*|lixeira|papelera|cestino)"),
     ("discard", r"discard(?:s|ed|ing)?|abandonn(?:er|ez|e)|descart\w*|scart(?:a|are|i)"),
     ("overwrite", r"overwrit(?:e|es|ing|ten)|overwrote|ecras\w*|sobrescrev\w*|sobrepor|sobre?escrib\w*|sovrascriv\w*"),
     # 16 Dec 2026 (a review of the merged pilot): names that move money, bind him or throw away, and that no word above
     # caught; and German, which BACKS_OUT already answered in. Not here on purpose: Reply, Forward, Share, Upload,
     # Comment (each opens something; what sends it is asked about), Exit and Quit (closing is another rule's).
     ("transfer", r"transfer(?:s|red|ring)?|withdraw(?:s|al|ing)?|virement|virer|transferir|transferencia|trasferi\w*|bonifico|uberweis\w*"),
-    ("donate or subscribe", r"donat(?:e|es|ed|ing|ion)|(?:un)?subscrib(?:e|es|ed|ing)|s ?abonner|abonnez|desabonn\w*|subscrever|assinatura|abbonati|abonnieren"),
+    ("donate", r"donat(?:e|es|ed|ing|ion)"),
+    ("sell", r"sell(?:s|ing)?(?! on )|(?:list|put up|offer) (?:it |this )?for sale|vend(?:re|ez|er|a|i|ere)|verkauf\w*"),
+    ("run something unknown", r"(?:run|install|open|keep) anyway"),
+    ("delete", r"reset (?:this|my|the) (?:pc|computer|phone|device)|factory reset|remove everything"),
     ("book or bid", r"book now|reserve now|reserver|reservar|prenota\w*|buchen|(?:place )?bids?|bidding"),
-    ("accept", r"accept(?:s|ed|ing)?|i agree|agree(?:s|d)?|accepter|acceptez|j accepte|aceit(?:ar|o|e)|acept(?:ar|o|e)|accett(?:a|o|are)|akzeptieren|zustimmen"),
-    ("put in the bin", r"(?:move|send) to (?:the )?(?:trash|bin|recycle bin)|trash|wipe(?:s|d)?|mettre a la corbeille|mover para a? ?lixeira|mover a la papelera|sposta nel cestino|papierkorb"),
     ("commit or merge", r"commit changes|merge pull request|squash and merge|rebase and merge|force push|tweet|retweet"),
-    ("delete", r"losch\w*|entfern\w*|vernicht\w*"),
+    ("delete", r"losch\w*|vernicht\w*"),
     ("send", r"senden|absenden|abschicken|gesendet"),
     ("buy", r"kaufen|bezahlen|bestellen|zahlungspflichtig\w*"),
-    ("replace all", r"replac(?:e|es|ed|ing) all|remplac(?:er|ez|e) tout|tout remplacer|substitu(?:ir|i|a) tud\w*|re?emplazar todo|sostitui\w* tutt\w*"),
 ]
 _RX = [(what, re.compile(r"(?<![a-z0-9])(?:" + rx + r")(?![a-z0-9])")) for what, rx in WORDS]
 
@@ -96,7 +86,88 @@ def fold(s):
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
-def consequential(name, kind=None):
+# 30 Dec 2026: picking a day in a game's calendar waited for a spoken yes, because its button is called "Confirm". In a
+# game these words move pieces, not money or papers. Everything else asks there as anywhere: what pays, buys, orders,
+# sends, deletes, writes over (and typed text with Enter, which is a chat).
+GAME = "game"
+NO_GAME = "NOTSKYNET_NO_GAME"         # set by the tests: a game open on the PC they run on is none of theirs. It only makes him ask more
+_PLAYED = {"sell", "transfer", "book or bid", "discard"}
+# A page that pays: there "Confirm" pays. A window that talks (or runs what is typed): there Enter sends it.
+PAY, TALK = "pay page", "talk"
+COMMIT = re.compile(r"(?:confirm|submit|accept|agree|continue|complete|finish|sign|approve|authori[sz]e|subscribe|start (?:free )?trial|confirmer|confirmar|conferma|bestatigen|valider)(?: .{0,30})?")
+_PAY_PAGE = re.compile(r"(?<![a-z0-9])(?:check ?out|payment|pay(?:pal)?|billing|place your order|review (?:your )?order|paiement|pagamento|pago|kasse|zahlung)(?![a-z0-9])")
+_TALK = re.compile(r"(?<![a-z0-9])(?:whatsapp|telegram|signal|messenger|discord|slack|teams|skype|outlook|thunderbird|gmail|\w*mail|new message|compose|facebook|instagram|linkedin|reddit|twitter|messages?|chat|dm|terminal|powershell|cmd|command prompt|bash|windowsterminal)(?![a-z0-9])|^run(?: explorer)?$")
+_GAMES_IN = re.compile(r"/(?:steamapps/common|epic games(?!/launcher/)|gog games|gog galaxy/games|xboxgames|riot games(?!/riot client/)|ubisoft game launcher/games|ea games)/")
+
+
+def game_path(path):
+    """A program that lives where a shop puts its games. The shops' own programs live elsewhere: buying is not playing."""
+    return bool(_GAMES_IN.search(str(path or "").replace("\\", "/").lower()))
+
+
+def _path_of(hwnd):
+    import ctypes
+    from ctypes import wintypes
+    k, pid = ctypes.WinDLL("kernel32"), wintypes.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
+    k.OpenProcess.restype = wintypes.HANDLE
+    h = k.OpenProcess(0x1000, False, pid.value)
+    if not h:
+        return ""
+    try:
+        buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        return buf.value if k.QueryFullProcessImageNameW(wintypes.HANDLE(h), 0, buf, ctypes.byref(n)) else ""
+    finally:
+        k.CloseHandle(wintypes.HANDLE(h))
+
+
+def _windows():
+    """(the window in front, [(window, title)] of all that show)"""
+    import ctypes
+    from ctypes import wintypes
+    u, out = ctypes.windll.user32, []
+    u.GetForegroundWindow.restype = wintypes.HWND
+
+    def each(h, _):
+        if u.IsWindowVisible(wintypes.HWND(h)):
+            buf = ctypes.create_unicode_buffer(300)
+            u.GetWindowTextW(wintypes.HWND(h), buf, 300)
+            if buf.value:
+                out.append((int(h), buf.value))
+        return True
+    u.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(each), 0)
+    return int(u.GetForegroundWindow() or 0), out
+
+
+def is_game(hwnd):
+    """For the tool, which has the very window it will press in."""
+    try:
+        return os.name == "nt" and not os.environ.get(NO_GAME) and bool(hwnd) and game_path(_path_of(hwnd))
+    except Exception:
+        return False
+
+
+def named(part, app=""):
+    """For the guard, which has what --window or --app says of it, or nothing (then it is the window in front): what
+    that window is. A game only when each window that fits is one. The tool looks again at the one it takes."""
+    said, app = ("" if x in (None, True) else str(x).strip().lower() for x in (part, app))
+    told = where(said, app)
+    said = said or app
+    if os.name != "nt" or os.environ.get(NO_GAME):
+        return told
+    try:
+        front, all_ = _windows()
+        apps = {h: os.path.basename(_path_of(h)) for h, _ in all_}
+        fit = [(h, t) for h, t in all_ if (h == front if said in ("", "front") else said in t.lower() or said.removesuffix(".exe") == os.path.splitext(apps[h])[0].lower())]
+        fit = [w for w in fit if w[0] == front] or fit
+        if fit and all(game_path(_path_of(h)) for h, _ in fit):
+            return GAME
+        return told or next(filter(None, (where(t, apps[h]) for h, t in fit)), False)
+    except Exception:
+        return told
+
+
+def consequential(name, kind=None, game=False):
     """'' or what pressing a thing with this name does that cannot be taken back. kind: elements.py's kind when it
     is known (then only what is pressed counts); None when only the name is (the guard): the name decides."""
     if kind is not None and kind not in PRESSABLE:
@@ -106,7 +177,7 @@ def consequential(name, kind=None):
         return ""
     for t in (t, fold(_CAMEL.sub(" ", str(name)))):      # ("SendMessage" and "DeleteAll" are two words written as one)
         for what, rx in _RX:
-            if rx.search(t):
+            if rx.search(t) and not (game and what in _PLAYED):
                 return what
     return ""
 
@@ -122,16 +193,16 @@ _THROWS_AWAY = re.compile(r"(?:don ?t save|do not save|no|non|nao|nein|ne pas en
 # 15 Dec 2026: "OK" under "Delete 3 files?" deletes, and its own name says
 # nothing of it. So does an icon whose only words are its tooltip. What backs out of a dialog is never asked about.
 BACKS_OUT = re.compile(r"(?:cancel\w*|annul\w*|no|non|nao|nein|close|fermer|fechar|cerrar|chiudi|back|retour|voltar|volver|indietro|keep\b.*|don ?t\b.*|do not\b.*|not now|later|skip|ne pas\b.*|nao\b.*|help|aide|ajuda|ayuda|aiuto|minimi\w*|maximi\w*|(?:more|details?|show|learn)\b.*)")
-_IN_A_TITLE = {"format", "confirm", "sign"}              # ("Format cells", "Confirm", "Sign in": words of harmless dialogs)
+_FOR_GOOD = re.compile(r"(?<![a-z0-9])(?:permanent\w*|irreversibl\w*|for good|forever|(?:can ?not|can ?t) be undone|will be lost|definitiv\w*)(?![a-z0-9])")
+_PRICE = re.compile(r"(?i)(?:\b(?:CHF|EUR|USD|GBP|BRL)|[\u20ac$\u00a3])\s?\d|\d\s?(?:\u20ac|\$|\u00a3|(?:CHF|EUR|USD|GBP|BRL)\b)")
 
 
-def around(name, kind, tip="", dialog="", cart=False):
+def around(name, kind, tip="", dialog="", spot=False):
     """'' or what a press does that cannot be taken back, told by its tooltip or by the dialog it stands in."""
     if kind not in PRESSABLE:
         return ""
-    if cart and removes_item(name):                       # (in a cart too: "Remove" under "Remove your account?" is no item)
-        return _more_than_removing(fold(tip)) or _more_than_removing(fold(dialog))
-    what = consequential(tip, kind)
+    game = spot == GAME
+    what = consequential(tip, kind, game)
     if what or not dialog:
         return what
     t = fold(dialog)
@@ -139,74 +210,29 @@ def around(name, kind, tip="", dialog="", cart=False):
         return "discard"
     if BACKS_OUT.fullmatch(fold(name)):
         return ""
-    return next((w for w, rx in _RX if w not in _IN_A_TITLE and rx.search(t)), "") or ("overwrite" if _WRITES_OVER.search(t) else "")
+    if not game and _PRICE.search(str(dialog)) and COMMIT.fullmatch(fold(name)):
+        return "pay"
+    if re.search(r"recycle bin|to (?:the )?(?:trash|bin)", t) and not re.search(r"permanent|for good|empty", t):
+        return ""                                                       # (it can be fetched back)
+    return next((w for w, rx in _RX if not (game and w in _PLAYED) and rx.search(t)), "") or ("overwrite" if _WRITES_OVER.search(t) else "delete" if not game and _FOR_GOOD.search(t) else "")
 
 
-# 24 Dec 2026: taking things out of a shopping cart asks nothing any more (they asked for that: it is put back with one
-# press, and costs nothing). Only that: the name must be a cart line's own ("Remove", "Remove all items", "Remove ...
-# from cart") AND the page must be a cart by its title. The guard knows the title only as --window says it; the tool
-# looks at the real one, and at the program, before it presses. Where neither tells of a cart, it is held as before.
-NO_CART = "remove something, and nothing here says that it is a shopping cart"
-CLAIMED = "remove (its window is no shopping cart)"             # (what the guard is told when --window said cart and the window is none)
-_COUNT = r"(?:\s*\(?\d+(?:\s+(?:items?|articles?|artigos?|articulos?|articoli))?\)?)?"
-_CART_PAGE = re.compile(r"(?:\(\d+\)\s*)?(?:"
-                        r"(?:(?:your|my)\s+)?(?:[\w.&']+\s+)?shopping\s+(?:cart|basket|bag|trolley)|(?:(?:your|my)\s+)?(?:cart|basket)|your\s+bag"
-                        r"|(?:(?:mon|votre)\s+)?panier(?:\s+d.achats?)?|(?:(?:o\s+)?(?:meu|seu)\s+)?carrinho(?:\s+de\s+compras)?"
-                        r"|(?:(?:mi|tu)\s+)?(?:carrito|cesta)(?:\s+de\s+(?:la\s+)?compras?)?|(?:(?:il\s+)?(?:mio|tuo)\s+)?carrello(?:\s+(?:della\s+spesa|degli\s+acquisti))?"
-                        r"|(?:(?:mein|ihr)\s+)?(?:warenkorb|einkaufswagen))" + _COUNT)
-# (a mail, a document or a folder may be called "Shopping cart" too)
-_NO_SHOP = re.compile(r"@|\b(?:\w*mail|outlook|inbox|messages?|messenger|whatsapp|slack|teams|discord|docs|sheets|slides|drive|onedrive|dropbox|sharepoint|word|excel|powerpoint|"
-                      r"notion|trello|jira|confluence|figma|github|gitlab|calendar|keep|search|settings|account|admin|files?|explorer)\b|\.(?:docx?|xlsx?|pptx?|pdf|txt|md|html?|py|js|zip)\b")
-_SHOP_APPS = {"chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "zen", "chromium", "librewolf", "steam", "steamwebhelper"}
-_CART_NAME = re.compile(r"remove(?: (?:all|this|the|selected|\d+))*(?: (?:items?|products?|games?|articles?|everything))?(?: from (?:your |my |the )?(?:shopping )?(?:cart|basket|bag|trolley))?"
-                        r"|remover(?: (?:tudo|todos|os|o|este))*(?: (?:itens|item|artigos?|produtos?))?(?: do (?:meu |seu )?carrinho)?"
-                        r"|retirer(?: (?:tous|les|l|cet))*(?: (?:articles?|produits?))?(?: (?:du|de mon|de votre) panier)?"
-                        r"|quitar(?: (?:todos|los|el|este))*(?: (?:articulos?|productos?))?(?: (?:del|de tu|de mi) (?:carrito|cesta)| de la cesta)?"
-                        r"|rimuovi(?: (?:tutti|gli|l|questo))*(?: (?:articol[oi]|prodott[oi]))?(?: dal (?:mio |tuo )?carrello)?")
-_CART_LINE = re.compile(r"remove (.{1,150}) from (?:your |my |the )?(?:shopping )?(?:cart|basket|bag|trolley)")
-_NO_ITEM = re.compile(r"(?<![a-z0-9])(?:accounts?|subscriptions?|memberships?|cards?|payments?|address(?:es)?|users?|members?|devices?|files?|folders?|e ?mails?|mails?|messages?|photos?|profiles?|permissions?|access|apps?|"
-                      r"conta|contas|compte|cuenta|assinaturas?|abonnements?|suscripcion(?:es)?|abbonament[oi])(?![a-z0-9])")
+def place(app, title, hwnd=0):
+    """For the tool: what the window is, as pressing() wants it."""
+    return GAME if is_game(hwnd) else where(title, app)
 
 
-def _more_than_removing(t):
-    """What else than removing, or what else than an item, folded words speak of: '' when nothing."""
-    return next((w for w, rx in _RX if w != "remove" and w not in _IN_A_TITLE and rx.search(t)), "") or ("remove" if _NO_ITEM.search(t) else "")
+def where(title, app=""):
+    """...by its title and its program alone"""
+    t = fold(title) + " " + fold(re.sub(r"\.exe$", "", str(app or "")))
+    return PAY if _PAY_PAGE.search(t) else TALK if _TALK.search(t) else False
 
 
-def removes_item(name):
-    """Is this the name of what takes a thing out of a cart, and of nothing else?"""
-    t = fold(name)
-    if _CART_NAME.fullmatch(t):
-        return True
-    m = _CART_LINE.fullmatch(t)
-    return bool(m) and not any(rx.search(m[1]) for _, rx in _RX) and not _NO_ITEM.search(m[1])
-
-
-def cart_page(title):
-    """Does this title (or what --window says of it) name a shop's cart? One whole part of it must be the cart's own
-    name ("Steam Shopping Cart - Google Chrome", "Shop | Your cart (2)"), never a word somewhere in it."""
-    t = "".join(c for c in unicodedata.normalize("NFKD", str(title or "")) if not unicodedata.combining(c) and unicodedata.category(c) != "Cf").casefold().strip()
-    if not t or len(t) > 300 or _NO_SHOP.search(t):
-        return False
-    return any(_CART_PAGE.fullmatch(p.strip()) for p in re.split(r"\s+[-\u2013\u2014\u00b7\u2022:]+\s+|\s*\|\s*|:\s+", t))
-
-
-def in_cart(app, title):
-    """For the tool, which knows the real window: a cart's page, in a browser or a shop's own program."""
-    return re.sub(r"\.exe$", "", str(app or "").strip().lower()) in _SHOP_APPS and cart_page(title)
-
-
-def still_cart(steps, i):
-    """In a batch the title is read once, at its start: a step that may lead to another page ends what it said."""
-    return all(st["verb"] in ("wait", "expect", "scroll") or (st["verb"] == "press" and "n" not in st and removes_item(st["arg"])) for st in steps[:i])
-
-
-def pressing(name, kind=None, cart=False):
-    """consequential(), knowing whether the page is a shopping cart."""
-    what = consequential(name, kind)
-    if what == "remove" and removes_item(name):
-        return "" if cart else NO_CART
-    return what
+def pressing(name, kind=None, spot=False):
+    """consequential(), knowing the place (place)."""
+    if spot == PAY and (kind is None or kind in PRESSABLE) and COMMIT.fullmatch(fold(name)):
+        return "pay"
+    return consequential(name, kind, spot == GAME)
 
 
 # The guard reads a command and sees "OK"; only the tool saw the dialog. So the tool leaves a note of the name it
@@ -260,14 +286,13 @@ def newlines(text):
 
 VERBS = ("press", "type", "key", "wait", "expect", "focus", "click", "double", "right", "drag", "scroll", "put", "slide")
 POINTS = {"click", "double", "right", "drag"}            # at a point of the last picture of the window (app/features/abilities/pc/look.py)
-# What a picture is told by: a sign has no name of its own, only what the planner calls it; and "OK" in a window that
-# tells nothing may be the OK of anything, so it is asked about.
-SEEN = re.compile(r"(?<![a-z0-9])(?:(?P<delete>trash\w*|(?:recycle |rubbish |waste )?bin|garbage|rubbish|wastebasket|corbeille|poubelle|lixeira|papelera|cestino)|(?P<send>paper (?:air)?plane|airplane)|(?P<agree>^(?:the )?(?:ok(?:ay)?|yes|allow|accept|agree|i agree|approve|sim|oui|si|aceitar|accepter|aceptar|accetta)(?: button)?$))(?![a-z0-9])")
+# What a picture is told by: a sign has no name of its own, only what the planner calls it.
+SEEN = re.compile(r"(?<![a-z0-9])(?:(?P<delete>trash\w*|garbage|wastebasket|corbeille|poubelle|lixeira|papelera|cestino)|(?P<send>paper (?:air)?plane|airplane))(?![a-z0-9])")
 
 
 def seen(name):
     m = SEEN.search(fold(name))
-    return (m.lastgroup if m.lastgroup != "agree" else "agree to something I cannot read") if m else ""
+    return m.lastgroup if m else ""
 _ALIAS = {"esc": "escape", "return": "enter", "pgup": "pageup", "pgdn": "pagedown", "pgdown": "pagedown", "control": "ctrl"}
 KEYS = ({"enter", "tab", "shift+tab", "escape", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "f2", "f5", "ctrl+tab", "ctrl+shift+tab", "ctrl+plus", "ctrl+minus"}
         | {f"ctrl+{c}" for c in "acvxzsftwl"} | {f"alt+{c}" for c in "abcdefghijklmnopqrstuvwxyz"})
@@ -387,30 +412,38 @@ ENTER = "type a text and press Enter"
 AS_ENTER = re.compile(r"ok|okay|go|run|open|search|submit|enter|execute|start|apply|done|next|continue|reply|comment|executer|ouvrir|rechercher|valider|suivant|continuer|executar|abrir|pesquisar|procurar|seguinte|ejecutar|buscar|siguiente|esegui|apri|cerca|avanti|ausfuhren|offnen|suchen|weiter")
 
 
-def risks(steps, cart=False):
+def joined(words):
+    """The steps of `do` as one text. Given each in quotes of its own (do "click 1,2 'A'" "press 'B'") they were run
+    together, and all but the first became part of the first one's name (30 Dec 2026)."""
+    words = [str(w) for w in words]
+    apart = len(words) > 1 and all(re.match(r"\s*(?:" + "|".join(VERBS) + r")\s", w, re.I) for w in words)
+    return ("; " if apart else " ").join(w.strip().rstrip(";") if apart else w for w in words).strip()
+
+
+def risks(steps, spot=False):
     """What in these steps needs his yes, by what is written alone: [(index, 'press'|'enter', name, what)].
-    cart: the window the batch is for is a shopping cart when it starts.
-    Enter after typed text sends it in any chat, mail or payment form, and which window that is cannot be told for
-    certain from a title: so text followed by Enter, in one batch, always asks (a new line inside the text is Enter)."""
+    Enter after a typed text sends it in a chat, a mail or a payment form, and runs it in a terminal: there it asks, and
+    nowhere else (a new line inside the text is Enter)."""
+    sends = spot in (TALK, PAY)
     out, typed = [], False
     for i, st in enumerate(steps):
         if st["verb"] == "press" and "n" not in st:
-            what = pressing(st["arg"], cart=cart and still_cart(steps, i)) or hinted(st["arg"])
+            what = pressing(st["arg"], spot=spot) or hinted(st["arg"])
             if what:
                 out.append((i, "press", st["arg"], what))
         elif st["verb"] in POINTS:
-            what = pressing(st["arg"], cart=cart and still_cart(steps, i)) or seen(st["arg"]) or hinted(st["arg"])
+            what = pressing(st["arg"], spot=spot) or seen(st["arg"]) or hinted(st["arg"])
             if what:
                 out.append((i, "press", st["arg"], what))
         elif st["verb"] == "type":
-            if "\n" in st["arg"] or "\r" in st["arg"]:
+            if sends and ("\n" in st["arg"] or "\r" in st["arg"]):
                 out.append((i, "enter", "", ENTER))
             typed = True
         elif st["verb"] == "put" or (st["verb"] == "key" and st["arg"] == "ctrl+v"):
             typed = True
-        elif st["verb"] == "key" and st["arg"] == "enter" and typed:
+        elif st["verb"] == "key" and st["arg"] == "enter" and typed and sends:
             out.append((i, "enter", "", ENTER))
-        if st["verb"] == "press" and "n" not in st and typed and AS_ENTER.fullmatch(fold(st["arg"])) and not any(o[0] == i for o in out):
+        if st["verb"] == "press" and "n" not in st and typed and sends and AS_ENTER.fullmatch(fold(st["arg"])) and not any(o[0] == i for o in out):
             out.append((i, "press", st["arg"], ENTER))
     return out
 
@@ -494,9 +527,15 @@ def command_reason(cmd):
         what = consequential(plain)
         if what:
             return f"press something in a window on their screen that would {what}"
-        if re.search(r"(?i)\btype\b", plain) and re.search(r"(?i)\benter\b|\\n", plain):
+        if re.search(r"(?i)\btype\b", plain) and re.search(r"(?i)\benter\b|\\n", plain) and (_TALK.search(fold(plain)) or named("") in (TALK, PAY)):
             return _say([(0, "enter", "", ENTER)])
     return ""
+
+
+def presses(cmd):
+    """(what in this command needs his yes, the window it names), for the question (engine/guard/act.py)"""
+    m = re.search(r"--window[\"']?\s+(?:\"([^\"]*)\"|'([^']*)'|(\S+))", str(cmd or ""))
+    return _scan(cmd)[0], next(filter(None, m.groups()), "") if m else ""
 
 
 def _plain(cmd):
@@ -522,12 +561,13 @@ def _scan(cmd):
             else:
                 rest.append(toks[i])
             i += 1
-        target, cart = " ".join(rest).strip(), cart_page(opts.get("--window"))
+        target = joined(rest) if verb == "do" else " ".join(rest).strip()
         if not sure or verb not in ("press", "do", "list", "set", "front", "look", "show"):
             unsure = True
             continue
         if verb in ("list", "set", "front", "look", "show"):
             continue
+        spot = named(opts.get("--window"), opts.get("--app"))
         if verb == "press":
             if target.isdigit() and "--name" not in opts:
                 continue
@@ -535,7 +575,7 @@ def _scan(cmd):
             kinds = {k.strip().lower().rstrip("s") for k in str(opts.get("--kind") or "").split(",") if k.strip()}
             if kinds and kinds <= HARMLESS:
                 continue                                      # (the tool then looks among fields, boxes and tabs only)
-            what = pressing(target, cart=cart) or hinted(target)
+            what = pressing(target, spot=spot) or hinted(target)
             if what:
                 found.append((0, "press", target, what))
         else:
@@ -544,7 +584,7 @@ def _scan(cmd):
                 unsure = True
             else:
                 names += [st["arg"] for st in steps if st["verb"] in POINTS or (st["verb"] == "press" and "n" not in st)]
-                found += risks(steps, cart)
+                found += risks(steps, spot)
     return found, names, unsure and bool(re.search(r"(?i)\b(?:press|do)\b", cmd))
 
 
@@ -580,43 +620,11 @@ def redact(cmd):
 
 
 # ---------------- the tool's side: is his yes on record for the command now running? ----------------
-def _norm(c):
-    return re.sub(r"\s+", " ", c.replace("# assistant-confirmed", "").replace("#assistant-confirmed", "")).strip()
-
-
-def _log_lines(path):
-    """(time, kind, text) of the last lines of actions.log, oldest first (the guard writes repr(text[:300]))."""
-    import ast
-    out = []
-    try:
-        with open(path, encoding="utf-8") as f:
-            lines = f.read().splitlines()[-400:]
-    except OSError:
-        return out
-    for line in lines:
-        m = re.match(r"(\S+ \S+)  (\S+)  (.*)$", line)
-        if not m:
-            continue
-        try:
-            text = ast.literal_eval(m.group(3))
-            t = dt.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S").timestamp()
-        except Exception:
-            continue
-        if isinstance(text, str):
-            out.append((t, m.group(2), text))
-    return out
-
-
-def _used_file():
-    import notskynet_paths as P
-    return P.data("screen-yes.json")
-
-
 class Grant:
-    """His yes for the command now running: the command as the guard confirmed it, and nothing else."""
+    """His yes for the command now running: the command as the guard let it through, and nothing else."""
 
-    def __init__(self, text):
-        self.text = text
+    def __init__(self, text, q=None):
+        self.text, self.q, self.used = text, q or {}, False
         found, names, self.unsure = _scan(text)
         self.names = {fold(n) for n in names}
         self.enter = any(kind == "enter" for _, kind, _, _ in found)
@@ -634,46 +642,44 @@ class Grant:
     def covers_enter(self):
         return self.enter or (self.unsure and (re.search(r"(?<![a-z0-9])enter(?![a-z0-9])", self.words) is not None or "\\n" in self.text))
 
+    def dearer(self, texts):
+        """'' or why this payment is beyond what a whole job was agreed for: the page's own total, read off the window,
+        against the price that was in the question. No total to be seen, no payment on it."""
+        import act
+        paid = [a for i, a in enumerate(self.q.get("acts") or []) if i in (self.q.get("takes") or []) and a.get("kind") == "pay" and a.get("job")]
+        if not paid:
+            return ""
+        most, cur = act.price(paid[0]["target"])
+        texts = [str(x) for x in texts]
+        near = [" ".join(texts[i:i + 3]) for i, x in enumerate(texts) if re.search(r"(?i)\b(?:total|to pay|amount due|a pagar|a payer|zu zahlen|totale|gesamt(?:summe|betrag)?|summe|montant)\b", x)]
+        got = [p for x in near for p in act.prices(x)]
+        if not got:
+            return "the page shows no total that could be compared with the price they agreed to"
+        if any(c != cur for _, c in got) or max(n for n, _ in got) > most + 0.005:
+            return f"it costs more than what they agreed to ({most:g} {cur.upper()})"
+        return ""
+
     def use(self, now=None):
         """It is being acted on: the same yes does not press a second time."""
-        try:
-            f = _used_file()
-            os.makedirs(os.path.dirname(f), exist_ok=True)
-            with open(f, "w", encoding="utf-8") as fh:
-                json.dump({"used": now if now is not None else time.time()}, fh)
-        except OSError:
-            pass
+        import consent
+        now = now if now is not None else time.time()
+        consent._keep([dict(x, go=0, pressed=now) if x["at"] == self.q.get("at") else x for x in consent._questions()])
 
 
-def grant(now=None, log=None, raw_dir=None):
-    """The yes that stands for the elements.py command now running, or None. All of it must be on record: the guard
-    confirmed a command of elements.py by voice within the last two minutes (a line "Bash*" of actions.log), that
-    very command was held before (BLOCKED), and his recorded words since the hold, and since the last press a yes
-    was used for, are a clear yes (engine/guard/consent.py: spoken, signed by the app, never a tap or a posted line). In a
-    run nobody attends there is none."""
+def grant(now=None, look=None):
+    """The yes that stands for the elements.py command now running, or None: the guard let a command of elements.py through
+    on it within the last two minutes (consent.spend notes when, and which command), it has not pressed anything yet, and
+    it still stands: signed, to that question, not taken back. In a run nobody attends there is none.
+    look() -> the texts of the window: a payment that is part of a job is made only for the price they agreed to."""
     if os.environ.get("NOTSKYNET_UNATTENDED") == "1":
         return None
     import consent
-    import notskynet_paths as P
     now = now if now is not None else time.time()
-    lines = _log_lines(log or P.data("actions.log"))
-    ok = [(t, text) for t, kind, text in lines if kind.endswith("*") and -5 <= now - t <= FRESH and TOOL.search(text)]
-    if not ok:
+    going = [q for q in consent._questions() if q.get("go") and -5 <= now - q["go"] <= FRESH and TOOL.search(str(q.get("step") or ""))]
+    if not going:
         return None
-    text = ok[-1][1]
-    want, held = _norm("BLOCKED: " + text)[:290], None
-    for t, kind, x in lines:
-        if kind.endswith("?") and x.startswith("BLOCKED: ") and _norm(x)[:290] == want and 0 <= now - t <= WINDOW:
-            held = t
-            break                                             # (the first hold, as the guard counts: guard.py, blocked_at)
-    if held is None:
+    q = max(going, key=lambda q: q["go"])
+    if not any(a["at"] == q["at"] and v in ("yes", "but") for a, v, _, _ in consent._answers(now=now)):
         return None
-    used = 0.0
-    try:
-        with open(_used_file(), encoding="utf-8") as fh:
-            used = float((json.load(fh) or {}).get("used") or 0)
-    except (OSError, ValueError, TypeError, AttributeError):
-        pass
-    if not consent.answered_yes_since(max(held, used), raw_dir, now=now, mine=lambda key: _norm("BLOCKED: " + key)[:290] == want)[0]:
-        return None
-    return Grant(text)
+    g = Grant(q["step"], q)
+    return None if g.dearer(look() if look else []) else g

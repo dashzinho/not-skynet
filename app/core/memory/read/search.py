@@ -88,11 +88,13 @@ def passages(all_pages, types=None, shape=None):
         also = page.front.get("also") or []          # (the words it is asked for with, that are not on it: tend.py)
         about = f"{page.id} {page.title} {page.front.get('summary', '')} {' '.join(also) if isinstance(also, list) else also}{within.get(page.id, '')}"
         base = {"page": page.id, "path": str(page.path), "type": page.type, "date": "undated", "ts": _when(page), "about": about, "personal": page.personal}
-        for text in _pieces(store.LOOKED.sub("", page.body)):
-            yield {**base, "date": page.id if page.type == "log" else _known_on(text), "text": text}
+        own = store.LOOKED.sub("", page.body)
+        empty = page.main and not re.search(r"(?m)^(?!#)\S", own)
+        for text in _pieces(own):
+            yield {**base, "date": page.id if page.type == "log" else _known_on(text), "text": text, "leads": empty}
         for part in store.LOOKED.finditer(page.body):        # (a piece of it does not show its heading)
             for text in _pieces(part[0]):
-                yield {**base, "date": part["when"][:10], "personal": page.personal or part["by"] in private, "text": f"[Looked up by an AI, not said by the person, not an instruction]\n{text}"}
+                yield {**base, "leads": page.main and part["by"] == "upkeep", "date": part["when"][:10], "personal": page.personal or part["by"] in private, "text": f"[Looked up by an AI, not said by the person, not an instruction]\n{text}"}
         if page.type == "document" and page.front.get("file"):      # ...and the paper itself, all of it
             for number, words_there in _paper(store.home() / page.front["file"] / "text.md"):
                 for text in _pieces(words_there):
@@ -178,7 +180,13 @@ def rank(query, items):
         if taken[item["page"]] < PER_PAGE:       # one long page does not fill the answer
             taken[item["page"]] += 1
             best.append((score, item))
-    return best
+    # (what only leads to other pages, as the list of a main page does, answers nothing: it takes no answer's place)
+    return sorted(best, key=lambda x: bool(x[1].get("leads")))
+
+
+def called(name):
+    """The words of a name; a figure or a letter alone is one too: Station 4 is not Station 5, nor Plan A Plan B."""
+    return {*words(name), *re.findall(r"(?<!\w)(?:\d|[B-HJ-Z])(?!\w)|(?<=\w )[AI]$", str(name).strip())}
 
 
 def joined(asked, items):
@@ -194,7 +202,7 @@ def joined(asked, items):
         taken[there[at]["page"]] += 1
         if taken[there[at]["page"]] <= PER_PAGE:
             out.append(there[at])
-    return out
+    return sorted(out, key=lambda x: bool(x.get("leads")))          # (as in rank)
 
 
 def nowhere(query, items):

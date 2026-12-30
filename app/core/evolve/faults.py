@@ -9,7 +9,7 @@ told them unasked three times or more in a day, and pages or files written more 
 a day. (26 Dec 2026: a check that had never once finished rewrote its page all day, and nothing in the night's input said so.)
 The wiki, from what its own program notes of its readings and says is wrong: numbers, never a word of a page or a question.
 The screen, from what it tells the log: errors, pages that did not fit, slowness, memory that grows.
-figures() is the same two in numbers, for fixguard.py: a fix that made one of them worse is undone."""
+"""
 import collections, datetime as dt, json, os, re, statistics, sys
 import notskynet_paths as P  # noqa: E402  (app/core: found through notskynet.pth or PYTHONPATH)
 import selfreport as SR
@@ -138,30 +138,6 @@ def wiki(since):
     asked, failed = checks.run()
     if len(failed) * 10 > len(asked):
         out.append(f"{len(failed)} of {len(asked)} memory questions are not answered")
-    return out
-
-
-def figures(since, until=None):
-    """The wiki and the screen in numbers, each with how much it was counted on. What was not used has none."""
-    until, out = until or dt.datetime.now(), {}
-    try:
-        log = [x for x in SR.read_log() if since <= x[0] < until]
-        n = lambda rx: sum(1 for _, l in log if rx.match(l))
-        if shown := n(SHOWN):
-            out |= {"pages shown": shown, "screen errors /100 pages": round(100 * n(SCREEN) / shown, 1), "screen misfits /100 pages": round(100 * n(MISFIT) / shown, 1)}
-        if took := painted(log):                           # (not its memory: that goes by how long it has been on)
-            out |= {"pages painted": len(took), "screen ms": round(statistics.median(took), 1)}
-        had = readings(since, until)
-        aside = sum(r.get("aside") or 0 for r in had)
-        if talks := aside + sum(r.get("read") or 0 for r in had):
-            out |= {"conversations": talks, "wiki set aside %": round(100 * aside / talks, 1)}
-        if its_program():
-            from brain import checks
-            asked, failed = checks.run()                   # (as it is now: there is no other)
-            if asked:
-                out |= {"questions": len(asked), "wiki unanswered %": round(100 * len(failed) / len(asked), 1)}
-    except Exception as e:                                 # (no merge fails, nor its judgement, because of this)
-        print(f"(the wiki or the screen could not be measured: {type(e).__name__})", file=sys.stderr)
     return out
 
 
