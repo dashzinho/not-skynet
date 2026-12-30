@@ -28,6 +28,7 @@
 // the route /work (mind/workctl.py).
 'use strict';
 const { asKnown } = require('../engine/settings/paths');      // (their name for the assistant, as the built-in phrases have it)
+const { lineSentences, ASKS_THEM } = require('../../features/voice/phrasing');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -62,8 +63,22 @@ function ask(name, brief, who, dir, self, shell, shown, kit) {
       : 'Your memory is closed in this run, as in a routine: what you learn that should be kept goes in your notes and your report. '
         + (shell ? '' : 'You have no shell here: you read, search the web, use your connectors to look things up, and write your pages and notes with the file tools, in this job\'s folder only. '))
     + 'Where your instructions speak of a routine\'s result (TELL:, or one plain line) and of pages only when a skill asks: for this job, what is said here takes their place. '
-    + `Your last message is the report ${who.he} will hear, as you would say it to ${who.him}: the verdict first, at most 120 words, no list, no table, no address or code read out; `
-    + `then, on a line of its own, PAGE: and the file name of the page to present with it, if you wrote one. If it could not be done, say what stopped it, in a sentence.] ${brief}`;
+    + `Your last message is the report ${who.he} will hear, as you would say it to ${who.him}: the verdict first, at most 45 words in two or three short sentences, no list, no table, no address or code read out. `
+    + `A question to ${who.him} comes last, with its reason and its risk said right before it, also when that makes it longer. `
+    + `Everything else goes on the page, so write one whenever there is more to tell: then, on a line of its own, PAGE: and its file name. If it could not be done, say what stopped it, in a sentence.] ${brief}`;
+}
+// A report too long to be said: its beginning. One that asks them something keeps its question too, with what stands
+// right before it (its reason and its risk): then the cut falls in the middle.
+function shorter(said) {
+  const l = lineSentences(said), end = l.findLastIndex((s) => ASKS_THEM.test(s)), size = (a) => a.join(' ').length;
+  if (end >= 0 && l[end].length <= SAY_MAX) {
+    let from = end, k = 0;
+    while (from > 0 && size(l.slice(from - 1, end + 1)) <= SAY_MAX * 2 / 3) from--;
+    while (k < from && size([...l.slice(0, k + 1), ...l.slice(from, end + 1)]) <= SAY_MAX) k++;
+    return [...l.slice(0, k), 'Part of it is only in its notes.', ...l.slice(from, end + 1)].join(' ');
+  }
+  const cut = said.slice(0, SAY_MAX), k = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
+  return `${k > 200 ? cut.slice(0, k + 1) : cut} The rest is in its notes.`;
 }
 // the report, and the page it names
 function report(text) {
@@ -74,7 +89,7 @@ function report(text) {
   const page = m ? (m[1].match(/[\w.-]+\.html?/i) || [''])[0] : '';
   let said = t.replace(new RegExp(LINE.source, 'gim'), '').replace(/^\s*TELL:\s*/i, '').replace(/\n{3,}/g, '\n\n').trim();
   const full = said;                // (for the record: only what is spoken is cut)
-  if (said.length > SAY_MAX) { const cut = said.slice(0, SAY_MAX); const k = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! ')); said = `${k > 200 ? cut.slice(0, k + 1) : cut} The rest is in its notes.`; }
+  if (said.length > SAY_MAX) said = shorter(said);
   return { text: said, full, page };
 }
 // the whole of what stood after PAGE: (land() looks for a file of that name, spaces and all)
@@ -214,7 +229,7 @@ module.exports = function workers(J) {
     if (!o.soon) { job.untold = { text, pages: pages || [], failed: !!o.failed }; save(); }
     if (pages && pages.length && !o.soon) { const t = setTimeout(() => tell(job, text, pages, { ...o, soon: true }), 1200); if (t.unref) t.unref(); return; }
     try {
-      if (J.tray && J.tray.result) J.tray.result({ name: job.name, text, pages, worker: job.id, failed: !!o.failed });
+      if (J.tray && J.tray.result) J.tray.result({ name: job.name, text, full: job.full, pages, worker: job.id, failed: !!o.failed });
       else if (J.turn && J.turn.deliver) J.turn.deliver(job.name, `TELL: ${text}`);
       delete job.untold; save();          // (the queue keeps it from here: mind/tray.js)
     } catch (e) { J.log(`work: the result of "${job.name}" was not delivered (${e.message})`); }
@@ -345,6 +360,7 @@ module.exports = function workers(J) {
       const got = land(job, rep.page);
       delete job.pageLine;
       job.state = 'done'; job.pages = got.pages; job.said = clean(rep.text).slice(0, 300);
+      if (rep.full !== rep.text) job.full = rep.full;           // (what SAY_MAX cut is still for the page of it, mind/tray.js)
       J.log(`work done: #${job.id} "${job.name}" in ${secs} s, ${r.calls || 0} calls, ${Math.round((r.tokens || 0) / 1000)}k tokens${Number.isFinite(r.usd) ? `, $${r.usd.toFixed(2)}` : ''}${got.pages.length ? `, pages ${got.pages.join(', ')}` : ''}`);
       save();
       if (J.found) J.found({ id: `w${job.id}`, title: job.name, text: rep.full, steps: whole && (steps.length || !r.calls || r.calls < 2) ? steps : null });      // (into the record, for the brain)

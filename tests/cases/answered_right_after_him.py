@@ -2,7 +2,8 @@
 before it says "listen", and the listener dropped what the microphone had heard until then: in 9 of 52 saved follow-ups
 the person was already talking as the recording began. And in Open conversation the pause that ended a request was
 waited out twice (0.6 s more on each), with a log that showed it once. Speech that begins 0.2, 0.5 or 0.8 s after his
-last word arrives whole, a word said wholly in that second counts, and his own tail or another voice does not."""
+last word arrives whole, a word said wholly in that second counts, and his own tail or another voice does not.
+30 Dec 2026: nor is what they began over his last word cut any more, when his own voice is taken out of the microphone."""
 import importlib.util, json, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -10,6 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 
 # the listener's own loop again (open_conversation.py has the made-up microphone, voice and recogniser)
 LOOP = r'''
+import types
 L.CFG["silence"] = 1.5
 real, at = L.emit, {"i": 0}
 L.emit = lambda e, **d: out.append((e, {**d, "i": at["i"]}))
@@ -45,8 +47,17 @@ step("a word, nobody enrolled", after + [(23, "listen 0.05")], 13, 18, "The seco
 step("he speaks as they begin", after + [(23, "listen 9"), (24, "speaking 1"), (50, "speaking 0")], 16, 40)
 step("he speaks in the middle", [(0, "open 0"), (0, "listen 9"), (30, "speaking 1"), (60, "speaking 0")], 10, 45)
 step("he speaks again", [(0, "open 0"), (0, "listen 9"), (30, "speaking 1"), (60, "speaking 0")], 70, 84)
+over = [(0, "open 0"), (0, "speaking 1"), (40, "speaking 0"), (53, "listen 0.05")]
+step("over his end", over, 36, 70)
+step("over his end, a word", over, 36, 45, "The second one.")
+step("over his end, not theirs", over, 36, 45, "of the match.", 0.2)
+step("over his end, a yes", over, 27, 41, "Yes, okay.")
+step("over his end, a yes with his name", over, 27, 41, "Assistant, yes, go ahead.")
+step("after his end, a yes", over, 44, 49, "Yes, okay.")
+step("over his end, still in the microphone", over, 36, 70)
 def mic():
     for name, cmds, begins, ends, text, score in script:
+        L.ECHO = types.SimpleNamespace(ok=not name.endswith("microphone"), last_ref=time.monotonic() + 600) if name.startswith("over") else None
         say.update(text=text, score=score)
         out.clear(); heard.clear(); asked.clear()
         for i in range(ends + 60):
@@ -56,7 +67,7 @@ def mic():
             time.sleep(0.004)
             yield np.full(1280, 1000 + i if begins <= i < ends else 0, np.int16)
         texts = [d for e, d in out if e == "text"]
-        results[name] = {"texts": len(texts), "wait": texts[0]["i"] - ends + 1 if texts else None, "waited": texts[0].get("waited") if texts else None,
+        results[name] = {"texts": len(texts), "bare": bool(texts and texts[0].get("bareyes")), "wait": texts[0]["i"] - ends + 1 if texts else None, "waited": texts[0].get("waited") if texts else None,
                          "whole": bool(heard) and heard[-1] == list(range(1000 + begins, 1000 + ends)), "asked": asked[:], "stops": sum(e == "stop" for e, d in out),
                          "ended": [d["i"] for e, d in out if e in ("cancelled", "rejected")]}
     raise End
@@ -97,9 +108,9 @@ def run(check):
         p = subprocess.run([sys.executable, f], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)
         line = next((l for l in p.stdout.splitlines() if l.startswith("RESULT")), None)
         o = json.loads(line[6:]) if line else {}
-        check("the listener's loop runs with it", len(o) == 24, (p.stderr or p.stdout)[-600:])
+        check("the listener's loop runs with it", len(o) == 31, (p.stderr or p.stdout)[-600:])
         j = subprocess.run(["node", "-e", JS, ROOT, td], capture_output=True, text=True, encoding="utf-8")
-    if len(o) != 24:
+    if len(o) != 31:
         return
     for k in ("short", "sentence", "patient"):
         a, b = o["follow " + k], o["open " + k]
@@ -116,6 +127,16 @@ def run(check):
     check("a stop said in that second is acted on once, not taken as a request too", o["a stop"]["stops"] == 1 and o["a stop"]["texts"] == 0, str(o["a stop"]))
     x = o["a word, nobody enrolled"]
     check("before a voice is enrolled a word said before the listening began counts too", x["texts"] == 1 and x["whole"], str(x))
+    for k in ("over his end", "over his end, a word"):
+        check(f"begun before his last word was out, it arrives from its beginning: {k}", o[k]["texts"] == 1 and o[k]["whole"], str(o[k]))
+    check("...another voice, or his own, is still dropped", o["over his end, not theirs"]["texts"] == 0, str(o["over his end, not theirs"]))
+    # the question itself may not have been out when that yes began: it is marked, and ears/ear.js takes no marked yes for a permission
+    for k in ("over his end, a yes", "over his end, a yes with his name"):
+        check(f"a yes begun over him is passed on as an answer, never as a permission: {k}", o[k]["texts"] == 1 and o[k]["bare"], str(o[k]))
+    x = o["after his end, a yes"]
+    check("...one begun after his last word is a yes as ever, and other words carry no mark", x["texts"] == 1 and not x["bare"] and not o["over his end, a word"]["bare"], str(x))
+    x = o["over his end, still in the microphone"]
+    check("...and with his own voice in the microphone what was heard while he spoke stays out", x["texts"] == 1 and not x["whole"], str(x))
     x = o["he speaks again"]
     check("the listening ends when he speaks again", x["texts"] == 0 and x["ended"] and 30 <= x["ended"][0] <= 32, str(x))
     for k in ("he speaks as they begin", "he speaks in the middle"):

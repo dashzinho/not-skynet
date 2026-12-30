@@ -4,6 +4,7 @@ import re
 import sys
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -86,6 +87,25 @@ class Search(Case):
             hit = search(f"number{i}x")
             self.assertTrue(hit and f"number{i}x" in hit[0]["text"], i)
             self.assertLessEqual(len(hit[0]["text"]), SECTION)
+
+    def test_a_page_about_it_stands_before_the_days_that_mention_it(self):
+        self.page("me/cooking.md", "me", "What they cook and eat", "Cooking", "- Fish on Fridays.\n" + "- A flat pan is enough, and a sharp knife from the shop in Oslo.\n" * 5)
+        for day in range(1, 7):
+            self.page(f"log/{date.today() - timedelta(days=day)}.md", "log", "What happened", "A day", "- 10:00 my-ai: Talked about what to cook on the boat.\n- 11:00 my-ai: Cooking was put off.")
+        self.assertEqual(search("what do I cook")[0]["page"], "cooking")
+        self.assertEqual(search("was cooking put off")[0]["type"], "log")        # (what only a day says is found there)
+
+    def test_the_day_that_says_more_of_it_stands_before_the_page(self):
+        self.page("topics/boat.md", "topic", "The boat and its mooring", "The boat", "- The boat lies in Oslo. The mooring of the boat is paid.")
+        for day in range(1, 9):
+            self.page(f"log/{date.today() - timedelta(days=day)}.md", "log", "What happened", "A day", "- 10:00 my-ai: " + ("The boat was painted, and we decided to keep the mooring." if day < 7 else "Nothing much."))
+        self.assertEqual(search("what did we decide on the boat mooring")[0]["type"], "log")
+
+    def test_the_answer_may_stand_in_the_third_piece_of_the_page(self):
+        fill = "The harbour and the moorings were looked at once more. " * 20
+        self.page("topics/harbour.md", "topic", "The harbour", "Harbour", "\n\n".join(f"## Part {n}\n{fill}\n- {line}" for n, line in enumerate(("Fees: harbour moorings.", "Harbour moorings.", "A mooring costs 300."), 1)))
+        self.assertEqual([h["page"] for h in search("harbour moorings", 5)].count("harbour"), 3)
+        self.assertIn("costs 300", "".join(h["text"] for h in search("harbour moorings", 5)))
 
     def test_nothing_known_is_nothing(self):
         self.assertEqual(search("zeppelin"), [])

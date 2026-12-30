@@ -115,6 +115,7 @@ module.exports = function autorecall(J) {
       const pages = [...new Set(all.map(shut).filter(Boolean).map((p) => p.split(/[\\/]/).pop()))], blocks = all.filter((b) => !shut(b));
       const hidden = pages.length ? `something private is on page ${pages.join(', ')}: recall it if they ask` : '';
       blocks.sort((x, y) => Number(/^conversation/.test(x)) - Number(/^conversation/.test(y)));
+      const each = Math.max(260, Math.floor(860 / blocks.length) - 80);      // (one page alone has the room of all: 260 were too few to answer from)
       const told = blocks.map((b) => {
         const [head, ...body] = b.split('\n');
         const where = head.replace(/\s*\(score [^)]*\)\s*$/, '').replace(/\s*\|\s*r-[\w.-]+\.\.r-[\w.-]+/, '').trim();
@@ -122,7 +123,7 @@ module.exports = function autorecall(J) {
         // the part of the passage about it: around the first search word it holds
         const at = Math.min(...q.split(' ').map((w) => low.indexOf(w)).filter((i) => i >= 0).concat([0]).map((i) => (i === 0 ? Infinity : i)), Infinity);
         const from = at === Infinity ? 0 : Math.max(0, at - 80);
-        return `(${where}) ${from ? '...' : ''}${text.slice(from, from + 260)}`;
+        return `(${where}) ${from ? '...' : ''}${text.slice(from, from + each)}`;
       }).join(' / ').slice(0, 900);
       return [told, hidden].filter(Boolean).join(' / ');
     } catch { return ''; }

@@ -10,7 +10,7 @@
 // What is never written: what he asked, what was said, what a tool was given. Counts, times and the name of the first
 // tool only: the record of his words is the brain's, and a file made to be read by a reviewer must hold none of them.
 //
-// It only listens (to 'heard', 'request:compose', 'request', 'harness', 'reply', 'front:said', 'lane:answered',
+// It only listens (to 'heard', 'recalled', 'request:compose', 'request', 'harness', 'reply', 'front:said', 'lane:answered',
 // 'lane:deferred', 'speech:sound', 'cancelled', 'addressed', 'session:lost') and changes nothing: every
 // handler is wrapped, so a mistake in here is a line in the log and never a request that fails. A request of the app's
 // own (a routine, housekeeping) gets no line.
@@ -46,6 +46,8 @@
 //   lane_ms         a question he asked while a tool of this turn was at work was answered by the second lane
 //                   (mind/lane.js, 15 Dec 2026): how long after that question, the last one if several; lane: how many
 //                   were; lane_deferred: how many it left to the session (DEFER, late, off). Absent: none was asked
+//   recalled, looked   30 Dec 2026: how many pages of the brain came along with the request, and how many tool calls looked
+//                   something up in it (counts, never a page's name). Absent: none
 //   end_ms          the turn was over
 //   pilot           true: the screen pilot took it (mind/pilot.js, 15 Dec 2026); pilot_turns, pilot_steps: its answers and the
 //                   steps it did; first_action_ms: the first one handed to the tool; handed_back: it passed the rest on to
@@ -66,6 +68,12 @@ const count = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length;
 // (only the name of the tool and the verb are looked at; nothing of the command is kept)
 const SCREEN_RX = /\b(?:elements\.py["']?\s+(?:press|do)|screen\.py["']?\s+(?:click|type|key|scroll|move)|typetext\.py["']?\s+(?:type|replace|key|back))\b/;
 const isScreen = (ev) => !!(ev && ev.input && typeof ev.input.command === 'string' && SCREEN_RX.test(ev.input.command));
+// a tool call that looks something up in the brain: its own tools, its command line, recall, or a page read
+const LOOK_RX = /\brecall\.py\b|-m brain (?:search|map|read)\b/, PAGE_RX = /[\\/]wiki[\\/][^"'\n]*\.md\b/;
+const isLook = (ev) => {
+  const i = (ev && ev.input) || {}, cmd = typeof i.command === 'string' ? i.command : '';
+  return /^mcp__brain__/.test(String((ev && ev.name) || '')) || LOOK_RX.test(cmd) || PAGE_RX.test(cmd) || PAGE_RX.test(String(i.file_path || ''));
+};
 // the steps the screen tools made between two moments, from their own log; null when it holds none of them
 function screenSteps(file, from, to) {
   try {
@@ -108,6 +116,7 @@ module.exports = function timing(J) {
       tools: T.tools, steps: T.steps, tokens: T.tokens, end_ms: more.lost ? null : now - T.t0,
       screen: T.screen || undefined, screen_steps: T.screen ? screenSteps(STEPS, T.t0, now) : undefined,
       lane: T.lane || undefined, lane_ms: T.lane ? T.laneMs : undefined, lane_deferred: T.laneDeferred || undefined,
+      recalled: T.recalled || undefined, looked: T.looked || undefined,
       cut: !!T.cut, cancelled: !!T.cancelled, ...(T.pilot || {}), ...more,
     };
     // (kept small the way the voice's record is, voice/speech.js: a few months of requests, the one before kept)
@@ -169,9 +178,12 @@ module.exports = function timing(J) {
     if (!T) { T = begin(r.raw === undefined ? r.text : r.raw, now); if (T) T.queued = !(J.sessionReady && J.sessionReady()); }   // (no notes were gathered: the session was not ready)
     if (!T) return;
     T.requestAt = now; last = T;
+    // (the search also tells of pages the session was given a moment ago: then no note of them stands in front)
+    if (T.recalled && !String(r.text || '').includes('[Memory: ')) T.recalled = 0;
     for (const x of [...waiting, ...order]) if (x && now - x.t0 > OPEN_MAX) close(x, { lost: true });
     waiting.push(T);
   });
+  on('recalled', (pages) => { if (last && !last.requestAt) last.recalled = (last.recalled || 0) + new Set(pages).size; });
   on('front:said', (m) => {
     const T = last;
     if (!T || T.written || Date.now() - T.composeAt > FRONT_MS || T.front) return;
@@ -224,7 +236,7 @@ module.exports = function timing(J) {
     const T = current();
     if (!T) return;
     if (ev.k === 'usage') { T.steps++; if (Number.isFinite(ev.tokens)) T.tokens = ev.tokens; return; }
-    if (ev.k === 'tool') { T.tools++; if (isScreen(ev)) T.screen = (T.screen || 0) + 1; if (!T.toolAt) { T.toolAt = now; T.tool = String(ev.name || '').slice(0, 60); } T.answerAt = 0; }
+    if (ev.k === 'tool') { T.tools++; if (isScreen(ev)) T.screen = (T.screen || 0) + 1; if (isLook(ev)) T.looked = (T.looked || 0) + 1; if (!T.toolAt) { T.toolAt = now; T.tool = String(ev.name || '').slice(0, 60); } T.answerAt = 0; }
   });
   on('addressed', (m) => { const T = current(); if (T && m && m.barge) T.cut = true; });
   on('barge:false', () => { const T = current(); if (T) T.cut = false; });   // (it was not him: a noise, another voice)
@@ -238,4 +250,4 @@ module.exports = function timing(J) {
 
   J.timing = { file: FILE, open: () => waiting.length + order.filter(Boolean).length };
 };
-Object.assign(module.exports, { isScreen, screenSteps });
+Object.assign(module.exports, { isScreen, isLook, screenSteps });

@@ -1,8 +1,8 @@
 """Finding things: BM25 over the sections of the pages. The way of splitting words and ranking comes from Not Skynet's
 memory (app/core/memory/record/search.py), where it has been tuned in daily use; what a page is comes from store.py.
 
-A section is found by its own words, and by its page's title and summary: a line under "Now" does not say itself what
-it is about."""
+A section is found by its own words, and by its page's title and summary, which count twice: a line under "Now" does not say
+itself what it is about."""
 import math
 import re
 import time
@@ -26,7 +26,7 @@ seus suas nosso nossa isso isto esse essa este esta estes estas foi ser sao esto
 fazer faz pode posso quero quer""".split())
 SECTION = 1400          # characters of one passage, at most
 PAPER = 500_000         # characters of a paper itself that are searched: some 200 pages
-PER_PAGE = 2            # passages of one page in an answer, at most
+PER_PAGE = 3            # passages of one page in an answer, at most (with two, the right page came and its answer stood in the third)
 STAMP = re.compile(r"\((?:from [^()]*, )?(\d{4}-\d\d-\d\d)\)")
 
 
@@ -114,6 +114,7 @@ def search(query, k=6, types=None, all_pages=None, items=None):
 
 
 LOOKED = 0.7            # how much a passage counts that an AI looked up
+DAY = 0.9               # and one of a day's log: it holds a little of everything (much lower, and what only a day says is not found)
 VAGUE = 0.5             # of a question, below which what is found is hardly the answer
 
 
@@ -143,7 +144,7 @@ def _known(items):
     where, total = {}, 0
     for item in items:
         if "words" not in item:
-            item["words"] = Counter(chain(words(item["about"]), words(item["text"])))
+            item["words"] = Counter(chain(about := words(item["about"]), about, words(item["text"])))
         item["length"] = sum(item["words"].values())
         total += item["length"]
         for w in item["words"]:
@@ -170,7 +171,7 @@ def rank(query, items):
         if score:
             age = max(0.0, (now - item["ts"]) / 86400)
             # (what an AI looked up stands behind what they said: long lists hold many words)
-            scored.append((score * (LOOKED if item["text"].startswith("[Looked up by an AI") else 1 + 0.3 / (1 + age / 14)), item))
+            scored.append((score * (DAY if item["type"] == "log" else 1) * (LOOKED if item["text"].startswith("[Looked up by an AI") else 1 + 0.3 / (1 + age / 14)), item))
     scored.sort(key=lambda x: -x[0])
     best, taken = [], Counter()
     for score, item in scored:

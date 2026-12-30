@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.53.0
+
+- **Cutting him off is easier, at a normal voice.** Speak while he speaks and he stops in the middle of the word, after about half a second,
+  and listens. Was it not for him, he goes on where he was. Tries that failed no longer make it harder, and what you say on the same
+  subject counts as yours. What may cut him off for good is as strict as it was. (With `echoCancel` on.)
+- **What you begin over his last word is no longer lost.**
+- **He shows what he has done and comments on it.** A long report of a background job stands on the screen and he says its first
+  sentences; one that asks you something is still said whole. His answers are shorter, with the rest on a page, and of many match
+  updates at once he says the newest two and shows them all.
+- **His nightly look at himself is no longer skipped or skimmed.** A night the PC was off or a game stood open is caught up the
+  same day, once the PC has been left alone for ten minutes. It counts only when he was given all of its evidence, and a correction you keep making is seen
+  as one that comes back. Asked how he is doing, he says how many nights counted.
+- **What he finds wrong with himself is written down again.** Where his folder and the brain are one, his own guard took every word
+  handed to his own tools for a page of the brain, so the nightly review could not note a problem, nor begin or keep a fix.
+- **The brain is found more often.** The search returns more of the page that answers, and weighs titles and summaries more; every session now
+  carries all the pages about you, and the newest wishes about the assistant before his older ones.
+- **What you say corrects old lines** also when it was only noted in the day's log, and the nightly tidying begins with the pages that
+  have most to tidy.
+- **The log counts how often the brain is used**, so that it can be seen whether it gets better.
+
 ## 0.52.0
 
 - **He keeps out of WhatsApp while you are in it.** A note to your own phone was typed into WhatsApp also during a call. Now it

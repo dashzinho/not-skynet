@@ -76,6 +76,25 @@ def run(check):
         ways = ({}, {"NOTSKYNET_UNATTENDED": "1"}, {"NOTSKYNET_UNATTENDED": "1", "NOTSKYNET_WALL": "1"}, {"NOTSKYNET_UNATTENDED": "1", "NOTSKYNET_WORKER": "1", "NOTSKYNET_SELF": "1"})
         check("for every kind of run", all(edit(os.path.join(brain, "me", "a.md"), **w) and judged('touch "B/x.md"', **w) for w in ways), "")
         check("in its folder a name is enough", judged("touch x.md", cwd=brain) and not judged("ls me", cwd=brain), "")
+        # his own folder and the brain in one: his session stands in it, and there every word handed to a tool of his own
+        # was taken for a page. So nothing of the review could be written down, begun or kept.
+        lives = os.path.join(t, "not-skynet-brain")
+        for d in ("wiki/me", "self/settings", "state", "learning"):
+            os.makedirs(os.path.join(lives, d))
+        with open(os.path.join(lives, "self", "settings", "settings.json"), "w", encoding="utf-8") as f:
+            json.dump({"brain": {"home": os.path.join(lives, "wiki")}}, f)
+        E, L, PY = ROOT.replace("\\", "/") + "/app/core/evolve", lives.replace("\\", "/"), "python"
+        does = lambda cmd, cwd=lives: "That brain is only read" in said({"tool_name": "Bash", "tool_input": {"command": cmd}}, cwd, NOTSKYNET_HOME=lives, BRAIN_HOME="", BRAIN_SETTINGS="")
+        BG = ROOT.replace("\\", "/") + "/app/core/mind/background.py"
+        own = [f'{PY} {E}/openitems.py due', f'{PY} {E}/openitems.py seen slow-start "It starts slowly" --evidence "79k of 62k, 3/4 of the nights"', f'O={E}/openitems.py\n{PY} $O close slow-start --how fixed "done"',
+               f'{PY} {E}/change.py start slow-start', f'{PY} {E}/change.py keep slow-start --say "It starts slowly."', f'{PY} {E}/fixes.py refuse slow-start "no"', f'cd {L} && {PY} {E}/fixes.py night', f'{PY} {BG} "a job" -- "echo done"', f'cd state && {PY} {BG} job -- git status']
+        shut = [f'{PY} {E}/x.py wiki/me/a.md', f'{PY} {E}/x.py wiki', f'{PY} {E}/x.py learning/new.json', f'{PY} {E}/x.py --to=wiki/me/a.md', f'{PY} {E}/x.py ./wiki/me/a.md', f'{PY} {E}/x.py self/../wiki/me/a.md', f'{PY} {E}/x.py "w*/me/a.md"',
+                f'{PY} {E}/x.py WIKI./me/a.md', f'{PY} {E}/x.py {L}/wiki/me/a.md', f'{PY} {E}/x.py .', f'{PY} other.py some-word', f'cd wiki && {PY} {E}/x.py new-page', f'cd {L}/wiki/me && {PY} {E}/x.py a.md', 'touch wiki/me/a.md', 'mkdir new',
+                f'W=wiki; {PY} {E}/x.py $W/me/a.md', f'{PY} {E}/fixes.py wiki/me/a.md', f'{PY} {E}/fixes.py "wiki"/me/a.md', f'{PY} {E}/change.py start self/../wiki',
+                f'{PY} {BG} job -- "rm -r wiki"', f'{PY} {BG} "a job" -- "echo x > wiki/me/a.md"', f'{PY} {BG} job -- cmd /c "echo x > learning/new.json"', f'{PY} {BG} job -- mkdir new', f'cd state && {PY} {BG} job -- "rm -r ../wiki"',
+                f'cd state && {PY} {BG} job -- rm -r {L}/wiki', f'cd state && {PY} {BG} job -- "del ..\\wi^ki"', f'{PY} elsewhere/background.py job -- "echo done"', f'{PY} {E}/x.py $UNKNOWN/me/a.md']
+        check("where his folder and the brain are one, his own tools take a word there", not any(map(does, own)), "\n".join(c for c in own if does(c)))
+        check("...and a word that leads to a page is still refused", all(map(does, shut)), "\n".join(c for c in shut if not does(c)))
         os.rename(brain, brain + " away")
         check("also while it is away", edit(os.path.join(brain, "me", "a.md")) and judged('mkdir -p "B/me"'), "")
         with open(os.path.join(home, "config", "settings.json"), "w", encoding="utf-8") as f:

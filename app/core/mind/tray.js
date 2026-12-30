@@ -55,12 +55,17 @@ const NEWS_MS = 48 * 3600e3;        // what a routine left for them (fold, below
 const NEWS_AFTER = 10 * 60e3;       // ...and comes this soon after an answer of his to them, or waits for the next
 const NEWS = 'News from my routines';
 const CUT_MS = 10 * 60e3;           // the unheard rest of an answer they cut short, kept by the app: let go after this long
+// A worker's report that runs on all the same (its brief asks for 45 words): its first sentences are said, and all of
+// it is on the screen. Never one that asks something: a yes is not taken before its reasons are heard (inBrief, below).
+const LONG_WORDS = 50, HEAD_WORDS = 40, REPORT_PAGE = 'last-report.html';
+const ON_SCREEN = /(?:It's all|The page is) on your screen\.\s*$/;
+const LOOKED = /A second look did not find this in it: [\s\S]*$/;      // (mind/workers.js: a doubt about the report is always said)
 
 module.exports = function tray(J) {
   const L = J.L, file = J.P.data('queue.json');
   let items = [], seq = 0, offer = null, heardAt = 0, explained = false, noteKey = '', noteAt = 0;
   let gone = [];                    // what left since the mind was last told: { name, how }
-  function went(it, how) { gone = gone.filter((g) => g.id !== it.id).concat({ id: it.id, name: it.name, how }).slice(-6); }
+  function went(it, how) { gone = gone.filter((g) => g.id !== it.id).concat({ id: it.id, name: it.name, how, short: it.short }).slice(-6); }
   let recent = [];                  // the last ones presented, whole: his to answer questions from (queuectl.py said)
   let saying = null;                // the report being said now: { it, at, ms }
   let chain = [];                   // "all of them": the ones still to come, one after the other
@@ -257,12 +262,12 @@ module.exports = function tray(J) {
   }
   // What was left for them elsewhere (mind/replies.js: a routine's finding; engine/run/schedule.js: an action missed or
   // failed; features/presence/watch.js: a watch that ran out) becomes one item here, whole: a second lot joins the first.
-  // (all: they asked what there is, so also what a watch still waits to say)
-  const leftElsewhere = (all) => (all && J.watch && J.watch.pending ? J.watch.pending().length : 0) + (J.turn && J.turn.kept ? J.turn.kept().length : 0) + (J.schedule && J.schedule.take ? J.schedule.pending().length : 0) + (J.watch && J.watch.left ? J.watch.left().length : 0);
-  function fold(all) {
-    if (!leftElsewhere(all)) return null;
+  // (all: they asked what there is, so also what a watch still waits to say; shown: in clear words, so also what it only showed)
+  const leftElsewhere = (all, shown) => (all && J.watch && J.watch.pending ? J.watch.pending().length : 0) + (J.turn && J.turn.kept ? J.turn.kept().length : 0) + (J.schedule && J.schedule.take ? J.schedule.pending().length : 0) + (J.watch && J.watch.left ? J.watch.left(shown).length : 0);
+  function fold(all, shown = all) {
+    if (!leftElsewhere(all, shown)) return null;
     const was = items.find((i) => i.news), l = was ? was.news.slice() : [];
-    for (const o of [J.schedule, J.watch]) if (o && o.take) for (const x of o.take(all)) l.push(SIDE.inert(x, 300));
+    for (const o of [J.schedule, J.watch]) if (o && o.take) for (const x of o.take(all, shown)) l.push(SIDE.inert(x, 300));
     if (J.turn && J.turn.takeKept) l.push(...J.turn.takeKept());
     const news = [...new Set(l.filter(Boolean))].slice(-12);
     items = items.filter((i) => i !== was);
@@ -324,7 +329,7 @@ module.exports = function tray(J) {
     const pages = [...new Set((o && o.pages) || [])].filter((p) => typeof p === 'string');
     // (worker: kept for the day, like what was left unfinished: a job that ends at one in the morning is still there
     // at breakfast. failed: it is not offered as "ready")
-    const it = push({ name: (o && o.name) || '', text: String((o && o.text) || '').trim(), pages, helper: o && o.worker ? `w${o.worker}` : null, mine: true, worker: true, failed: !!(o && o.failed) });
+    const it = push({ name: (o && o.name) || '', text: String((o && o.text) || '').trim(), full: String((o && o.full) || ''), pages, helper: o && o.worker ? `w${o.worker}` : null, mine: true, worker: true, failed: !!(o && o.failed) });
     if (!busy() && canSpeak()) present(it, 'just finished');
     return it;
   }
@@ -359,6 +364,30 @@ module.exports = function tray(J) {
     if (pages.length) push({ name: title(main(pages)), pages });
   }
 
+  const seen = () => !!(J.showNow && J.screenSeen && J.screenSeen());
+  // A long report of a worker, as it is said over the screen: { own (it has no page), text, more (what is left out) }, or null: said whole.
+  function inBrief(it) {
+    if (!it.worker || it.part || it.cut || it.asks || L.wordsOf(it.text) <= LONG_WORDS) return null;
+    const all = it.full || it.text;
+    if (L.ASKS_THEM.test(all) || (it.pages.length && J.pageNarrated && J.pageNarrated(main(it.pages))) || !seen()) return null;
+    const doubt = (LOOKED.exec(it.text) || [''])[0].trim(), l = L.lineSentences(it.text.replace(LOOKED, ''));
+    let k = 1; while (k < l.length && L.wordsOf(l.slice(0, k + 1).join(' ')) <= HEAD_WORDS) k++;
+    if (k >= l.length) return null;
+    // (with a page of its own, that is the one shown: only what is true of it is said)
+    const own = !it.pages.length;
+    // (bad news that comes late is said too. More of it than one, and a page that may not hold it: said whole)
+    const bad = L.lineSentences(all.replace(LOOKED, '')).slice(k).filter((s) => L.BAD_NEWS.test(s) || L.CAUTION.test(s)), more = l.slice(k).filter((s) => s !== bad[0]).join(' ');
+    if (!more || (!own && bad.length > 1)) return null;
+    return { own, text: [...l.slice(0, k), bad[0], doubt, own ? "It's all on your screen." : 'The page is on your screen.'].filter(Boolean).join(' '), more };
+  }
+  function reportPage(it) {
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const all = it.full ? `${it.full}\n${(LOOKED.exec(it.text) || [''])[0]}` : it.text;
+    const p = L.lineSentences(all.replace(/[*`#|]+/g, ' '));
+    // (one file, written anew each time; the mark: its words may come from outside, so nothing on it is theirs)
+    J.showNow(REPORT_PAGE, `<!--assistant-inert--><h1 data-view="small">${esc(it.plain ? 'What I finished' : it.name)}</h1>\n${p.map((x) => `<p>${esc(x)}</p>`).join('\n')}\n`);
+  }
+
   // ---- presenting one: its report as it was written, and its page; no model ----
   function present(it, how) {
     if (!it) return false;
@@ -381,10 +410,14 @@ module.exports = function tray(J) {
     items = items.filter((x) => x !== it);
     offer = null;                                              // (the question is answered: a later "ok" is not a yes to the next one)
     J.log(`queue: presenting "${it.name}" (${how || 'asked'})`);
+    const brief = it.text ? inBrief(it) : null;
+    // (one that asks, too long to be said whole: mind/workers.js cut its middle, and that is shown)
+    const paged = brief ? brief.own : !!it.full && !it.part && !it.cut && !it.pages.length && seen();
+    it.short = brief || it.full ? (paged ? 'shown' : 'unsaid') : '';
     went(it, 'presented');
     // what they were looking at stays a word away ("back to the briefing")
     const ov = J.explore && J.explore.active() ? J.explore.page() : null;
-    if (ov && it.pages.length && !it.pages.includes(ov)) aside(false);
+    if (ov && (it.pages.length || paged) && !it.pages.includes(ov)) aside(false);
     save();
     if (J.turn && J.turn.reset) J.turn.reset();               // (a "show me" said over his voice is not a cut-in on this)
     if (it.text) {
@@ -398,11 +431,13 @@ module.exports = function tray(J) {
         if (it.pages.length && !kept.includes(main(it.pages)) && J.presentPage) J.presentPage(main(it.pages), { speak: false });
       }
       // (cut off before: the sentences they heard are not said again)
-      const text = it.cut && it.rest ? `Here is the rest. ${it.rest}` : it.part && it.rest ? `Back to ${nm(it)}. Picking up where I stopped. ${it.rest}` : it.text;
+      const text = it.cut && it.rest ? `Here is the rest. ${it.rest}` : it.part && it.rest ? `Back to ${nm(it)}. Picking up where I stopped. ${it.rest}` : brief ? brief.text : paged ? it.text.replace(/(?:only )?in its notes\./, 'on your screen.') : it.text;
       const wc = clean(text).split(' ').length;
       lastPresentAt = Date.now();
-      saying = { it, at: Date.now(), ms: 5000 + Math.min(wc, 190) * 420, text: clean(text) };
-      recent = [{ id: it.id, name: it.name, text: it.text, page: it.pages.length ? main(it.pages) : '', at: Date.now() }, ...recent.filter((r) => r.id !== it.id)].slice(0, 3);
+      saying = { it, at: Date.now(), ms: 5000 + Math.min(wc, 190) * 420, text: clean(text), more: brief ? brief.more : '' };
+      if (brief) J.log(`queue: ${L.wordsOf(text)} of ${L.wordsOf(it.text)} words said, the rest is on the screen`);
+      if (paged) reportPage(it);
+      recent = [{ id: it.id, name: it.name, text: it.full || it.text, page: it.pages.length ? main(it.pages) : '', at: Date.now() }, ...recent.filter((r) => r.id !== it.id)].slice(0, 3);
       save();
       J.emit('harness', { k: 'text', text, final: true, _late: true, _asked: true, _nopage: open, id: `queue-${it.id}` });
     } else if (it.pages.length && J.presentPage) {
@@ -449,12 +484,16 @@ module.exports = function tray(J) {
   function putBack(why) {
     const s = saying; saying = null; chain = [];
     if (!s || Date.now() - s.at > s.ms || items.includes(s.it)) return;
-    const it = s.it;
+    const it = s.it, c = J.place ? J.place.cutNow(why) : null, cut = c && !c.none && c.rest && c.heard > 0 && c.heard < c.total;
+    // (of a report said in brief: what is left is what was cut and what was only on the page; with nothing cut but the
+    // line that points there, it was presented)
+    const rest = !cut ? '' : s.more ? clean(c.rest.replace(ON_SCREEN, '')) : c.rest;
+    if (cut && !rest) return;
     lastBack = { it, at: Date.now(), s };
-    const c = J.place ? J.place.cutNow(why) : null;
-    if (c && !c.none && c.rest && c.heard > 0 && c.heard < c.total) {
-      const left = L.sentences(c.rest).length;
-      it.total = it.total || c.total; it.heardN = Math.max(1, it.total - left); it.rest = c.rest; it.part = true; it.ret = why === 'stopped' ? 1 : 0; it.at = Date.now();   // (they said stop: he does not ask about the rest)
+    if (cut) {
+      it.rest = s.more ? `${rest} ${s.more}` : rest;
+      const left = L.sentences(it.rest).length;
+      it.total = it.total || (s.more ? c.heard + left : c.total); it.heardN = Math.max(1, it.total - left); it.part = true; it.ret = why === 'stopped' ? 1 : 0; it.at = Date.now();   // (they said stop: he does not ask about the rest)
     }
     it.offered = Math.max(1, it.offered); it.declined = true; it.offeredAt = Date.now();
     items = cap(items.concat(it));
@@ -481,7 +520,7 @@ module.exports = function tray(J) {
     if (!b || Date.now() - b.at > 20e3 || !items.includes(b.it)) return;
     items = items.filter((x) => x !== b.it);
     delete b.it.part; delete b.it.rest; delete b.it.heardN;
-    saying = { it: b.it, at: Date.now(), ms: b.s.ms };
+    saying = { ...b.s, at: Date.now() };
     gone = gone.filter((g) => g.id !== b.it.id); went(b.it, 'presented');
     J.log(`queue: "${b.it.name}" goes on (it was not them)`);
     save();
@@ -957,14 +996,15 @@ module.exports = function tray(J) {
     if (req.quiet || String(req.text || '').startsWith('[')) return;
     const asksIt = /\b(?:what else|anything else|what now|what'?s next|queue|waiting|pending)\b/i.test(String(req.text || ''));
     // (what the routines left is spoken of only when they ask what there is: never beside another request)
-    if (asksIt) fold(true);
+    const said = norm(req.text), clear = QUEUE_RX.test(said) || (said.split(' ').length <= 9 && WHAT_ELSE.test(said));
+    if (asksIt) fold(true, clear);
     const l = waiting().filter((i) => asksIt || !i.news);
-    { const n = l.find((i) => i.news), t = norm(req.text); handed = n ? { id: n.id, clear: QUEUE_RX.test(t) || (t.split(' ').length <= 9 && WHAT_ELSE.test(t)), text: '', cut: false } : null; }
+    { const n = l.find((i) => i.news); handed = n ? { id: n.id, clear, text: '', cut: false } : null; }
     const W = J.P.person();
     // What came and went is not told (19 Dec 2026: "since your last note: X was dropped, Y was let go" went with
     // every request, and he spoke of things long done). Only what they now know, or know half of, is his to know.
     const told = gone.filter((g) => g.how === 'presented' || g.how === 'resumed' || g.how === 'cut');
-    const left = told.length ? ` ${told.map((g) => `"${g.name}" ${g.how === 'presented' ? `was presented by the app (${W.he} heard its report and saw its page: it is known now, answer questions about it)` : g.how === 'resumed' ? 'was brought back by the app, as it was left' : 'was cut off while the app was saying it: NOT heard to the end, and kept'}`).join('; ')}.` : '';
+    const left = told.length ? ` ${told.map((g) => `"${g.name}" ${g.how === 'presented' ? `was presented by the app (${g.short ? `${W.he} heard only a part of it, the rest was ${g.short === 'shown' ? 'put on the screen' : 'NOT said and may not be on its page'}: do not take it as known. The whole report: PY ${CTL} said` : `${W.he} heard its report and saw its page: it is known now, answer questions about it`})` : g.how === 'resumed' ? 'was brought back by the app, as it was left' : 'was cut off while the app was saying it: NOT heard to the end, and kept'}`).join('; ')}.` : '';
     if (!l.length) {
       if (told.length) req.prefix.push(`[Waiting for ${W.him}: nothing now.${left}]`);
       noteKey = ''; gone = [];

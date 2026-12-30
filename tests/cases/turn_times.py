@@ -97,10 +97,23 @@ const ask = async (text, o = {}) => {
   J.emit('cancelled');
   J.emit('harness', { k: 'end' });
   out.stopped = lines().slice(n5);
+  // 5b. what the brain gave: pages that came along, and looks into it. Pages the session had already are not counted
+  const brain = async (note, tools) => {
+    J.s.lastUserText = 'where is the ZEBRABOAT';
+    J.emit('request:compose', { text: 'where is the ZEBRABOAT', prefix: [], wait: [], quiet: false });
+    J.emit('recalled', ['ZEBRAHARBOUR', 'boats']);
+    J.emit('request', { text: `${note}where is the ZEBRABOAT`, quiet: false, raw: 'where is the ZEBRABOAT' });
+    J.emit('harness', { k: 'user', text: `${note}where is the ZEBRABOAT` });
+    for (const t of tools) J.emit('harness', { k: 'tool', ...t });
+    J.emit('harness', { k: 'end' });
+    const l = lines().slice(-1)[0]; return ['recalled' in l ? l.recalled : null, 'looked' in l ? l.looked : null, l.tools];
+  };
+  out.brain = [await brain('[Memory: pages this may be about: boats] ', [{ name: 'Read', input: { file_path: 'D:\\made-up\\wiki\\topics\\boats.md' } }, { name: 'Bash', input: { command: 'python recall.py ZEBRA' } }, { name: 'mcp__brain__search', input: {} }, { name: 'Bash', input: { command: 'dir' } }]),
+    await brain('', [{ name: 'Read', input: { file_path: 'D:/made-up/notes/boats.md' } }])];
   // 6. nothing handed to it throws into the turn
   out.threw = '';
   try {
-    for (const e of ['heard', 'request:compose', 'request', 'harness', 'reply', 'front:said', 'speech:sound', 'addressed', 'barge:false', 'cancelled', 'session:lost'])
+    for (const e of ['heard', 'recalled', 'request:compose', 'request', 'harness', 'reply', 'front:said', 'speech:sound', 'addressed', 'barge:false', 'cancelled', 'session:lost'])
       for (const v of [undefined, null, 7, 'x', {}, { k: 'user' }, { k: 'tool' }, { k: 'usage', tokens: 'many' }, { text: null, raw: null }]) J.emit(e, v);
     J.s = { lastUserText: null };
     J.emit('request', { text: 'one more', raw: 'one more' }); J.emit('harness', { k: 'user' }); J.emit('harness', { k: 'end' });
@@ -231,6 +244,7 @@ def run(check):
     check("what he said over it is a request of its own", b.get("how") == "barge" and b.get("words") == 5 and b.get("cut") is False and b.get("steps") == 1, str(b))
     s = o["stopped"]
     check("stopped: one line, marked", len(s) == 1 and s[0].get("cancelled") is True and s[0].get("tool") == "WebSearch", str(s))
+    check("pages of the brain that came along and looks into it are counted; what the session had already, and any other tool, is not", o["brain"] == [[2, 3, 4], [None, None, 1]], str(o["brain"]))
     check("nothing handed to it throws into the turn", o["threw"] == "", o["threw"])
     check("nothing is left open", o["open"] == 0, str(o["open"]))
     check("not a word of what was asked, said or run is in the file", "ZEBRA" not in o["file"].upper() and "capital" not in o["file"] and "room" not in o["file"], o["file"][:300])

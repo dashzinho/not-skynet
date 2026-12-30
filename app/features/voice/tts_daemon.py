@@ -12,7 +12,7 @@ Talks JSON lines over stdin/stdout:
   in:  {"op":"say","text":"...","voice":"bm_george","speed":1.2,"volume":0.5,"interrupt":true}
        {"op":"warm","items":[{"text":"...","voice":"...","speed":1.2}, ...]}
        {"op":"stop"}
-       {"op":"duck","gain":0.3}      (dip the voice while he may be being interrupted; gain 1 restores it)
+       {"op":"duck","gain":0.3}      (dip the voice while he may be being interrupted; gain 1 restores it, gain 0: he waits where he is, HUSH_SECS at most)
        {"op":"ping"}                 (the server's watchdog: answered at once with {"e":"pong"})
        {"op":"wake"}                 (the PC woke from sleep: run the model once so the next reply is not slow)
   out: {"e":"ready"} {"e":"speaking","on":true|false} {"e":"pong"}
@@ -1018,7 +1018,8 @@ stream = {"s": None, "idle_since": 0.0, "hold": 0.0}   # "hold": not closed befo
 reply = {"twin": False, "n": 0}   # this reply began in the twin, so it ends in it (see synth_loop); its pieces so far
 under = {"n": 0}           # samples of silence played while a piece of the answer was still being made
 halt = {"t": 0.0, "ms": None, "pieces": 0, "pipe": None}   # a stop that cut sound: when it arrived, and when silence began
-duck = {"target": 1.0, "g": 1.0}   # playback gain: dipped while someone may be talking over him, like a person hesitating
+duck = {"target": 1.0, "g": 1.0, "until": 0.0}   # playback gain: dipped while someone may be talking over him, like a person hesitating
+HUSH_SECS = 4.0            # at 0 he waits in the middle of the word; the ears end it sooner, and should they be gone he goes on by himself
 
 
 def set_speaking(on):
@@ -1039,10 +1040,13 @@ def callback(outdata, frames, when, status):
     o = outdata[:, 0]
     o[:] = 0
     filled = 0
+    if duck["target"] == 0 and time.monotonic() > duck["until"]:
+        duck["target"] = 1.0
+    waits = duck["target"] == duck["g"] == 0        # (nothing of what he was saying is lost)
     with lock:
         if halt["t"] and halt["ms"] is None:
             halt["ms"] = time.monotonic() - halt["t"]       # the first block after a stop: nothing of the old sound in it
-        while filled < frames and buf:
+        while filled < frames and buf and not waits:
             cur = buf[0]
             n = min(frames - filled, len(cur) - buf_pos)
             mk = piece_text.get(id(cur))
@@ -1056,7 +1060,7 @@ def callback(outdata, frames, when, status):
             if buf_pos >= len(cur):
                 buf.pop(0)
                 buf_pos = 0
-        if filled < frames and pending > 0 and not first["t"]:
+        if filled < frames and pending > 0 and not first["t"] and not waits:
             under["n"] += frames - filled                   # mid-answer and nothing to play: the next piece is late
     g0, tgt = duck["g"], duck["target"]
     if g0 != tgt or tgt != 1.0:
@@ -1065,7 +1069,7 @@ def callback(outdata, frames, when, status):
         g1 = max(tgt, g0 - step) if tgt < g0 else min(tgt, g0 + step)
         o[:] *= np.linspace(g0, g1, frames, dtype=np.float32)
         duck["g"] = g1
-    if filled and ECHO["port"]:
+    if (filled or waits) and ECHO["port"]:
         # what is being played, to the ears, so they can take his own voice out of the microphone (ears/echo.py)
         try:
             n16 = frames * 2 // 3
@@ -1380,6 +1384,7 @@ for line in sys.stdin:
             pipe = None
         stop_all((time.monotonic(), pipe))
     elif op == "duck":
+        duck["until"] = time.monotonic() + HUSH_SECS
         try:
             duck["target"] = min(1.0, max(0.0, float(m.get("gain", 1.0))))
         except (TypeError, ValueError):

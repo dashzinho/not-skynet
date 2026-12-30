@@ -161,7 +161,7 @@ def records(reason_of, text):
 BRAIN_SAYS = ("That brain is only read from here: it learns from what is said by itself, every evening. Do not look for another way to write there. "
               f"What they told you holds in this conversation as it is; a fact sheet of your own goes in {P.RESEARCH.replace(chr(92), '/')}."
               + (f" Your own files beside it are open to you by their whole path ({P.STATE.replace(chr(92), '/')}/...), not from the folder they are in." if P.BRAIN_OPEN else ""))
-READS = set("""cat head tail less more ls dir tree grep egrep fgrep rg wc stat file du diff cmp cut nl basename dirname realpath readlink pwd test [ echo printf true read popd
+READS = set("""cat date head tail less more ls dir tree grep egrep fgrep rg wc stat file du diff cmp cut nl basename dirname realpath readlink pwd test [ echo printf true read popd
  pop-location get-content gc type get-childitem gci select-string sls get-item gi test-path resolve-path get-filehash measure-object select-object sort-object format-table format-list
  format-wide out-string out-host compare-object convertfrom-json write-output write-host explorer""".split())
 ENTERS = {"cd", "chdir", "pushd", "sl", "set-location", "push-location"}
@@ -221,6 +221,13 @@ class Brain:
         q = self.place(word, base)
         # (a link in his own part that leads to the pages is the pages)
         return self.closed(q) or any(q.startswith(d + "/") for d in self.open) and not re.search(r"[*?\[$]", q) and self.closed(self.n(os.path.realpath(q)))
+
+    def names(self, word, base):
+        """whether a word handed to a tool leads to something in that folder. "seen some-key" and a sentence do not."""
+        w = re.sub("[\"']", "", re.sub(r"^--?[\w-]+[=:](?=.)", "", word))
+        if self.called in w or re.match(r"[a-z]:|[/\\~]", w) or re.search(r"[*?\[$%]|\.\.", w):      # (a whole path, or one that cannot be told)
+            return True
+        return os.path.lexists(os.path.join(base, re.split(r"[/\\]", w)[0].strip() or "."))
 
     def shut(self, word, base):
         """whether it names what is kept locked there, also by a pattern"""
@@ -343,6 +350,13 @@ class Brain:
                 to = [a for a in args if not re.match(r"-|/d$", a)]
                 base = self.place(to[0], base) if to else self.home
                 continue
+            later = re.search(r"/background\.py[\"']?\s+(?:\"[^\"]*\"|'[^']*'|\S+)\s+--\s+(.*)$", part, re.S)
+            if later:                                              # (what it starts is a command too, handed to cmd when it is one text)
+                why = self.writes(bare(later[1].strip()).replace("^", ""), base, names, deep + 1)
+                if why:
+                    return why
+                if args and self.place(args[0], base) == self.n(P.ROOT).rstrip("/") + "/app/core/mind/background.py":
+                    continue
             typed = re.search(r"\b(?:terminal|typetext)\.py[\"']?\s+(?:type|replace\s+\d+)\s+(.*)$", part, re.S)
             if typed or verb in SHELLS:                            # (what it types or hands on is a command too)
                 on = bare(typed[1].strip()) if typed else " ".join(a for a in args if not re.match(r"-|/[a-z]$", a))
@@ -391,6 +405,8 @@ class Brain:
             if "-m" in args or "-c" in args:
                 return args[args.index("-m") + 1:][:1] == ["brain"] if "-m" in args else False
             own, script = self.n(P.ROOT).rstrip("/"), self.place(plain[0], base) if plain else ""
+            if base in self.mine and script in {f"{own}/app/core/evolve/{t}.py" for t in ("openitems", "fixes", "fixguard", "change", "selfreport")}:      # (his review, in the folder he lives in: these take names and sentences, no files)
+                named = [a for a in named if self.names(a, base)]
             # his own tools: those that look there, and any other that is only handed a text with its name in it
             return script.startswith(own + "/") and (not named or script in {f"{own}/app/core/memory/record/{t}.py" for t in ("recall", "links", "learned", "day", "health", "checks", "forget")})
         return False

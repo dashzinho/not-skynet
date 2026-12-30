@@ -170,7 +170,7 @@ module.exports = function ear(J) {
     if (m.e === 'mic') { E.mic = m.name; E.lost = false; if (Array.isArray(m.all)) E.mics = [...new Set(m.all.map(String))]; J.emit('mic:changed'); }
     if (m.e === 'error') { E.error = m.message; if (/^microphone (unavailable|stopped)/.test(m.message)) E.lost = true; J.healer.note('hearing', m.message); }
     if (m.e === 'wake' || m.e === 'bargein') J.emit('addressed', { barge: m.e === 'bargein' });   // stop talking the moment he speaks to Assistant
-    if (m.e === 'duck') J.ttsWrite({ op: 'duck', gain: m.on ? 0.3 : 1 });                       // he hesitates while he may be cutting in
+    if (m.e === 'duck') J.ttsWrite({ op: 'duck', gain: m.on ? (m.wait ? 0 : 0.3) : 1 });         // he waits, or lowers his voice, while he may be cutting in
     // (vouched: after a wake word plainly in their voice the request is trusted whatever is under it, ears/listener.py)
     if (m.e === 'speaker') E.voice = { score: Number(m.score) || 0, at: Date.now(), vouched: Number(m.need) === 0 && Number(m.wake_voice) >= 0.5 };
     if (m.e === 'enrolling') J.log(`learning his voice (${m.seconds} s at most)`);

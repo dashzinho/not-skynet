@@ -3,8 +3,12 @@
 - Writes state/marks/selfreview-input.md: every failure with examples, his corrections, his feedback, the repairs Assistant did
   on himself and requests he repeats, for the nightly self-review (skill self-improve).
 - analyse(since, until) is also used by fixguard.py to compare before and after a change.
-Usage: health.py [--days 7] [--no-page]    Prints a one-line summary to speak from."""
-import collections, datetime as dt, html, json, os, re, statistics, sys
+Usage: selfreport.py [--days 7] [--no-page]    Prints a one-line summary to speak from.
+--no-page is the nightly review's: no page; it prints the whole digest with what faults.py found, over every day since
+the last review that counted. A review counts when its report holds the two codes that stand in the middle and at the
+end of that digest. (A review that kept only the last lines of each tool, and never opened the digest, was over in no
+time and reported that nothing was worth changing.)"""
+import collections, datetime as dt, html, json, os, re, secrets, statistics, sys
 import notskynet_paths as P  # noqa: E402  (app/core: found through notskynet.pth or PYTHONPATH)
 
 CORR = re.compile(r"\b(i said|i meant|no,? (?:i|it'?s)|not what i (?:said|asked)|let me finish|you(?:'re| are) cutting me|that'?s wrong|you didn'?t (?:answer|hear)|why didn'?t you)\b", re.I)
@@ -423,6 +427,98 @@ def silence_lines(rows, since):
             f"for the slowest tenth, {len(both)} requests)"]
 
 
+def brain_lines(rows, now):
+    """How often an answer had the brain beside it, over the last week (turns.jsonl: recalled, looked). To see, not to steer
+    by: more is not by itself better, so no merge is judged by it."""
+    first = min((r["t"] for r in rows if r.get("recalled") or r.get("looked")), default=0)      # (older lines do not know)
+    week = [r for r in rows if first and max(first, (now - dt.timedelta(days=7)).timestamp()) <= r.get("t", 0) < now.timestamp()]
+    if not week:
+        return []
+    n = lambda *ks: sum(1 for r in week if any(r.get(k) for k in ks))
+    return [f"- the brain in a week of answers: in {round(100 * n('recalled', 'looked') / len(week))}% of {len(week)} requests "
+            f"(pages came along with {n('recalled')}, it was looked at in {n('looked')})"]
+
+
+# the two forms that name one fault each: a yes that was not taken, a word that was misheard. ("I said" and "no, I" are ordinary speech.)
+AGAIN = {"a yes that was not taken": re.compile(r"\bi (?:already |just )?said,? (?:yes|yeah|yep|sure|go ahead)\b", re.I),
+         "a word misheard": re.compile(r"\bi meant\b", re.I)}
+AGAIN_DAYS, AGAIN_ON = 14, 3
+
+
+def again_lines(turns, now):
+    """A correction that comes back: on three days or more of the last fourteen. (In two days of evidence
+    one that returns every few days looks like a one-off each time.)"""
+    out, turns = [], list(turns)
+    for what, rx in AGAIN.items():
+        said = [(dt.datetime.fromtimestamp(c["t"]), c["text"]) for c in turns if c.get("role") == "user" and rx.search(c.get("text") or "")]
+        said = [x for x in said if now - dt.timedelta(days=AGAIN_DAYS) <= x[0] < now]
+        days = {t.date() for t, _ in said}
+        if len(days) >= AGAIN_ON:
+            out.append(f"- {what}: they said so on {len(days)} days of the last {AGAIN_DAYS}, so it is no one-off. The latest: "
+                       + "; ".join(f'{t:%d %b %H:%M} "{text[:120]}"' for t, text in said[-2:]))
+    return out
+
+
+# The nights: [{at, codes, done}] in the brain's upkeep. done: its report held both codes.
+NIGHTS, KEEP_NIGHTS = P.data("upkeep", "selfreview-nights.json"), 40
+
+
+def nights():
+    try:
+        with open(NIGHTS, encoding="utf-8") as f:
+            return [r for r in json.load(f) if isinstance(r, dict) and r.get("at") and len(r.get("codes") or []) == 2]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def counted(rows):
+    """The nights, each with whether its evidence was read: the last one is judged by the report as it stands now."""
+    if rows and not rows[-1].get("done"):
+        try:
+            with open(P.data("selfreview-latest.md"), encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            text = ""
+        rows[-1]["done"] = all(re.search(rf"\b{re.escape(c)}\b", text) for c in rows[-1]["codes"])
+    return rows
+
+
+def begin_night(now):
+    """-> (how many days to look back, the two codes, whether the last one counted: None when there was none)"""
+    rows = counted(nights())
+    last = rows[-1]["done"] if rows else None
+    if rows and not last and now.timestamp() - rows[-1]["at"] < 6 * 3600:      # (asked for again in the same run)
+        row = rows.pop()
+        last = rows[-1]["done"] if rows else None
+    else:
+        row = {"at": round(now.timestamp()), "codes": [secrets.token_hex(3), secrets.token_hex(3)], "done": False}
+    since = next((r["at"] for r in reversed(rows) if r["done"]), rows[0]["at"] - 86400 if rows else now.timestamp())
+    os.makedirs(os.path.dirname(NIGHTS), exist_ok=True)
+    P.write_kept(NIGHTS, [*rows, row][-KEEP_NIGHTS:])
+    return min(7, max(2, -int(-(now.timestamp() - since) // 86400))), row["codes"], last
+
+
+def nights_line(now):
+    """What came of the nights: how many reviews counted, and how the fixes that were made of them stand."""
+    rows = counted(nights())
+    if not rows or len(rows) == 1 and not rows[0]["done"]:       # (the very first night has nothing to tell yet)
+        return ""
+    first = max(dt.datetime.fromtimestamp(rows[0]["at"]).date(), now.date() - dt.timedelta(days=13))
+    done = {dt.datetime.fromtimestamp(r["at"]).date() for r in rows if r["done"]}
+    until = now.date() if now.date() in done else now.date() - dt.timedelta(days=1)      # (today's may still be reading, or to come)
+    if until < first:
+        return ""
+    line = f"The nightly review counted on {sum(1 for d in done if d >= first)} of {(until - first).days + 1} days since {first:%d %b}."
+    try:
+        import fixes
+        states = collections.Counter(x["state"] for x in fixes.load()["fixes"])
+        if states:
+            line += " Fixes on its record: " + ", ".join(f"{n} {s}" for s, n in states.most_common()) + "."
+    except Exception as e:                       # (a record that cannot be read says so where the fixes are listed)
+        line += f" Its fixes could not be counted ({type(e).__name__})."
+    return line
+
+
 def parts_lines(since):
     """What each part of Assistant took from the PC while nobody was using him (state/logs/parts.jsonl, sampled by the
     app): the footprint that must never be felt."""
@@ -489,10 +585,25 @@ def voice_lines(since):
     return lines
 
 
+def fit(lines, most=26000):
+    """The digest as it is printed: whole, or its longest lines cut until it fits in one answer of a shell (30,000 characters;
+    what is longer lands in a file such a run may not open)."""
+    cut = max((len(l) for l in lines), default=0)
+    while cut > 60 and sum(min(len(l), cut) + 5 for l in lines) > most:
+        cut = int(cut * .85)
+    short = [l if len(l) <= cut or l.startswith("READ, ") else l[:cut] + " ..." for l in lines]
+    n = sum(a != b for a, b in zip(lines, short))
+    return short if not n else [short[0], f"({n} lines are shortened here, each ends in \" ...\": whole in {P.data('selfreview-input.md')})", *short[1:]]
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     days = int(sys.argv[sys.argv.index("--days") + 1]) if "--days" in sys.argv else 7
-    a = analyse(dt.datetime.now() - dt.timedelta(days=days))
+    now, night, codes, before = dt.datetime.now(), "--no-page" in sys.argv, None, None
+    if night:
+        back, codes, before = begin_night(now)
+        days = max(back, days) if "--days" in sys.argv else back
+    a = analyse(now - dt.timedelta(days=days))
     per_day, examples, tot, lat, corrections, repeats = a["per_day"], a["examples"], a["tot"], a["lat"], a["corrections"], a["repeats"]
     med = statistics.median(lat) if lat else 0
     p90 = sorted(lat)[int(len(lat) * .9)] if lat else 0
@@ -517,6 +628,7 @@ def main():
     dates = sorted(per_day)
     series = lambda k: ",".join(str(per_day[d][k]) for d in dates)
     labels = ",".join(dt.date.fromisoformat(d).strftime("%a") for d in dates)
+    came = nights_line(now)
     page = [f'<h1 data-view="window">Assistant health</h1>', f'<p class="muted">Last {days} days · from his own logs · {dt.datetime.now():%a %d %b %H:%M}</p>', '<div class="stats">',
             f'<div class="stat" data-label="Requests" data-value="{tot["requests heard"]}" data-spark="{series("requests heard")}"></div>',
             f'<div class="stat" data-label="Typical reply" data-value="{med:.0f} s" data-note="p90 {p90:.0f} s"></div>',
@@ -531,17 +643,32 @@ def main():
         page.append(f'<div class="chart" data-type="line" data-title="Requests per day" data-labels="{labels}" data-values="{series("requests heard")}"></div>')
     if any(x.get("repair") is not False for x in a["heals"]):
         page.append("<h2>Repairs he did on himself</h2><ul>" + "".join(f'<li>{html.escape(dt.datetime.fromtimestamp(h["t"]).strftime("%a %H:%M"))} · {html.escape(h.get("part", ""))}: {html.escape(h.get("why", ""))} → {html.escape(h.get("action", ""))}</li>' for h in [x for x in a["heals"] if x.get("repair") is not False][-8:]) + "</ul>")
+    if came:
+        page.append(f'<p class="muted">{html.escape(came)}</p>')
     page.append("<h2>Latest corrections</h2><ul>" + "".join(f"<li>{html.escape(c)}</li>" for c in corrections[-6:]) + "</ul>" if corrections else "")
-    if "--no-page" not in sys.argv:          # the nightly self-review runs with --no-page: no window popping up at night
+    if not night:                            # no window popping up at night
         P.page("health.html", "\n".join(page), quiet=True)
 
-    md = [f"# Assistant self-review input ({dt.datetime.now():%Y-%m-%d %H:%M}, last {days} days)", "", summary, "", "## Rates",
-          *[f"- {k}: {v}" for k, v in a["rates"].items()], "", "## Counts per day"]
+    md = [f"# Assistant self-review input ({dt.datetime.now():%Y-%m-%d %H:%M}, last {days} days)", "", summary, ""]
+    if came and night:
+        md += [came + (" THE LAST REVIEW DID NOT COUNT: its report lacks the two codes of what it was given to read. Its days are looked at again here." if before is False else ""), ""]
+    if night:
+        import faults
+        md += ["## What went wrong by itself (faults.py; explain each, whether or not they noticed it)", *[f"- {x}" for x in faults.look(days) or ["nothing"]], ""]
+    md += ["## Rates", *[f"- {k}: {v}" for k, v in a["rates"].items()], "", "## Counts per day"]
     for d in dates:
         md.append(f"- {d}: " + ", ".join(f"{k} {v}" for k, v in per_day[d].most_common()))
     for k, ex in examples.items():
         md += ["", f"## {k} (examples)"] + [f"- {e}" for e in ex]
     md += ["", "## His corrections and complaints (most telling: fix the cause)"] + [f"- {c}" for c in corrections[-25:]]
+    try:
+        sys.path.insert(0, P.RECORD)
+        import raw
+        md += again_lines(raw.turns(), now)
+    except Exception as e:
+        md += [f"- (corrections of the last two weeks could not be counted: {type(e).__name__})"]
+    if night:
+        md += ["", f"READ, code 1 of 2: {codes[0]}"]
     md += ["", "## His explicit feedback"] + [f'- {dt.datetime.fromtimestamp(f["t"]):%d %b %H:%M} {f.get("kind")}: "{f.get("about", "")[:140]}"' for f in a["feedback"][-25:]]
     md += ["", "## Repairs he did on himself, and what he reported (a part that keeps needing it has a cause to fix)"] + [f'- {dt.datetime.fromtimestamp(h["t"]):%d %b %H:%M} {"(report) " if h.get("repair") is False else ""}{h.get("part")}: {h.get("why")} -> {h.get("action")}{(" [what it said: " + str(h["detail"])[:300] + "]") if h.get("detail") else ""}' for h in a["heals"][-25:]]
     try:
@@ -567,7 +694,8 @@ def main():
         md += ["", "## His voice and the PC (the natural voice's share is the number to maximise; the PC must never feel him)"] + voice_lines(dt.datetime.now() - dt.timedelta(days=days))
         since_ = dt.datetime.now() - dt.timedelta(days=days)
         log = [x for x in read_log() if x[0] >= since_]
-        md += heard_lines(log) + silence_lines(jl(P.data("logs", "turns.jsonl")), since_) + parts_lines(since_) + open_lines(log)
+        turns = jl(P.data("logs", "turns.jsonl"))
+        md += heard_lines(log) + silence_lines(turns, since_) + brain_lines(turns, now) + parts_lines(since_) + open_lines(log)
     except Exception as e:                    # the transcripts are Claude Code's format: never let a change there stop the review
         md += ["", f"## Cost and speed: could not be read ({e})"]
     try:
@@ -582,9 +710,15 @@ def main():
              + (f' (not yet confirmed by a real run: {", ".join(r.get("untested"))})' if r.get("untested") else "") for r in reps[-15:]]
     md += ["", "## Things the listener dropped as noise (check none was really him)"] + [f"- {e}" for e in examples.get("dropped as a subtitle credit", [])] if tot["dropped as a subtitle credit"] else []
     os.makedirs(os.path.dirname(P.data("selfreview-input.md")), exist_ok=True)       # a fresh instance has no state yet
-    open(P.data("selfreview-input.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
-    print(summary)
-    print(("" if "--no-page" in sys.argv else "Display page written: health.html; ") + "review digest: state/marks/selfreview-input.md")
+    if night:
+        md += ["", f"READ, code 2 of 2: {codes[1]}. Both codes go on the first line of your report: without them this night does not count."]
+    with open(P.data("selfreview-input.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(md) + "\n")
+    if night:
+        print("\n".join(fit(md)))
+        return
+    print(summary + (" " + came if came else ""))
+    print("Display page written: health.html; review digest: state/marks/selfreview-input.md")
 
 
 if __name__ == "__main__":

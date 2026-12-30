@@ -83,6 +83,16 @@ class Tend(unittest.TestCase):
         tend.seen(store.pages()["shop"], date(2027, 2, 1))
         self.assertEqual(due(date(2027, 2, 2)), [])                      # (once, not every night)
 
+    def test_what_was_looked_up_does_not_put_a_page_first(self):
+        self.page("topics", "sheet", "Sheet", "Compares two boats. (2026-12-01)")
+        self.page("topics", "tea", "Tea", *(f"Likes tea number {n} from the shop in Oslo, with milk and a little honey. (2026-12-0{n})" for n in range(1, 9)))
+        page = store.pages()["sheet"]
+        looked = "\n\n## Looked up: boats\nLooked up by documents on 2026-12-01 10:00, not said by the person (ref 0123456789ab).\n" + "- A boat of nine metres. (2026-12-01)\n" * 130
+        with write.lock():
+            write.save({page.path: write.render(page.front, page.body + looked)}, "brain", "a test")
+        self.assertGreater(len(store.pages()["sheet"].body), 4 * len(store.pages()["tea"].body))
+        self.assertEqual([p.id for p in tend.due(store.pages(), tend._state(), TODAY)][:2], ["tea", "sheet"])
+
     def test_a_line_without_a_day_is_as_old_as_its_place_in_the_history(self):
         self.page("projects", "shop", "Shop", "Ran the build, it printed ok.")
         page = store.pages()["shop"]

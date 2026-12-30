@@ -23,9 +23,11 @@ module.exports = function watch(J) {
   const since = new Map();                                   // when each pending line came true
   const pcOnly = new Set();                                  // lines that are never worth a phone push (a finished download)
   const shown = new Set();                                   // on the screen already, while he is muted
-  const kindOf = new Map();                                  // line -> what it tells of, when only its latest state counts
-  const keep = () => { try { fs.writeFileSync(KEPT, JSON.stringify({ pending, tell, at: Object.fromEntries(since), kinds: Object.fromEntries(kindOf), pc: pending.filter((l) => pcOnly.has(l)) })); } catch {} };
-  try { const k = JSON.parse(fs.readFileSync(KEPT, 'utf8')); for (const l of k.pc || []) pcOnly.add(String(l)); for (const l of k.pending || []) pending.push(String(l)); for (const l of k.tell || []) tell.push(String(l)); for (const l of pending) { since.set(l, Number((k.at || {})[l]) || Date.now()); if ((k.kinds || {})[l]) kindOf.set(l, String(k.kinds[l])); } } catch {}
+  const kindOf = new Map();                                  // line -> what it tells of, when only its latest state counts ('seen:', a watch's event: each one counts)
+  // shown on a page with others and not said (a pile, below): line -> when it came true. Theirs to ask for, for a day
+  const paged = new Map();
+  const keep = () => { try { fs.writeFileSync(KEPT, JSON.stringify({ pending, tell, at: Object.fromEntries(since), kinds: Object.fromEntries(kindOf), pc: pending.filter((l) => pcOnly.has(l)), paged: Object.fromEntries(paged) })); } catch {} };
+  try { const k = JSON.parse(fs.readFileSync(KEPT, 'utf8')); for (const l of k.pc || []) pcOnly.add(String(l)); for (const l of k.pending || []) pending.push(String(l)); for (const l of k.tell || []) tell.push(String(l)); for (const l of pending) { since.set(l, Number((k.at || {})[l]) || Date.now()); if ((k.kinds || {})[l]) kindOf.set(l, String(k.kinds[l])); } for (const [l, at] of Object.entries(k.paged || {})) paged.set(l, Number(at) || Date.now()); } catch {}
   // (26 Dec 2026: three notes that memory was full, from three hours of a muted afternoon, were all kept to be said in
   // a row. Of what tells how something stands now, the newest takes the place of the one before it; and what waited
   // is said with its time.)
@@ -41,12 +43,13 @@ module.exports = function watch(J) {
     }
     if (!pending.includes(line)) pending.push(line);
     if (!tell.includes(line)) tell.push(line);
+    paged.delete(line);
     if (kind) kindOf.set(line, kind);
     since.set(line, Date.now());
   }
-  function gone(line) { const i = pending.indexOf(line); if (i >= 0) pending.splice(i, 1); shown.delete(line); kindOf.delete(line); since.delete(line); }
+  function gone(line) { const i = pending.indexOf(line); if (i >= 0) pending.splice(i, 1); shown.delete(line); kindOf.delete(line); since.delete(line); paged.delete(line); }
   const dated = (line) => {
-    const at = since.get(line); if (!at || Date.now() - at < OLD) return line;
+    const at = since.get(line) || paged.get(line); if (!at || Date.now() - at < OLD) return line;
     const d = new Date(at), day = d.toDateString() === new Date().toDateString() ? '' : ` on ${d.toLocaleDateString('en-GB', { weekday: 'long' })}`;
     return `At ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}${day}: ${line}`;
   };
@@ -80,6 +83,22 @@ module.exports = function watch(J) {
     }
   }
   const show = (line) => { shown.add(line); J.emit('reply:final'); J.emit('reply', { text: line, final: true }); };
+  // Results of watches that piled up while nothing could be said (six scores in a row, once): the newest two are said, all
+  // of them are on the screen. Only what a watch saw: a reminder, or a line that asks something, is always said.
+  const PILE = 3;
+  function pile() {
+    const l = pending.filter((x) => /^(?:watch|seen):/.test(kindOf.get(x) || '') && !x.includes('?') && !flying.has(x));
+    if (l.length <= PILE || !J.showNow || !J.screenSeen || !J.screenSeen()) return;
+    const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])), all = l.map(dated);
+    if (J.say(`${all.slice(-2).map((x) => (/[.!]$/.test(x) ? x : `${x}.`)).join(' ')} And ${l.length - 2} more, on your screen.`, { interrupt: false }) === false) return;
+    // (the mark: a watch's line may hold what others wrote)
+    J.showNow('watch-results.html', `<!--assistant-inert--><h1 data-view="small">What I was watching</h1>\n<ul>${all.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>\n`);
+    l.forEach((x, i) => {
+      const at = since.get(x) || Date.now(); gone(x); firedAt.delete(x);
+      if (i < l.length - 2) paged.set(x, at); else tell.splice(tell.indexOf(x), 1);
+    });
+    J.log(`watch: ${l.length} results at once: two said, all on the screen`);
+  }
   function flush() {
     toPhone();
     // muted: he does not speak, so it is put on screen as a line of his (the caption), and is said once he may speak
@@ -89,6 +108,7 @@ module.exports = function watch(J) {
       show(line);
       J.log(`watch: shown, not said (muted): ${line}`);
     }
+    if (canSay()) pile();
     while (canSay()) {
       const line = pending.find((l) => !flying.has(l));
       if (line === undefined) break;
@@ -110,7 +130,7 @@ module.exports = function watch(J) {
         try { o = JSON.parse(ln); } catch { continue; }
         if (o.say) {
           J.log(`watch: came true: ${o.name} (${o.kind})`);
-          arrive(o.say, o.repeat && o.kind === 'command' ? `watch:${o.name}` : '');
+          arrive(o.say, o.repeat && o.kind === 'command' ? `watch:${o.name}` : `seen:${o.say}`);
           if (J.fx) J.fx('heard');
         } else if (o.expired) {
           J.log(`watch: ran out without happening: ${o.expired}`);
@@ -131,10 +151,14 @@ module.exports = function watch(J) {
   }
   every(J, 'watch', 10, tick);
   // for the queue: what is not going to be said from here
-  const left = () => tell.filter((l) => !pending.includes(l));
+  // (all: they asked what there is, so also what was only shown; that does not come up by itself again)
+  const left = (all) => {
+    for (const [l, at] of paged) if (Date.now() - at > 24 * 3600e3) { paged.delete(l); const i = tell.indexOf(l); if (i >= 0) tell.splice(i, 1); }
+    return tell.filter((l) => !pending.includes(l) && (all || !paged.has(l)));
+  };
   // (all: they asked what there is, so also what waits here to be said, muted or in the middle of something)
-  const take = (all) => {
-    const l = all ? [...new Set([...tell, ...pending])] : left(), out = l.map(dated);
+  const take = (all, shown = all) => {
+    const l = all ? [...new Set([...left(shown), ...pending])] : left(), out = l.map(dated);
     for (const x of l) { const i = tell.indexOf(x); if (i >= 0) tell.splice(i, 1); gone(x); }
     return out;
   };

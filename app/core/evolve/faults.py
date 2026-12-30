@@ -165,9 +165,8 @@ def figures(since, until=None):
     return out
 
 
-def main(a):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    days = int(a[a.index("--days") + 1]) if "--days" in a else 1
+def look(days=1):
+    """All of it, one line each (also for the review's digest: selfreport.py)."""
     try:
         with open(P.data("actions.log"), encoding="utf-8", errors="replace") as f:
             actions = f.read().splitlines()
@@ -180,6 +179,12 @@ def main(a):
             l += [f"{part}: {x}" for x in look()]
         except Exception as e:                             # (one that cannot be looked at hides neither of the others)
             l.append(f"{part}: could not be looked at ({type(e).__name__})")
+    return l
+
+
+def main(a):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    l = look(int(a[a.index("--days") + 1]) if "--days" in a else 1)
     print("\n".join(f"- {x}" for x in l) if l else "Nothing failed by itself.")
     return 0
 
