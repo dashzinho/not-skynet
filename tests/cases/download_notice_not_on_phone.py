@@ -13,7 +13,8 @@ def read(*p):
 
 def run(check):
     sj, wj, sp = read("app", "features", "presence", "sentinel.js"), read("app", "features", "presence", "watch.js"), read("app", "features", "presence", "sentinel.py")
-    check("sentinel.js announces downloads with phone off", re.search(r"phone:\s*o\.kind\s*!==\s*'downloads'", sj) is not None)
+    check("sentinel.js never asks for the phone", re.search(r"phone:\s*true", sj) is None and "J.announce(o.say, o.kind)" in sj)
+    check("curl and wget are no news: other programs start them all the time", not re.search(r'"(?:curl|wget)"', sp))
     check("sentinel.js honours downloadNotices false", "downloadNotices === false" in sj)
-    check("watch.js skips pc-only lines in toPhone", "if (pcOnly.has(line)) continue;" in wj and "opts.phone === false" in wj)
+    check("watch.js skips pc-only lines in toPhone", "if (pcOnly.has(line)) continue;" in wj and "opts.phone !== true" in wj)
     check("sentinel.py honours downloadNotices false", '"downloadNotices"' in sp)

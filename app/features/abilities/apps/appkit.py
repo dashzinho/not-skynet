@@ -944,7 +944,7 @@ class Background:
 
     def _guard(self):
         while self.guarding:
-            if self.in_front():
+            if self.fg and self.in_front():
                 give_focus(self.fg)
             time.sleep(0.01)
 
@@ -1108,10 +1108,6 @@ def pick_file(nodes, path, timeout=6.0):
             return True
     cancel_file_dialog(nodes)
     return False
-
-
-def file_dialog_open(nodes):
-    return any(n.control_type == "Edit" and n.automation_id == "1148" for n in nodes())
 
 
 def cancel_file_dialog(nodes):

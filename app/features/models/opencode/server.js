@@ -198,7 +198,7 @@ class OpenCodeServer {
           // --dangerously-skip-permissions equivalent; the guard plugin still denies unsafe calls, and the
           // multiple-choice dialog (AskUserQuestion) stays off like Claude's --disallowedTools.
           // websearch: OpenCode's own search never answered here (23 Dec 2026: "cancelled" after a minute, on every
-          // model); without it they use the web ability's lookup.py, as his instructions say.
+          // model); without it they open the page itself.
           permissions: [{ action: '*', resource: '*', effect: 'allow' }, { action: 'question', resource: '*', effect: 'deny' }, { action: 'websearch', resource: '*', effect: 'deny' }],
         },
       },

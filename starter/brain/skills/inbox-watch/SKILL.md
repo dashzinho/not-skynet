@@ -78,7 +78,10 @@ If no helper can be started, do sections 1 to 4 here, as briefly as you can.
   Example: "Bank: card statement due Friday, 430 francs. Maria asks if Saturday works for dinner. Added 1 task."
 - The tool refuses ("he has not allowed notes to himself"): do not retry and do not use `send`. Report NOTE: not
   allowed, so he is told aloud instead.
+- The tool says he is at the PC: end with TELL: and the same note instead. A note or TELL:, never both.
 - Already told him about a thread in an earlier note today: not again, unless it changed.
+- Add each item, a few words, to `told` in `{STATE}/marks/round-last.json` ({"at": now, "told": [...]}; keep today's), as a
+  note or as TELL: the daily round reads it and does not tell him the same again.
 
 ## 4. Limits
 - Never reply to, forward, send, delete, archive or move mail. Never accept or decline an invitation.

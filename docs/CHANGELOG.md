@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.52.0
+
+- **He keeps out of WhatsApp while you are in it.** A note to your own phone was typed into WhatsApp also during a call. Now it
+  waits while a call is on or WhatsApp is the window in front, and goes afterwards.
+- **Far fewer notes on your phone.** None while you are at the PC, muted or not: a reminder or a deadline is on the screen then.
+  Away, what you asked for still reaches you, and at most three other things a day. A deadline that counts down is told twice, not
+  every hour, and his own troubles stay at the PC.
+- **He knows when you are on a call.** He says nothing by himself then and does not listen on after his own lines; his name still works.
+  After a greeting or a reminder he no longer takes the next thing you say to somebody else for himself.
+- **Faster, above all in a game.** A long request is written down once, not twice; a first word that is ready is said at once; "please"
+  at the end of a command no longer makes it slow.
+- **Match updates.** Only the newest score is told when you were away or muted, not every goal in a row, and a watch can end by itself
+  (`--done`). A name such as "Harbour CP" no longer keeps a watch from being removed.
+- **What is ready for you waits a day**, not six hours, when you were out.
+- **"Remove it from the list" is about your list**, no longer about the page on the screen; "show me X" opens a program only by its
+  full name.
+- **A setting you change by hand in the file while he runs stays there.**
+- **The gate in front of his own code** sees through more ways to write a command.
+- Gone: the weekly page of command counts, the web lookup that no longer found anything, and "is reachable again" said aloud.
+- **A page left up on his screen costs far less.** The dust behind it stands still while nothing happens, and the small brain no longer
+  fills the memory. A page with live prices stays live there for as long as it is up; in a pop-up still for a quarter of an hour.
+- **A reading that was stopped goes on where it was.** What an AI answered before the limit is kept, and one missing answer no longer
+  has everything read again. A session is told which pages about you it does not carry whole.
+- **Settings you can read.** Eight pages on the left, one column on the right, what you press always in the same place, and real
+  sliders. What is seldom changed is folded away.
+
 ## 0.51.0 (29 December 2026)
 
 **What is yours has a new name: `~/not-skynet-brain`.** It was `~/Brain` (and `~/.notskynet` before that). In it: `wiki`, the

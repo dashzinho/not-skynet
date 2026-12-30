@@ -40,7 +40,7 @@ module.exports = function missions(J) {
       if (first) continue;                                   // what was already so at the start is not news
       if (m.status === 'waiting' && (!was || was.status !== 'waiting' || was.question !== (m.question || ''))) {
         J.log(`mission ${m.id} is waiting for him: ${m.question}`);
-        if (J.announce) J.announce(`${m.goal.replace(/\.$/, '')} needs you: ${m.question}`, 'mission');
+        if (J.announce) J.announce(`${m.goal.replace(/\.$/, '')} needs you: ${m.question}`, 'mission', { phone: true });
       }
       if (m.status === 'done' && was && was.status !== 'done') J.log(`mission ${m.id} done: ${String(m.result || '').slice(0, 160)}`);
     }

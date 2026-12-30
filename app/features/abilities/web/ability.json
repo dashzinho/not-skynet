@@ -1,8 +1,7 @@
 {
   "name": "web",
-  "description": "Read the web when the built-in search is not enough: search plus the top pages, and news on a company or topic.",
+  "description": "News on a company or topic, from the web.",
   "tools": [
-    "lookup.py",
     "news.py"
   ],
   "usage": [

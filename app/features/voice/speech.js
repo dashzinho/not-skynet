@@ -194,7 +194,8 @@ module.exports = function speech(J) {
     // in order, and never cutting each other off (22 Nov 2026: a mode's "interrupt" ended the time answer held before it)
     items.forEach((h, i) => {
       if (J.turn && J.turn.dropped()) { J.log(`never said (they cut in): ${String(h.text).slice(0, 80)}`); return; }
-      say(h.text, { ...h.opts, interrupt: i === 0 && !!h.opts.interrupt, now: true, held: true });
+      // (nor what was said since it was held: that is newer)
+      say(h.text, { ...h.opts, interrupt: i === 0 && !!h.opts.interrupt && lastSayAt < h.at, now: true, held: true });
     });
   }
   const sounds = soundRhythm();
@@ -267,6 +268,16 @@ module.exports = function speech(J) {
     if (on !== toldSpeaking) { toldSpeaking = on; J.tellEar(`speaking ${on ? 1 : 0}`); }
     return on;
   }
+  // Is what he just said something they asked for? A greeting or a reminder in the middle of a talk with
+  // someone else would open the listening too, and he would answer that talk. Theirs: they spoke to him in the last two minutes,
+  // or it is the mind's answer to a request of theirs, however long that took.
+  let passedAt = 0, theirs = false;
+  const recently = () => Date.now() - Math.max(J.s.lastSubmit || 0, passedAt) < 120e3;
+  J.on('heard:passed', () => { passedAt = Date.now(); });
+  J.on('request', (r) => { theirs = !(r && r.quiet) && (recently() || (theirs && !!J.s.turnOpen)); });       // (one that joins a long turn takes nothing away)
+  const askedFor = () => recently() || (theirs && !appSaid);
+  // Another app is recording: they are talking to someone else (features/presence/activity.py writes it down)
+  const onCall = () => { const a = J.L.recentActivity && J.L.recentActivity(1)[0]; return !!(a && a.mic && Date.now() / 1000 - a.t < 6 * 3600); };
   let wasSpeaking = false, pendingFollow = false, wasMuted = isMuted(), voiceSent = '', voiceSentAt = 0, saidNow = lastSpoken(), saidReadAt = Date.now();
   setInterval(() => {
     const speaking = tellSpeaking();
@@ -284,9 +295,13 @@ module.exports = function speech(J) {
         pendingFollow = false;
         // (25 Dec 2026: ...or a question is waiting for their yes, engine/guard/asks.js, whatever his last sentence ended in:
         // "I am about to empty the list." opened no listening, and the yes was said to nobody)
-        const asked = /\?["')\]]?\s*$/.test(lastSpokenEnd()) || !!(J.pendingAsk && J.pendingAsk());
+        const waits = !!(J.pendingAsk && J.pendingAsk()), asked = waits || /\?["')\]]?\s*$/.test(lastSpokenEnd());
         if (asked) J.emit('asked');
-        if ((settings.follow || asked) && J.s.earState === 'standby' && !(J.idleMode && J.idleMode.off())) J.tellEar(asked ? 'listen 20' : 'listen');
+        // (on a call only for a yes something waits for: anything else they say is for the other side. His name still works)
+        if ((settings.follow || asked) && J.s.earState === 'standby' && !(J.idleMode && J.idleMode.off()) && (waits || !onCall())) {
+          if (asked || askedFor()) J.tellEar(asked ? 'listen 20' : 'listen');
+          else if (J.openTalk) J.openTalk(true);         // (in Open conversation: only words that sound meant for him)
+        }
       }
     }
     wasSpeaking = speaking;

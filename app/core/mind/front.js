@@ -27,6 +27,7 @@ const { MiniSession, LATES } = require('../../features/models/claude-code/minise
 const helper = require('./helpermodel');
 const { findClaude } = require('../../features/models/claude-code');
 const { noTags } = require('../engine/settings/text');
+const { asKnown } = require('../engine/settings/paths');
 
 const SYSTEM = `You are the first breath of a spoken assistant. Another, slower mind does the work and gives the answer; you only say the one short line a helpful person says at once when asked for something that takes a moment. You are given what was just said to the assistant, and the assistant's line before it so you know what "it" or "that" means.
 
@@ -169,10 +170,12 @@ module.exports = function front(J) {
   // as unclear, which the mind is told with this same request (ears/ear.js).
   const ASKED_MS = 60e3, UNSURE_MS = 15e3;
   const WHY = { asking: 'a question waits for his yes', answer: 'they are answering his question', unclear: 'their words were heard unclearly' };
-  function quiet(text) {
+  // (what plainly asks for something new is no answer to what he asked: it met silence)
+  const NEW = /^\W*(?:(?:okay|ok|yeah|hey|so|and|assistant)\W+)*(?:(?:can|could|would|will) you|what|why|how|which|where|when|who)\b(?:\W+\w+){2}/i;
+  function quiet(text, words = text) {
     if (J.pendingAsk) { if (J.pendingAsk.look) J.pendingAsk.look(); if (J.pendingAsk()) return 'asking'; }
     const ended = J.speechEndedAt ? J.speechEndedAt() : 0;
-    if (ended > 0 && Date.now() - ended < ASKED_MS && !(J.isSpeaking && J.isSpeaking()) && /\?["')\]]?\s*$/.test(J.lastSpokenEnd ? J.lastSpokenEnd() : '')) return 'answer';
+    if (ended > 0 && Date.now() - ended < ASKED_MS && !(J.isSpeaking && J.isSpeaking()) && /\?["')\]]?\s*$/.test(J.lastSpokenEnd ? J.lastSpokenEnd() : '') && !NEW.test(asKnown(String(words || '')))) return 'answer';
     const u = text !== undefined && J.ear ? J.ear.unsure : null;
     if (u && Date.now() - u.at < UNSURE_MS && String(text).includes(String(u.text).slice(0, 40))) return 'unclear';
     return '';
@@ -187,7 +190,7 @@ module.exports = function front(J) {
   let early = null;
   function prepare(text) {
     const fr = up();
-    if (!fr || String(text || '').trim().split(/\s+/).length < 3 || quiet()) return;
+    if (!fr || String(text || '').trim().split(/\s+/).length < 3 || quiet(undefined, text)) return;
     if (early && same(early.text, text) && Date.now() - early.at < 8000) return;
     const before = (J.brain.recentTurns(3).filter((c) => c.role === 'assistant').slice(-1)[0] || {}).text || '';
     early = { text, at: Date.now(), line: fr.askFull(text, before, 2500) };

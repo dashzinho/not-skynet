@@ -26,6 +26,19 @@ def run(check):
     calm = [(at(40 - i), 'stage vitals: {"mins":%d,"heap":%d}' % (i * 60 % 600, 60 + 5 * (i % 10))) for i in range(40)] + [(at(20 - i), "stage: boats.html painted (210 ms)") for i in range(15)]
     check("a screen that is well says nothing, nor one that was started anew before it grew", F.screen(calm, since) == [], str(F.screen(calm, since)))
 
+    # ---- the program: what he told them again and again, and what was handed to the review (30 Dec 2026: neither was on the list) ----
+    log = [(at(9 - i), f"nudge{' (to his phone)' if i % 2 else ''}: The boat leaves in {9 - i} hours.") for i in range(3)] + [(at(9 - i), f"watch: said Goal for Oslo: {i}, 0") for i in range(4)]
+    log += [(at(5), "nudge: Water the plants."), (at(4), "nudge: Water the plants.")]
+    heals = [{"t": at(3).timestamp(), "part": "stage", "why": "it used 42% of a core", "action": "reported for the nightly review", "repair": False},
+             {"t": at(30).timestamp(), "part": "ear", "why": "old", "action": "reported for the nightly review", "repair": False},
+             {"t": at(3).timestamp(), "part": "schedule", "why": "missed", "action": "said so", "repair": False}]
+    log += [(at(8 - i), f"nudge: Heads up. Boat {i} in {9 - i} minutes.") for i in range(3)]      # (deadlines they set themselves)
+    p = F.faults(sorted(log), heals, [], since)
+    check("the same thing told them unasked three times in a day is on the list, twice is not, nor the goals of a match",
+          [x for x in p if x.startswith("told")] == ["told them 3 times on 2026-12-22, unasked: The boat leaves in # hours."], str(p))
+    check("...and so is a part over its budget that was reported for the review, and no other entry that is no repair",
+          [x for x in p if not x.startswith("told")] == ["over its budget, reported 1 time: stage, last: it used 42% of a core"], str(p))
+
     # ---- the wiki, on made-up pages: numbers and never a word of it ----
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
         put = lambda rel, text: (os.makedirs(os.path.dirname(os.path.join(home, rel)), exist_ok=True), open(os.path.join(home, rel), "w", encoding="utf-8").write(text))

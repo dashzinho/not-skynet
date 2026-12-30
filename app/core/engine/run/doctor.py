@@ -189,7 +189,7 @@ def local_model(chosen):
         yield note(f"{model[:60]} sets no context size of its own", f"{need}, and Ollama gives a model without num_ctx 4,096 on a card under 24 GB: what does not fit is cut")
     elif int(context) <= chars // 4:
         yield bad(f"the context of {model[:60]} is too small", f"{need} and it reads {int(context):,} at once: the rest is cut",
-                  "make a copy of it with a larger num_ctx (a Modelfile with FROM and PARAMETER num_ctx, then ollama create), or name another model in self/settings/settings.json (Settings, under Your assistant, Thinking, says where that file is)")
+                  "make a copy of it with a larger num_ctx (a Modelfile with FROM and PARAMETER num_ctx, then ollama create), or name another model in self/settings/settings.json (Settings, under Thinking, says where that file is)")
     else:
         yield ok(f"his instructions fit in the context of {model[:60]}")
 
@@ -201,7 +201,7 @@ def harness():
         if os.path.isfile(os.path.join(P.MODELS, chosen, "index.js")):
             yield note(f"his mind runs on {chosen}", "a harness of your own: not looked at here")
         else:
-            yield bad(f"the harness \"{chosen[:40]}\"", "there is no such harness in app/features/models", "name one that is there in self/settings/settings.json, as \"harness\" (Settings, under Your assistant, Thinking, says where that file is)")
+            yield bad(f"the harness \"{chosen[:40]}\"", "there is no such harness in app/features/models", "name one that is there in self/settings/settings.json, as \"harness\" (Settings, under Thinking, says where that file is)")
         return
     if chosen == "opencode":
         yield from local_model(str((_settings().get("opencode") or {}).get("model") or ""))
@@ -218,7 +218,7 @@ def harness():
             yield note(f"{label} must be signed in", f"whether it is cannot be seen from here: run '{signin}' once if he does not answer")
     else:
         yield bad(f"{label}, which does his thinking", f"the program '{cmd}' was not found",
-                  f"run: npm install -g {pkg}   then sign in with '{signin}', or name another harness in self/settings/settings.json (Settings, under Your assistant, Thinking, says where that file is)")
+                  f"run: npm install -g {pkg}   then sign in with '{signin}', or name another harness in self/settings/settings.json (Settings, under Thinking, says where that file is)")
 
 
 # ---------------------------------------------------------------- hearing and voice
@@ -235,12 +235,12 @@ def _engine(name, label):
     try:
         got = engines.resolve(value, name)
     except Exception as e:
-        yield bad(f"{label}: the setting \"{kind[:40]}\"", f"{kind[:40]}: {e}" if kind[:40] not in str(e) else e, f"name what does the {name} in self/settings/settings.json (Settings, under Your assistant, Thinking, says where that file is)")
+        yield bad(f"{label}: the setting \"{kind[:40]}\"", f"{kind[:40]}: {e}" if kind[:40] not in str(e) else e, f"name what does the {name} in self/settings/settings.json (Settings, under Thinking, says where that file is)")
         return
     where = (engines.PROVIDERS.get(got.get("kind")) or {}).get("label") or ("an engine you added" if got.get("kind") == "added" else "a server of your own")
     if got.get("kind") != "added" and engines.vendor(got.get("kind")) and not _has_key(name, got.get("kind")):
         yield bad(f"{label}: {where}", "no key for it was found",
-                  f"put your key in self/settings/keys.json as \"{got['kind']}\", or name another {name} in self/settings/settings.json (Settings, under Your assistant, Thinking, says where that file is)")
+                  f"put your key in self/settings/keys.json as \"{got['kind']}\", or name another {name} in self/settings/settings.json (Settings, under Thinking, says where that file is)")
     else:
         yield ok(f"{label}: {where}")
 
@@ -495,7 +495,7 @@ FIXES = [("microphone", "plug in or switch on a microphone, and allow desktop ap
          ("listener", "he restarts it himself within a minute; if it stays, restart him from the tray icon"),
          ("speech model", "it loads at start (the first start downloads it): give it a few minutes; if it stays, restart him from the tray icon"),
          ("voice engine", "he restarts it himself within a minute; if it stays, restart him from the tray icon"),
-         ("is not running", "sign in to the harness in a terminal if you never have, then start his session again: Settings, under Your assistant, Thinking"),
+         ("is not running", "sign in to the harness in a terminal if you never have, then start his session again: Settings, under Thinking"),
          ("proxy", "start the proxy, or restart him: he goes on without it"),
          ("first word", "it comes back at the next start; if it goes off again, take \"frontModel\" out of self/settings/settings.json and it follows the harness"),
          ("browser", "install Microsoft Edge or Chrome: his screen, and Settings on it, are drawn by one"),

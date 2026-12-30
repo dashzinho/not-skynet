@@ -22,7 +22,7 @@ function make(o = {}) {
     P: { person: () => ({ He: 'They', he: 'they', him: 'them', his: 'their', s: '' }), data: (...p) => path.join(dir, ...p), PRESENCE: path.join(root, 'app', 'features', 'presence'), REMINDERS: path.join(root, 'app', 'features', 'presence'), RUNS: path.join(root, 'app', 'features', 'presence'), EVOLVE: path.join(root, 'app', 'features', 'presence'), PY: 'python', ROOT: root, BRAIN: dir, CONFIG: dir, STATE: dir },
     log: (m) => logs.push(m), send: () => {}, setStatus: () => {}, setThinking: () => {},
     on: (e, f) => { (h[e] = h[e] || []).push(f); }, emit: (e, a) => { (h[e] || []).forEach((f) => f(a)); },
-    say: (t) => { said.push(t); return true; }, isMuted: () => !!o.muted, isSpeaking: () => false, harness: { handleError: () => false }, lastRequest: () => ({}),
+    say: (t) => { said.push(t); return true; }, isMuted: () => !!o.muted, isSpeaking: () => !!o.speaking, harness: { handleError: () => false }, lastRequest: () => ({}),
     isDisplayPath: () => false, walkthroughActive: () => false, lastSpoken: () => '', explore: null, healer: { incident: () => {} },
     abilities: { notifier: () => null }, sessionUp: () => true, sessionReady: () => true };
   J.L.isQuiet = () => !!o.quiet; J.L.busyNow = () => '';
@@ -59,6 +59,10 @@ const TELL = 'TELL: Your parcel is at the pickup point, collect it by Thursday.'
   D.routine('Parcel tracking', TELL);
   await flush();
   out.talking = { said: D.said.length, phone: D.phone.length };
+  let Sp = make({ speaking: true });                                      // he is saying something to them just now
+  Sp.routine('Parcel tracking', TELL);
+  await flush();
+  out.speaking = { said: Sp.said.length, phone: Sp.phone.length, kept: Sp.J.turn.kept().length };
   // ---- "my login has expired": never at night, never into an empty room, said when he is back, once ----
   mock.timers.setTime(at(3, 10));
   let E = make({ idle: 10, phone: false });
@@ -169,21 +173,22 @@ def run(check):
     t = o["there"]
     check("at the PC it is said, once, as before, and nothing is kept or sent", t == {"said": 1, "all": 1, "kept": 0, "phone": 0, "ledger": ["said"]}, str(t))
     check("someone who has just been talking to him from across the room is there too", o["talking"] == {"said": 1, "phone": 0}, str(o["talking"]))
+    check("he is only talking to them: the line waits for the pause, and does not go to the phone as well", o["speaking"] == {"said": 0, "phone": 0, "kept": 1}, str(o["speaking"]))
     g = o["login"]
     check("a login that runs out at 03:10 is not announced at 03:10, however many routines fail after it: it waits, once",
           g["night"] == 0 and g["waits"] == 1 and g["stillNight"] == 0 and g["waitsLater"] == 1, str(g))
     check("...nor in the morning to an empty room, nor at a hand on the mouse in passing", g["morningAway"] == 0 and g["passing"] == 0, str(g))
     check("...it is said when he has been back for a minute, once, and not again for the same outage", g["back"] == 1 and g["later"] == 1 and g["told"], str(g))
     check("his own request at night still gets its line at once; a refused request nobody made leaves nothing for later", o["asked"] == {"said": 1, "all": 1, "waits": 0}, str(o["asked"]))
-    check("away by day, the login line goes to his phone and is then not said on his return", o["awayLogin"] == {"then": [0, 1], "waits": 0, "said": 0}, str(o["awayLogin"]))
+    check("away by day, the login line stays off his phone and waits for his return", o["awayLogin"] == {"then": [0, 0], "waits": 1, "said": 0}, str(o["awayLogin"]))
     check("at the PC by day it is said as before", o["thereLogin"] == 1, str(o["thereLogin"]))
     w = o["watch"]
     check("a watch that comes true with nobody there is not said: it waits", w["away"] == [0, 1] and w["stillAway"] == 0, str(w))
     check("...and is said when he is back, once, and then not told again", w["back"] == 1 and w["later"] == 1 and w["pending"] == 0 and w["next"] == "", str(w))
     check("...and a request that comes first carries nothing of it: it is said after that, once", o["watchNext"] == {"next": 0, "said": 1}, str(o["watchNext"]))
     s = o["schedule"]
-    check("what the schedule has to say by itself is not said to an empty room either: kept, on his phone, and then not told again",
-          s["away"] == [0, 1, 1] and s["afterPhone"] == 0 and s["next"] == "", str(s))
+    check("what the schedule has to say by itself is not said to an empty room either: kept, not on his phone, and told with his next request",
+          s["away"] == [0, 1, 0] and s["afterPhone"] == 1 and "cannot be read" in s["next"], str(s))
     check("...kept across a restart when it could go nowhere, and told once", o["scheduleKept"]["said"] == 0 and o["scheduleKept"]["next"] == 1 and o["scheduleKept"]["again"] == "", str(o["scheduleKept"]))
     check("...and said at once when he is there", o["scheduleThere"] == [1, 0], str(o["scheduleThere"]))
     check("one rule: there, away, muted, quiet mode, night, and at night a line he is waiting for when he has just been talking",

@@ -116,6 +116,22 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   c.X.start('briefing.html', { speak: true }); c.X.end('not used for 15 minutes');
   out.leftAlone = c.names();
 
+  // ---- they are out all day: what was never offered waits a day, and once offered there is time for their yes ----
+  c = world();
+  c.J.emit('heard', 'open the notes app');
+  c.helpers = [{ id: 'm1', what: 'Morning briefing', state: 'done', lastAt: Date.now() }]; c.T.page('m1', 'budget.html');
+  c.text('The morning briefing is done: nothing in the mail needs you today, the parcel is on its way and the weather in Oslo stays dry until the evening, with a light wind from the west.'); c.end();
+  out.outAllDay = [c.names().length];
+  later(10 * 3600); c.T.tick(); out.outAllDay.push(c.names().length);
+  c.J.emit('heard', 'hello there'); c.J.pageUp = () => true; later(30); c.T.tick(); out.outAllDay.push(c.T.list().map((i) => i.offered));
+  later(20); c.T.tick(); out.outAllDay.push(c.names().length);
+  later(6.1 * 3600); c.T.tick(); out.outAllDay.push(c.names().length);
+  c = world();
+  c.J.emit('heard', 'open the notes app');
+  c.helpers = [{ id: 'm2', what: 'Morning briefing', state: 'done', lastAt: Date.now() }]; c.T.page('m2', 'budget.html');
+  c.text('The morning briefing is done: nothing in the mail needs you today, the parcel is on its way and the weather in Oslo stays dry until the evening, with a light wind from the west.'); c.end();
+  c.speaking = true; later(24.1 * 3600); c.T.tick(); out.outAllDay.push(c.names().length);
+
   // ---- a page put up a moment ago is being read: what finishes meanwhile is asked about, not put on top ----
   c = world();
   c.J.emit('heard', 'show me the budget'); later(30);
@@ -167,11 +183,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     { ProcessId: 21, ParentProcessId: 20, Name: 'conhost.exe', At: T0 + 9e5, Cmd: 'conhost' },
     { ProcessId: 22, ParentProcessId: 20, Name: 'node.exe', At: T0 + 2000, Cmd: 'node some-server.js' },
     { ProcessId: 23, ParentProcessId: 20, Name: 'node.exe', At: T0 + 9e5, Cmd: 'node tradingview-mcp/src/server.js' },
+    { ProcessId: 24, ParentProcessId: 20, Name: 'rg.exe', At: T0 + 9e5, Cmd: 'rg --ant-search-server' },
     { ProcessId: 30, ParentProcessId: 10, Name: 'python.exe', At: T0 + 9e5, Cmd: 'python listener.py' },
   ];
   const idle = sw(procs, 10);
   const busy = sw(procs.concat([{ ProcessId: 40, ParentProcessId: 20, Name: 'powershell.exe', At: T0 + 6e5, Cmd: 'powershell -c x' }, { ProcessId: 41, ParentProcessId: 40, Name: 'python.exe', At: T0 + 6e5 + 500, Cmd: 'python app/core/evolve/change.py finish something' }]), 10);
-  out.working = [idle, busy.length, /change\.py finish/.test(busy.join(' '))];
+  const search = sw(procs.concat([{ ProcessId: 42, ParentProcessId: 20, Name: 'rg.exe', At: T0 + 6e5, Cmd: 'rg boats D:/made-up' }]), 10);
+  out.working = [idle, busy.length, /change\.py finish/.test(busy.join(' ')), search.length];
 
   console.log(JSON.stringify(out));
   process.exit(0);
@@ -207,6 +225,8 @@ def run(check):
           o["sentAway"] == [["Evening briefing"], 0], str(o["sentAway"]))
     check("\"what's in the queue\" names it", o["sentAwayListed"][0] is True and "the evening briefing" in o["sentAwayListed"][1], str(o["sentAwayListed"]))
     check("an overview nobody touched for a quarter of an hour is not unfinished business", o["leftAlone"] == [], str(o["leftAlone"]))
+    check("what came while they were out is still there ten hours later, is offered, stays for their yes, and goes six hours after the offer; never offered, after a day",
+          o["outAllDay"] == [1, 1, [1], 1, 0, 0], str(o["outAllDay"]))
     check("a page put up a moment ago in a conversation is being read, and for a while only", o["reading"] == ["", "reading"] and o["readingOver"] == "", str([o["reading"], o["readingOver"]]))
     check("a request made while another is being answered names the earlier one, and says neither replaces the other",
           o["both"] == [2, True, True, True], str(o["both"]))
@@ -215,8 +235,8 @@ def run(check):
     check("housekeeping left alone ends as before, in silence", o["housekeepingAlone"] == [True, 0], str(o["housekeepingAlone"]))
     check("housekeeping that only met the usage limit did not go through: its sender and the app are told, he is not",
           o["housekeepingAtTheLimit"] == [False, [["limit", False]], 0], str(o["housekeepingAtTheLimit"]))
-    check("what runs under the session, started well after it, is work; its console, its connectors and the app's own parts are not",
-          o["working"] == [[], 2, True], str(o["working"]))
+    check("what runs under the session, started well after it, is work, a search of its own too; its console, its connectors, the harness's search helper and the app's own parts are not",
+          o["working"] == [[], 2, True, 1], str(o["working"]))
     src = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
     mem, dsp = src("app", "core", "memory", "record", "index.js"), src("app", "features", "screen", "display.js")
     check("a fresh session waits while something still runs under this one, and not for ever",

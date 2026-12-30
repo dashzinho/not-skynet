@@ -113,22 +113,25 @@ console.log(JSON.stringify(out));""", proj)
     # ---- "open ..." is a name, not a sentence ----
     o, err = node(r"""const L = require('./app/core/engine/run/local');
 const t = ['Can you show me the current reminders?', 'Can you run the brief skill?', 'Open week ahead on your screen', 'run the tests', 'show me the news',
-  'Open Spotify', 'open the budget app', 'go to youtube', 'show me downloads', 'Hey Assistant, open my code projects folder', 'launch task manager'];
+  'Open Spotify', 'open the budget app', 'go to youtube', 'show me downloads', 'Hey Assistant, open my code projects folder', 'launch task manager', 'show me the recipe', 'show me spotify'];
 console.log(JSON.stringify(t.map((x) => { const r = L.localIntent(x); return r && r.run ? r.run.slice(1).join(' ') : null; })));""")
     check("with no list of what exists yet, a cautious rule decides: sentences are not apps, plain names are",
-          o is not None and o[:5] == [None] * 5 and o[5] == "open spotify", str(o or err))
+          o is not None and o[:5] == [None] * 5 and o[5] == "open spotify" and o[11:] == [None, None], str(o or err))
     o, err = node(r"""const fs = require('fs'), os = require('os'), path = require('path');
 process.env.NOTSKYNET_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'assistant-apps-'));
 const P = require('./app/core/engine/settings/paths'); fs.mkdirSync(path.dirname(P.data('cache', 'x')), { recursive: true });
-fs.writeFileSync(P.data('cache', 'apps-known.json'), JSON.stringify({ names: ['spotify', 'budget', 'youtube', 'downloads', 'code projects', 'task manager'], links: ['visual studio code', 'apple news', 'it takes two', 'steam'] }));
+fs.writeFileSync(P.data('cache', 'apps-known.json'), JSON.stringify({ names: ['spotify', 'budget', 'youtube', 'downloads', 'code projects', 'task manager'], links: ['visual studio code', 'apple news', 'it takes two', 'steam', 'node.js'] }));
 const L = require('./app/core/engine/run/local');
 const t = ['Can you run the L checkup?', 'Can you show me the current reminders?', 'run the brief skill', 'open zzznothing', 'Open week ahead on your screen',
-  'Open Spotify', 'open the budget app', 'go to youtube', 'show me downloads', 'open my code projects folder', 'launch task manager', 'Open Apple News', 'Launch It Takes Two', 'run visual studio code'];
+  'Open Spotify', 'open the budget app', 'go to youtube', 'show me downloads', 'open my code projects folder', 'launch task manager', 'Open Apple News', 'Launch It Takes Two', 'run visual studio code',
+  'open node', 'show me steam', 'Can you show me the node?', 'show me the studio'];
 console.log(JSON.stringify(t.map((x) => { const r = L.localIntent(x); return r && r.run ? r.run.slice(1).join(' ') : null; })));""")
     check("'open X' is done here only when X exists (22 Nov: \"run the L checkup\" and \"show me the current reminders\" were taken for apps)",
           o is not None and o[:5] == [None] * 5, str(o or err))
     check("every app, site and folder that exists opens at once, whatever words its name holds (Apple News, It Takes Two)",
-          o is not None and o[5:] == ["open spotify", "open budget", "open youtube", "open downloads", "open code projects", "open task manager", "open apple news", "open it takes two", "open visual studio code"], str(o or err))
+          o is not None and o[5:14] == ["open spotify", "open budget", "open youtube", "open downloads", "open code projects", "open task manager", "open apple news", "open it takes two", "open visual studio code"], str(o or err))
+    check("\"show me the X\" opens a program only by its full name: a word that is part of one is something to look at",
+          o is not None and o[14:] == ["open node", "open steam", None, None], str(o or err))
 
     # ---- listening: a single short question is taken quickly ----
     import listener as L
@@ -156,8 +159,6 @@ console.log(JSON.stringify(t.map((x) => { const r = L.localIntent(x); return r &
           s and all(0 < n <= 400 for n in [*s["rest"], s["after"]]), err or str(s))
     check("...also when it is told again and again that nothing has changed for it (25 Dec 2026: each time it drew all the screen can show, 143 a second, three quarters of a core)", s and 0 < s["told"] <= 1200, str(s and s.get("told")))
     check("it is always drawn while he speaks (a wrong 'hidden' flag once froze a visible one)", s and s["speaking"] > 30, err or str(s))
-    nj = src("app", "features", "reminders", "nudger.js")
-    check("the weekly review is put on display when he says it is", nj.index("ownPage('weekly-review.html')") < nj.index("'Your weekly review of what I did is on display.'"), "")
     check("a note that did not reach the phone is logged with its words", "not sent to his phone (${String(why).slice(0, 140)}): ${line" in src("app", "features", "presence", "notify.js"), "")
     check("an approved action that fails twice the same way is not asked for a third time", "do not ask for their yes a third time" in src("starter", "brain", "instructions.md"), "")
     ds = src("app", "features", "screen", "display.js")

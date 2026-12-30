@@ -25,5 +25,9 @@ else:
     if "--lead" in a:
         try: lead = [int(x) for x in T.value(a, "--lead").split(",")]
         except ValueError: no('--lead takes minutes before, with commas (60,10)')
-    L.append({"text": a[1], "due": due, "lead": lead, "fired": []}); save(L)
-    print("added:", a[1], dt.datetime.fromtimestamp(due).strftime("%a %d %b %H:%M"))
+    # (both rounds of a day may arm the same thing: once is enough. Asked with other minutes, those count from now on)
+    # (never the calendar's own entry: features/presence/agenda.py writes that anew, with its own minutes)
+    same = next((x for x in L if isinstance(x, dict) and x.get("src") != "agenda" and str(x.get("text", "")).strip().lower() == a[1].strip().lower() and abs((x.get("due") or 0) - due) < 60), None)
+    if same and "--lead" in a: same["lead"] = lead; save(L)
+    if not same: L.append({"text": a[1], "due": due, "lead": lead, "fired": []}); save(L)
+    print("already set:" if same else "added:", a[1], dt.datetime.fromtimestamp(due).strftime("%a %d %b %H:%M"))

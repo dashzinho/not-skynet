@@ -12,7 +12,7 @@ const hr = new Date().getHours(), day = hr >= 8 && hr < 22;
 const out = { day };
 out.here = mk({}).route();
 out.away = mk({ present: () => false }).route();
-out.muted = mk({ isMuted: () => true }).route();
+out.muted = mk({ isMuted: () => true }).route();       // (at the PC: never the phone, 30 Dec 2026)
 out.noPhone = mk({ present: () => false, phoneOk: () => false }).route();
 out.busyTalking = mk({ isThinking: () => true }).route();
 console.log(JSON.stringify(out));"""
@@ -26,8 +26,8 @@ def run(check):
     except Exception:
         check("the nudger loads", False, (r.stderr or r.stdout)[-400:]); return
     if o["day"]:
-        check("what he notices is said when they are at the PC, and goes to their phone when they are away or he is muted",
-              o["here"] == "say" and o["away"] == "phone" and o["muted"] == "phone", str(o))
+        check("what he notices is said when they are at the PC, and goes to their phone when they are away, never because he is muted",
+              o["here"] == "say" and o["away"] == "phone" and o["muted"] == "", str(o))
     check("with no phone to reach, or mid-conversation, it waits instead of being lost or butting in",
           o["noPhone"] == "" and o["busyTalking"] == "", str(o))
     ab = open(os.path.join(ROOT, "app", "core", "engine", "plugs", "abilities.js"), encoding="utf-8").read()

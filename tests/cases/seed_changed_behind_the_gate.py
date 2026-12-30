@@ -32,6 +32,15 @@ const out = { OLD, NEW, OLDER };
 out.evil = world('evil', EVIL, OLD);          // the seed altered, no entry in the manifest
 out.earlier = world('earlier', OLDER, OLD);   // the seed put back to a text that is listed, but is not the product's current one
 out.fine = world('fine', NEW, OLD);           // the product as tested
+{ // the move of the folder wrote its new name into the text (engine/run/moved.js)
+  const was = OLD + 'The pages are in ~/Brain.\n';
+  const at = (name, mine) => { const home = path.join(base, name, 'home'), seed = path.join(base, name, 'seed');
+    const P = { STARTER: seed, CONFIG: path.join(home, 'config'), area: (rel) => path.join(home, ...rel.split('/')), data: (n) => path.join(home, 'state', n) };
+    put(path.join(seed, ...REL.split('/')), NEW); put(path.join(seed, 'manifest.json'), JSON.stringify({ files: { [REL]: [was, NEW].map(I.seedHash) } }));
+    put(path.join(home, 'config', 'instance.json'), JSON.stringify({ version: I.VERSION })); put(path.join(home, ...REL.split('/')), mine);
+    I.seedUpdates(P); return fs.readFileSync(path.join(home, ...REL.split('/')), 'utf8') === NEW; };
+  out.renamed = [at('moved', was.replace('Brain', 'not-skynet-brain')), at('theirs', was.replace('Brain', 'not-skynet-brain') + 'A rule of their own.\n')];
+}
 out.files = G.FILES;
 out.missing = G.FILES.filter((f) => !fs.existsSync(path.join(root, f)));
 // the product as it is: for every seed file the mind reads, the current text is the LAST entry
@@ -112,6 +121,7 @@ def run(check):
     check("nor one that is a text the product shipped before, when it is not the last one listed", a["done"] == [[], []] and a["now"] == o["OLD"] and len(a["logs"]) == 1, str(a)[:300])
     f = o["fine"]
     check("the product's current text still takes the place of an untouched file", f["done"] == [["brain/instructions.md"], []] and f["now"] == o["NEW"], str(f)[:300])
+    check("a file only the move of the folder changed is untouched too; with a word of theirs in it, it is theirs", o["renamed"] == [True, False], str(o["renamed"]))
     files = o["files"]
     check("the start-up check of the safety files names the seed, its manifest and the code that copies it",
           all(x in files for x in ("starter/brain", "starter/manifest.json", "app/core/engine/run/instance.js", "app/core/engine/run/seedmanifest.js")) and "app/core/engine/guard/guard.py" in files and o["missing"] == [], str([files[-6:], o["missing"]]))

@@ -2,7 +2,7 @@
 build goes red", "if Bitcoin drops below 60000", "when the render is done". A watch is a cheap check the app repeats
 (no model), spoken once when it comes true, then gone.
 
-    watch.py add "NAME" KIND ... [--say "sentence"] [--every SECONDS] [--for 12h] [--repeat]
+    watch.py add "NAME" KIND ... [--say "sentence"] [--every SECONDS] [--for 12h] [--repeat] [--done TEXT]
         download                          the download now running in Downloads finishes
         process-ends NAME                 a program that is running now ends (part of its name: blender, ffmpeg, python)
         process-starts NAME               a program starts
@@ -18,7 +18,9 @@ build goes red", "if Bitcoin drops below 60000", "when the render is done". A wa
     watch.py tick                         (the app) check what is due; prints one JSON line per watch that came true or ran out
 
 NAME is how it is said: "the download", "the build", "Bitcoin under 60000". Default: checked every 30 seconds (a
-command every 60), for a day. --repeat keeps it after it came true (said again each time it turns true anew)."""
+command every 60), for a day. --repeat keeps it after it came true (said again each time it turns true anew).
+--done TEXT, for a repeating command: once its output holds TEXT it is said a last time and the watch ends. Give it whenever
+the thing has an end (a match: --done "Full time"), or it is checked until its time is up."""
 import ctypes, glob, json, os, re, subprocess, sys, time
 from ctypes import wintypes
 
@@ -148,6 +150,10 @@ def first_number(s):
     return float(m.group(0).replace(",", "")) if m else None
 
 
+def first_line(s):
+    return (s.splitlines() or [""])[0][:160]
+
+
 # ---------------- one check: (came true?, memo to keep, words for {out}) ----------------
 def check(w):
     k, a, memo = w["kind"], w.get("args") or [], w.get("memo")
@@ -188,7 +194,8 @@ def check(w):
         if code is None:
             return False, memo, ""                           # it could not be run this time: looked at again next time
         cond, arg = a[1], (a[2] if len(a) > 2 else "")
-        first = (out.splitlines() or [""])[0][:160]
+        w["seen"] = out                                      # (for --done; not kept)
+        first = first_line(out)
         if cond == "exit0":
             return code == 0, memo, first
         if cond == "fails":
@@ -223,7 +230,7 @@ def sentence(w, out):
 def add(a):
     opts, rest, i = {}, [], 0
     while i < len(a):
-        if a[i] in ("--say", "--every", "--for") and i + 1 < len(a):
+        if a[i] in ("--say", "--every", "--for", "--done") and i + 1 < len(a):
             opts[a[i][2:]] = a[i + 1]; i += 2
         elif a[i] == "--repeat":
             opts["repeat"] = True; i += 1
@@ -235,6 +242,9 @@ def add(a):
     need = {"download": 0, "command": 2}.get(kind, 1)
     if len(args) < need:
         print(f"{kind} needs {'a command and a condition' if kind == 'command' else 'what to watch'}"); return 1
+    done = opts.get("done", "").strip()
+    if done and (kind != "command" or not opts.get("repeat")):
+        print("--done is for a repeating command: any other watch is over once it came true"); return 1
     items = load()
     if len(items) >= MAX:
         print(f"Already watching {MAX} things, which is the most. Remove one first."); return 1
@@ -255,6 +265,8 @@ def add(a):
         w["say"] = opts["say"]
     if opts.get("repeat"):
         w["repeat"] = True
+    if done:
+        w["done"] = done
     # where it starts from, and whether it can come true at all
     if kind == "download":
         files = half_done(downloads(), fresh=180)
@@ -274,6 +286,8 @@ def add(a):
         code, out = run_cmd(args[0])
         if code is None:
             print(f"That command could not be run ({out or 'no answer in 30 seconds'}), so it is not watched."); return 1
+        if done.lower() in out.lower() and done:
+            print(f"That is over already, so there is nothing to wait for (it printed: {first_line(out)})."); return 1
         if args[1] == "changes":
             w["memo"] = {"out": out}
         elif args[1] in ("below", "above") and first_number(out) is None:
@@ -281,10 +295,11 @@ def add(a):
     true_now, _, _ = check(w) if kind not in ("download", "file-done", "file-changes") and not (kind == "command" and args[1] == "changes") else (False, None, "")
     if true_now and not w.get("repeat"):
         print(f"That is already the case right now, so there is nothing to wait for ({name})."); return 1
+    w.pop("seen", None)
     items = [x for x in items if x["name"].lower() != name.lower()] + [w]
     save(items)
     hours = round((w["until"] - time.time()) / 3600)
-    print(f"Watching {name}: I will say so when it happens (checked every {w['every']} seconds, for {hours} hours).")
+    print(f"Watching {name}: I will say so when it happens (checked every {w['every']} seconds, for {hours} hours{f', or until it says "{done}"' if done else ""}).")
     try:
         sys.path.insert(0, os.path.join(P.ABILITIES, "pc"))
         import undo
@@ -299,7 +314,9 @@ def tick():
     now = time.time()
     for w in items:
         if now >= w.get("until", 0):
-            print(json.dumps({"expired": w["name"]}, ensure_ascii=False)); changed = True
+            if not w.get("told"):                            # (a repeating one that told something just ends)
+                print(json.dumps({"expired": w["name"]}, ensure_ascii=False))
+            changed = True
             continue
         if now - w.get("last", 0) < w.get("every", 30):
             keep.append(w); continue
@@ -318,11 +335,18 @@ def tick():
                 print(json.dumps({"broken": w["name"], "why": str(e)[:160]}, ensure_ascii=False))
                 continue
         w["memo"] = memo
+        seen = w.pop("seen", "")
+        if w.get("done") and w["done"].lower() in seen.lower():
+            # the last word, also when it was true before (a sentence with no {out} in it tells of what came before the end)
+            last = w if "{out}" in w.get("say", "") else {**w, "say": ""}
+            print(json.dumps({"name": w["name"], "say": sentence(last, out or first_line(seen)), "kind": w["kind"], "repeat": True}, ensure_ascii=False))
+            continue
         if w.get("repeat"):
             was = w.get("was", False)
             w["was"] = bool(ok)
             if ok and not was:
-                print(json.dumps({"name": w["name"], "say": sentence(w, out), "kind": w["kind"]}, ensure_ascii=False))
+                w["told"] = True
+                print(json.dumps({"name": w["name"], "say": sentence(w, out), "kind": w["kind"], "repeat": True}, ensure_ascii=False))
             if w["kind"] == "command" and w["args"][1] == "changes" and ok:
                 w["memo"] = None; w["was"] = False
             keep.append(w)

@@ -20,6 +20,8 @@ def run(check):
         check(f"{exe} filling the screen, the card busy: not a game", g(exe, gpu_busy=95) is None, str(g(exe, gpu_busy=95)))
     for exe in ("pythonw.exe", "python.exe", "spotify.exe", "explorer.exe", "Chrome.EXE"):
         check(f"{exe} in front: not a game", g(exe) is None, str(g(exe)))
+    for exe in ("stremio-shell-ng.exe", "vlc.exe", "Microsoft.Media.Player.exe", "photos.exe", "snippingtool.exe"):
+        check(f"{exe}, a film or a picture: not a game", g(exe, gpu_busy=95) is None, str(g(exe)))
     check("nothing in front (or his own window): not a game", g(None) is None and g("") is None, "")
     check("a real game filling the screen still is, by its name", g("eldenring.exe") == "eldenring.exe" and g("cs2.exe", gpu_busy=10) == "cs2.exe", "")
     check("a Steam game counts in a window too, any other window has to fill the screen",

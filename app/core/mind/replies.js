@@ -211,13 +211,13 @@ module.exports = function replies(J) {
     keepLine(keep);
     ledger(line, 'kept');
     J.log(`kept for a pause (scheduled${why ? `, ${why}` : ''}): ${line.slice(0, 160)}`);
-    // ...and on his phone meanwhile, when a note can go there (features/presence/notify.js): then it need not be told again
-    if (J.notifyPhone && J.phoneAvailable && J.phoneAvailable()) { const name = quietName; J.notifyPhone(keep).then((ok) => { const i = kept.indexOf(keep); if (ok && i >= 0) { kept.splice(i, 1); saveKept(); } if (ok) { const was = quietName; quietName = name; ledger(line, 'phone'); quietName = was; } }); }
+    // ...and on his phone meanwhile, when a note can go there (features/presence/notify.js): then it need not be told again. Never his own
+    // troubles (30 Dec 2026): a routine that could not read something is told when they are back. Nor while he is only talking
+    // to them: they are here, and the next pause is seconds away
+    if (why !== 'talking' && !/ could not read what it needs \(/.test(line) && J.notifyPhone && J.phoneAvailable && J.phoneAvailable()) { const name = quietName; J.notifyPhone(keep).then((ok) => { const i = kept.indexOf(keep); if (ok && i >= 0) { kept.splice(i, 1); saveKept(); } if (ok) { const was = quietName; quietName = name; ledger(line, 'phone'); quietName = was; } }); }
   }
-  // A routine read what it needs again, after one that could not (mind/side.js: reachable). If they were warned of
-  // that, one line is kept like a note (NOTE:, above); if the warning itself is still waiting, unheard, it
-  // is taken back instead: an outage that began and ended while they were out is no news. (15 Dec 2026: the warning
-  // came every twelve hours for as long as it lasted, and "it is back" never.)
+  // A routine read what it needs again, after one that could not (mind/side.js: reachable). The log has it and they are
+  // not told: that it works is no news. A warning still waiting, unheard, is taken back.
   let delivering = false;
   function cameBack(name) {
     const was = SIDE.reachable(J, name);
@@ -225,10 +225,8 @@ module.exports = function replies(J) {
     J.log(`scheduled: ${name} can read what it needs again`);
     if (!was.warned) return;
     const head = plain(was.line).slice(0, 50), i = head ? kept.findIndex((k) => plain(k).startsWith(head)) : -1;
-    if (i < 0 && head && J.tray && J.tray.told && J.tray.told((line) => plain(line).startsWith(head))) { J.log('the warning was still in the queue, unheard: taken back'); return; }
-    if (i >= 0) { kept.splice(i, 1); saveKept(); J.log('the warning was still waiting unheard: taken back'); return; }
-    const hold = [quietName, told]; quietName = String(name || '');
-    try { keepNote(`NOTE: What ${name} needs is reachable again.`); } finally { quietName = hold[0]; told = hold[1]; }
+    if (i < 0 && head && J.tray && J.tray.told && J.tray.told((line) => plain(line).startsWith(head))) { J.log('the warning was still in the queue, unheard: taken back'); }
+    if (i >= 0) { kept.splice(i, 1); saveKept(); J.log('the warning was still waiting unheard: taken back'); }
   }
   // (the homecoming carries them in its own facts, features/presence/presence.js: what those facts really hold is told there,
   // once; anything else stays kept)
@@ -395,8 +393,7 @@ module.exports = function replies(J) {
     failTold[kind] = now;
     if (first && J.healer) J.healer.incident('session', `Claude could not work (${kind})${what ? `: ${what}` : ''}`, kind === 'auth' ? 'waiting for them to sign in again' : 'told them');
     // Nobody asked (a routine, a turn that came by itself) and nobody is there to hear it, or it is night: it is not
-    // said into the room. It waits, once, and is said when they are back; on their phone meanwhile when a note can
-    // go there. (15 Dec 2026: this line had no night and no "is he there": a login that ran out at ten past three
+    // said into the room. It waits, once, and is said when they are back. (15 Dec 2026: this line had no night and no "is he there": a login that ran out at ten past three
     // was announced at ten past three.) Their own request gets its line at once, as before.
     if (!asked) {
       const why = unheard(J);
@@ -406,7 +403,6 @@ module.exports = function replies(J) {
         if (forLater.some((o) => o.kind === kind) || (failSaid[kind] && now - failSaid[kind] < 24 * 3600e3)) return true;
         forLater.push({ line, kind, at: now }); hereSince = 0; saveKept();
         J.log(`kept until he is back (${why}): ${line.slice(0, 80)}`);
-        if (J.notifyPhone && J.phoneAvailable && J.phoneAvailable()) J.notifyPhone(line).then((ok) => { if (ok && unowe(kind)) { failSaid[kind] = Date.now(); saveKept(); } });
         return true;
       }
     }

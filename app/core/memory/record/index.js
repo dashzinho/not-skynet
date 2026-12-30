@@ -168,15 +168,24 @@ module.exports = function brain(J) {
   const writeIndex = () => { if (!P.SHARED) noteindex.write(P.BRAIN, notes()); };
   // The profile, whole: a file, or the pages about him in a brain of its own (first how he wants to be worked with and
   // what he wants of this assistant, then the rest), each without its front matter
-  function profileText() {
-    if (!P.SHARED) return read(P.PROFILE);
+  function profilePages() {
+    if (!P.SHARED) return [{ f: P.PROFILE, text: read(P.PROFILE) }];
     let names = []; try { names = fs.readdirSync(P.PROFILE).filter((f) => f.endsWith('.md')).sort(); } catch {}
     const first = ['about.md', 'working-with-me.md'], page = (f) => {
       const [, front = '', body] = /^(?:---\r?\n([\s\S]*?)\n---\r?\n)?([\s\S]*)$/.exec(read(f));
-      return /^personal:\s*true/m.test(front) ? body.trim().replace(/^# .*/, (h) => `${h.trim()} (personal: only when asked)`) : body.trim();
+      const personal = /^personal:\s*true/m.test(front);
+      return { f, personal, text: personal ? body.trim().replace(/^# .*/, (h) => `${h.trim()} (personal: only when asked)`) : body.trim() };
     };
     return [...first.filter((f) => names.includes(f)).map((f) => path.join(P.PROFILE, f)), ...P.selfPages(), ...names.filter((f) => !first.includes(f)).map((f) => path.join(P.PROFILE, f))]
-      .map(page).filter(Boolean).join('\n\n');
+      .map(page).filter((p) => p.text);
+  }
+  // The pages that end past the cut, by name: they are in no other list he has, so he could not know they are there.
+  function cutPages(pages, at) {
+    let end = -2;
+    return pages.filter((p) => (end += 2 + p.text.length) > at).map(({ f, personal }) => {
+      const { summary } = noteindex.parse(read(f));
+      return `${slash(path.relative(P.KNOWLEDGE, f))}${personal ? ' (personal)' : summary ? `: ${summary}` : ''}`;
+    }).join('; ');
   }
   // The journal, as a session carries it: the same words wherever it stands (his instructions, or the first thing a
   // session is handed, openingBlock below).
@@ -206,11 +215,11 @@ module.exports = function brain(J) {
     } catch {}
   });
   function promptBlock(o = {}) {
-    const whole = profileText();
+    const pages = profilePages(), whole = pages.map((p) => p.text).join('\n\n');
     let profile = whole;
     if (whole.length > PROFILE_MAX) {
       const kept = whole.slice(0, PROFILE_MAX).replace(/\n[^\n]*$/, '');       // (never half a rule)
-      profile = `${kept}\n[The last ${whole.length - kept.length} characters of it are not here: read ${slash(P.PROFILE)} for them${P.SHARED ? '' : ', and condense it'}.]`;
+      profile = `${kept}\n[The last ${whole.length - kept.length} characters of it are not here: read ${slash(P.PROFILE)} for them${P.SHARED ? `. Not whole here: ${cutPages(pages, kept.length)}` : ', and condense it.'}]`;
     }
     // (14 Dec 2026: a profile past its cap lost its end without a word, and it was 267 characters from it. Said once
     // per start, by size only: what it says is his.)

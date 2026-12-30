@@ -40,7 +40,7 @@ w = world({ after: 'update' }); w.up = w.ear.ready = true; s(60); out.late = w.s
 w = world(); w.up = w.ear.ready = true; w.voice = 'ready'; s(60); out.boot = w.said;
 w = world({ after: 'restart', muted: true }); w.up = w.ear.ready = true; w.voice = 'ready'; s(60); out.muted = w.said;
 const play = (o, ...list) => { const w = world(o); for (const p of list) w.J.emit('pc:resources', { playing: p, mode: o.mode || 'auto' }); return w.said; };
-out.game = play({}, null, 'a.exe', 'a.exe', null); out.open = play({}, 'a.exe', 'a.exe'); out.idle = play({ idle: true }, null, 'a.exe'); out.max = play({ mode: 'max' }, null, 'a.exe'); out.quiet = play({ quiet: true }, null, 'a.exe');
+out.game = play({}, null, 'a.exe', 'a.exe', null); out.games = play({}, null, 'a.exe', null, 'a.exe', 'b.exe', 'a.exe'); out.open = play({}, 'a.exe', 'a.exe'); out.idle = play({ idle: true }, null, 'a.exe'); out.max = play({ mode: 'max' }, null, 'a.exe'); out.quiet = play({ quiet: true }, null, 'a.exe');
 w = world(); w.J.emit('ear:unheard'); out.again = w.said;
 console.log(JSON.stringify(out)); process.exit(0);"""
 
@@ -76,6 +76,7 @@ def run(check):
         check("a restart over, he says he is back once he hears, can answer and has his voice, once", (o["notYet"], o["voiceLoads"], o["back"]) == (0, 0, ["I'm back."]), str(o))
         check("...in the lighter voice when his own takes too long, and not after Windows starts or while muted", o["late"] == ["I'm back."] and o["boot"] == o["muted"] == [], str(o))
         check("a game opens: once, that he stays light", len(o["game"]) == 1 and "light" in o["game"][0], str(o))
+        check("...and not again when the same game is opened again; for another one it is", len(o["games"]) == 2, str(o["games"]))
         check("...not for one already open, nor idle, at full power or in quiet mode", o["open"] == o["idle"] == o["max"] == o["quiet"] == [], str(o))
         check("called and not understood, he asks, and a question is listened to", len(o["again"]) == 1 and o["again"][0].endswith("?"), str(o))
     li = src("app", "features", "ears", "listener.py")

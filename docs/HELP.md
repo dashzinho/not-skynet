@@ -132,7 +132,7 @@ Claude Code, Codex or OpenCode installed there is nothing to answer you. How eac
 | Not sure the install is complete | `powershell -ExecutionPolicy Bypass -File install.ps1 -Check` |
 | Something does not work and you do not know what | `venv\Scripts\python.exe app\core\engine\run\doctor.py`: every part, what is wrong and what to do about it. He reads it out if you ask "is everything all right with you?" |
 | He does not react to "Hey Friday" | Press Ctrl+Alt+J and talk: if that works, only the name was missed. Else check that Windows' default microphone is the one you speak into. `venv\Scripts\python.exe tests\mic_check.py` shows what each microphone hears. Wake sensitivity is in the settings |
-| He hears you but never answers | He is probably not signed in: right-click the tray icon, open Settings, and press **Sign in** under **Your assistant**, **Thinking** (or run `claude auth login` in a terminal) |
+| He hears you but never answers | He is probably not signed in: right-click the tray icon, open Settings, and press **Sign in** under **Thinking** (or run `claude auth login` in a terminal) |
 | The brain or the orb is red | He is muted: tray icon, untick *Mute voice* |
 | It has no colour | His voice, the microphone or his AI is down; the screen says which. It comes back by itself, or restart him |
 | The screen is in your way | "Give me the screen back", or `"stage": false` in `~/not-skynet-brain/self/settings/settings.json` (quit him from the tray first: he writes that file himself while he runs) |

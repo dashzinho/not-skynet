@@ -189,8 +189,8 @@ const WEATHER = 'Tomorrow is dry and mild, twelve degrees by the afternoon with 
   const H = {}; const J2 = { L: require(path.join(root, 'app/core/engine/run/local.js')), P, settings: {}, s: {}, log: () => {}, on: (e, f) => { (H[e] = H[e] || []).push(f); }, emit: () => {}, harness: { transcript: () => path.join(dir, 'session.jsonl') } };
   require(path.join(root, 'app/core/mind/helpers.js'))(J2);
   const note2 = (text, quiet) => { const r = { text: text || 'what is the weather', prefix: [], quiet: !!quiet }; (H['request:compose'] || []).forEach((f) => f(r)); return r.prefix.join(' '); };
-  const lostNote = note2();
-  out.lost = [/"Flight comparison" was cut off/.test(lostNote) && /NOT finished/.test(lostNote), /Flat search/.test(lostNote), note2()];
+  const quietNote = note2('[Scheduled task] carry on', true), lostNote = note2();       // (nothing at work: "nothing of it is running" is true)
+  out.lost = [/"Flight comparison" was cut off/.test(lostNote) && /NOT finished/.test(lostNote), /Flat search/.test(lostNote), note2(), quietNote];
   fs.writeFileSync(path.join(sub, 'agent-a1.meta.json'), JSON.stringify({ description: 'Evening briefing', requestShape: 'background' }));
   fs.writeFileSync(path.join(sub, 'agent-a1.jsonl'), tool('Bash', { command: 'python x.py', description: 'Fetch the mail' }) + '\n');
   J2.helpers.scan();
@@ -271,7 +271,7 @@ def run(check):
     check("the card by the orb shows what they put aside as put aside, with how far they were",
           len(o["card"]) == 1 and o["card"][0].get("parked") is True and o["card"][0].get("done") == 1 and o["card"][0].get("left") == 2, str(o["card"]))
     check("a new result for a page they put aside is offered like any other", o["anew"] == [["Evening briefing", False, 0]], str(o["anew"]))
-    check("helpers that were at work when the app went down are told as cut off, once", o["lost"] == [True, False, ""], str(o["lost"]))
+    check("helpers that were at work when the app went down are told as cut off, once, and not in a quiet request whose answer nobody hears", o["lost"] == [True, False, "", ""], str(o["lost"]))
     check("the note about a helper at work goes when it changes or they ask, not with every request, and its how-to once",
           o["bgNote"] == [True, "", True], str(o["bgNote"]))
     check("a helper's own progress line is its step", o["step"] == "Mail is read, checking the parcels now.", str(o["step"]))

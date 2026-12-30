@@ -303,7 +303,8 @@ def first(body, part):
 def stands(page, title, summary, lines, folder, by, source, day=None):
     """Where a project is now: the first section of its page, written anew each time (what it said before is in the
     history). What is known about it comes after, so a line added at the end is never part of what is replaced.
-    A project worked on for the first time gets its page."""
+    A project worked on for the first time gets its page. The memory questions that wanted to hear what is over go with it."""
+    from . import checks
     day = day or date.today().isoformat()
     lines = [one_line(line, 313, "each line") for line in lines]       # (300, and the day of one that stood there)
     with lock():
@@ -325,7 +326,13 @@ def stands(page, title, summary, lines, folder, by, source, day=None):
             if target.front.get("stood", "") > day:
                 raise Refused(f"What {target.id} says is newer.")
             body = first(target.body.replace(old[0], "") if old else target.body, part)
-            save({target.path: render({**_touched(target, by, source), "stood": day}, body)}, by, f"{target.id}: {(new or lines)[0]}" if new else f"Stands: {target.id}")
+            asked, changed = checks.load(), {target.path: render({**_touched(target, by, source), "stood": day}, body)}
+            left = asked
+            for was in old[0].splitlines() if old else ():      # (a line at a time: words of several lines are no statement)
+                left = checks.after(left, was, body)
+            if left != asked:
+                changed[store.home() / "checks.jsonl"] = checks.text(left)
+            save(changed, by, f"{target.id}: {(new or lines)[0]}" if new else f"Stands: {target.id}")
             return Done(True, f"Written on {target.id}.")
         title, summary = one_line(title, 80, "a title"), one_line(summary, 150, "a summary")
         if not slug(title):
@@ -373,6 +380,9 @@ def forget(phrase, by, confirm=False):
         for path in sorted(store.home().rglob("*")):
             rel = path.relative_to(store.home())
             if not path.is_file() or rel.parts[0] in (".git", "files", "inbox") or path.name == "index.md":
+                continue
+            if path.suffix == ".answer":             # (what an AI answered, kept against asking twice: it is asked again)
+                changed[path] = ""
                 continue
             if rel.parts[0] == "conversations":      # (a message a line, and what holds it goes whole)
                 kept, gone = _unsaid(path, phrase)

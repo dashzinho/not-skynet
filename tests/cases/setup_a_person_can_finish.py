@@ -107,7 +107,7 @@ def run(check):
     desk, page = read("app", "core", "engine", "settings", "settingsdesk.js"), read("app", "features", "screen", "os", "web", "settings.js")
     check("the sign-in is a word in Settings, shown only while they are not signed in, and the desk hands it to the part that opens it",
           "door('Sign in', () => { signing = true; press('signin'); })" in page and "t.signed === 'no'" in page and "J.signin.open(); return '';" in desk and "if (J.signin) J.signin.look();" in desk, "")
-    check("...and the top of the window says it, with a word that leads there", "is not signed in, so it cannot answer`, 'Thinking']" in page, "")
+    check("...and the top of the window says it, with a word that leads there", "list.push(['thinking', `${v.name} is not signed in, so it cannot answer`" in page, "")
     ear, meet = read("app", "features", "ears", "ear.js"), read("starter", "brain", "skills", "first-awakening", "SKILL.md")
     check("its name is set by telling it, with the one tool for that, and the listener follows", "J.onMessage('name'" not in ear and 'wakesetup.py --name "THE NAME"' in meet and "his name was changed; the listener is started again" in ear, "")
 

@@ -122,6 +122,15 @@ def note():
     fresh(); chats(("Rob (You)", "Monday", "x")); box[0] = DRAFT; its_send(); W._write_json(W.SELF, {"allowed": True})
     return [go("note-to-self", args=["the parcel is here"])["r"], list(gone), box[0]]
 on("draft, note", note)
+def in_use(wins, front=0, buttons=()):
+    "a note to their own chat while WhatsApp is theirs; and the reason given"
+    keep = W._windows, W._front, W._call_now
+    W._windows, W._front, W._call_now = lambda: wins, lambda: front, lambda: [N("Button", b) for b in buttons] or None
+    try:
+        fresh(); chats(("Rob (You)", "Monday", "x")); its_send(); W._write_json(W.SELF, {"allowed": True})
+        return [go("note-to-self", args=["the parcel is here"])["r"], list(gone), W._in_use()]
+    finally: W._windows, W._front, W._call_now = keep
+on("in use", lambda: [in_use({7: "Video call"}), in_use({7: "WhatsApp"}, buttons=["End call"]), in_use({7: "WhatsApp"}, front=7), in_use({7: "WhatsApp"}, front=8), in_use({})])
 def carried():
     "the draft is seen in the preview's caption box only"
     fresh(); add("Attach"); cap = num(CurrentValue=DRAFT)
@@ -473,6 +482,8 @@ def run(check):
        each(lambda x: "unsent draft" in err(x["r"]) and "(24 characters)" in err(x["r"]) and "half a thought" not in json.dumps(x["r"]) and not x["gone"] and not x["log"] and x["box"] == "half a thought about tea"))
     for name in ("draft, status", "draft, note"):
         ok(f"...{name}", name, lambda v: "unsent draft" in err(v[0]) and v[1] == [] and v[2] == "half a thought about tea")
+    ok("whatsapp safe: during a call, or while they are in WhatsApp, no note to their own chat is typed; with it out of the way it goes", "in use",
+       lambda v: [x[2] for x in v] == ["a call is on", "a call is on", "they are in it", "", ""] and all("in use" in err(x[0]) and x[1] == [] for x in v[:3]) and all(x[1] == ["the parcel is here"] for x in v[3:]))
     ok("...nor does it go along as the caption nobody approved", "draft as a caption", lambda v: "caption box" in err(v[0]) and v[1] == [])
     ok("...and it is not cleared when the box misses the focus", "draft, no focus", lambda v: all(err(x["r"]) and not x["gone"] and x["box"] == "half a thought about tea" for x in v))
     ok("...an empty box that misses the focus once is tried again", "empty, no focus", lambda v: v["gone"] == ["hello"])

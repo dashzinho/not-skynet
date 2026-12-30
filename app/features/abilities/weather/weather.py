@@ -18,7 +18,10 @@ if not city:
     sys.exit('No city given and none in self/settings/profile.json (add "city": "Your city").')
 get = lambda u: P.fetch(u, timeout=12, as_json=True)
 try:
-    g = get("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": city, "count": 1}))["results"][0]
+    found = get("https://geocoding-api.open-meteo.com/v1/search?" + urllib.parse.urlencode({"name": city, "count": 1})).get("results")
+    if not found:
+        sys.exit(f'No place called "{city}": give the town alone or "Town, Country", and the days with --days N.')
+    g = found[0]
     f = get("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
         "latitude": g["latitude"], "longitude": g["longitude"], "timezone": g.get("timezone", "auto"), "forecast_days": days,
         "current": "temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",

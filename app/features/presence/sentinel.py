@@ -8,7 +8,7 @@
     memory has been nearly full for minutes             "Memory is nearly full. Chrome is using 14 gigabytes."
 
 Runs for as long as the app does and prints one JSON line per thing noticed ({"say", "kind", "key"}); the app says
-it when it can, shows it, or puts it on their phone (features/presence/sentinel.js). No model, a look every five seconds, a few
+it when it can or shows it, at the PC only (features/presence/sentinel.js). No model, a look every five seconds, a few
 milliseconds each. Each kind once per event, never repeated while it lasts.
 
 Settings: "notice": false turns all of it off; "noticeOff": ["downloads", "jobs", "crashes", "disk", "battery",
@@ -23,9 +23,10 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import notskynet_paths as P                      # noqa: E402  (app/core: found through notskynet.pth or PYTHONPATH)
 
 HALF = (".crdownload", ".part", ".partial", ".download", ".opdownload")
-# programs whose end is news when they ran for minutes: encoders, renderers, archivers, big copies, downloaders
+# programs whose end is news when they ran for minutes: encoders, renderers, archivers, big copies, downloaders (not curl and
+# wget: other programs start those all the time)
 JOBS = {"ffmpeg", "handbrake", "handbrakecli", "blender", "7z", "7zg", "7za", "winrar", "rar", "robocopy", "rclone", "yt-dlp", "youtube-dl", "makemkv", "makemkvcon",
-        "aria2c", "wget", "curl", "rsync", "xcopy", "premiere pro", "afterfx", "media encoder", "davinci resolve", "resolve", "shotcut", "kdenlive", "melt", "obs-ffmpeg-mux",
+        "aria2c", "rsync", "xcopy", "premiere pro", "afterfx", "media encoder", "davinci resolve", "resolve", "shotcut", "kdenlive", "melt", "obs-ffmpeg-mux",
         "steamcmd", "dism", "sfc", "chkdsk", "defrag", "whisper", "ollama_llama_server"}
 JOB_MIN = 180            # a job counts when it ran this long
 DOWNLOAD_MIN, DOWNLOAD_BIG = 40, 80 * 1024 * 1024        # a download counts when it took this long, or is this big

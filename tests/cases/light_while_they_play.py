@@ -3,20 +3,20 @@
 natural voice kept its 2 GB for five minutes after each word. A game now counts for as long as it is open (half an
 hour without being in front ends that), the voice rests after one unused minute meanwhile, and while it comes back his
 screen shows him waking up."""
-import json, os, re, subprocess, sys, threading, time
+import json, os, re, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IDLE = r"""const path = require('path'), { mock } = require('node:test'), root = process.argv[1];
-function world(idleAfter, res) {
+function world(idleAfter, res, due) {
   mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: new Date(2026, 11, 27, 10, 0).getTime() });
   const hs = {}, ear = [], voice = [], t0 = Date.now(), at = () => Math.round((Date.now() - t0) / 60e3);
-  const J = { settings: { idleAfter }, s: {}, P: { data: (...p) => path.join(root, 'no-such-folder', ...p) }, log: () => {}, on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, a) => { (hs[e] || []).forEach((f) => f(a)); },
+  const J = { settings: { idleAfter }, s: {}, P: { data: (...p) => { if (due) require('fs').writeFileSync(process.argv[2], JSON.stringify([{ due: t0 / 1000 + due, text: 'x' }])); return due ? process.argv[2] : path.join(root, 'no-such-folder', ...p); } }, log: () => {}, on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, a) => { (hs[e] || []).forEach((f) => f(a)); },
     tellEar: (c) => /^asleep/.test(c) || ear.push(`${at()}: ${c}`), ttsWrite: (o) => voice.push(`${at()}: ${o.op} ${o.on ? 1 : 0}`), isSpeaking: () => false };
   require(path.join(root, 'app/core/engine/run/idle.js'))(J); J.emit('pc:resources', res);
   for (let i = 0; i < 24; i++) mock.timers.tick(20e3);
   const before = voice.slice(); J.emit('addressed'); const r = { voice: before, ear, woken: voice.slice(before.length) }; mock.timers.reset(); return r;
 }
-console.log(JSON.stringify({ game: world(5, { mode: 'auto', playing: 'made-up.exe' }), none: world(5, { mode: 'auto', playing: null }), max: world(5, { mode: 'max', playing: 'made-up.exe' }), never: world(0, { mode: 'auto', playing: 'made-up.exe' }) }));
+console.log(JSON.stringify({ game: world(5, { mode: 'auto', playing: 'made-up.exe' }), none: world(5, { mode: 'auto', playing: null }), max: world(5, { mode: 'max', playing: 'made-up.exe' }), never: world(0, { mode: 'auto', playing: 'made-up.exe' }), late: world(5, { mode: 'auto', playing: null }, -600), soon: world(5, { mode: 'auto', playing: null }, 420) }));
 process.exit(0);"""
 FLAGS = r"""const fs = require('fs'), src = fs.readFileSync(process.argv[1] + '/app/features/screen/desktop.js', 'utf8'), fn = /function orbFlags\(\) \{[\s\S]*?\n  \}/.exec(src)[0];
 let voice, muted = false; const L = { isQuiet: () => false }, jobsRunning = () => 0, fullScreenNow = () => false;
@@ -27,8 +27,8 @@ voice = undefined; muted = false; J.ear.rest = 'off'; { const r = f(); out.push(
 voice = undefined; muted = false; out.push([f().wakes, f().sleeps, f().back, f().ready]); console.log(JSON.stringify(out));"""
 
 
-def node(js):
-    r = subprocess.run(["node", "-e", js, ROOT], capture_output=True, text=True, encoding="utf-8", cwd=ROOT, timeout=60)
+def node(js, *a):
+    r = subprocess.run(["node", "-e", js, ROOT, *a], capture_output=True, text=True, encoding="utf-8", cwd=ROOT, timeout=60)
     try:
         return json.loads(r.stdout.strip().splitlines()[-1]), ""
     except (ValueError, IndexError):
@@ -49,10 +49,13 @@ def run(check):
           got == [None, "made-up.exe", "made-up.exe", "made-up.exe", "made-up.exe", None], str(got))
     p.feed("made-up.exe", 7); open_.clear()
     check("...and is over as soon as it is closed", p.feed(None, 9) is None, str(p.exe))
-    o, err = node(IDLE)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        o, err = node(IDLE, os.path.join(tmp, "reminders.json"))
     check("with a game open voice and hearing rest after one unused minute; without one as before",
           bool(o) and o["game"]["voice"] == ["1: idle 1"] and o["game"]["ear"][:1] == ["1: idle 1"] and o["none"]["ear"] == [] and o["none"]["voice"] == ["5: idle 1"], err or str(o))
     check("...at full power as set; never, when that is set", bool(o) and o["max"]["voice"] == ["5: idle 1"] and o["never"]["voice"] == [], err or str(o))
+    check("a reminder about to come wakes the voice for it; one long past, not said yet, does not hold it",
+          bool(o) and o["late"]["voice"] == ["5: idle 1"] and o["soon"]["voice"] == ["5: idle 1", "6: idle 0"], err or str((o["late"], o["soon"])))
     check("...and his name wakes both", bool(o) and o["game"]["woken"] == ["8: idle 0"] and o["game"]["ear"][1:] == ["8: idle 0"], err or str(o))
     src = open(os.path.join(ROOT, "app", "features", "voice", "tts_daemon.py"), encoding="utf-8").read()
     fn = re.search(r"    def wanted_elsewhere\(self, snap\):.*?(?=\n    def )", src, re.S).group(0)

@@ -296,8 +296,7 @@ function create(J) {
     const startCalled = Date.now();
     if (!exe) throw new Error('Claude Code is not installed (claude was not found)');
     const p = provider(); runningOn = p.id;
-    const lookup = J.abilities.tool('lookup.py');
-    note = p.webSearch ? '' : `[Note: this session runs on ${p.label}. The WebSearch tool does not work here: for anything online use ${lookup ? `PY ${J.P.fwd(lookup)} "query" (search plus the top pages, several at once if needed), ` : ''}the WebFetch tool, or Chrome.]`;
+    note = p.webSearch ? '' : `[Note: this session runs on ${p.label}. The WebSearch tool does not work here: for anything online use the WebFetch tool, or Chrome.]`;
     let env = { ...process.env, ASSISTANT: '1', NOTSKYNET_HUD: '1', ...J.P.env() };
     delete env.ANTHROPIC_BASE_URL; delete env.ANTHROPIC_AUTH_TOKEN;
     // a Claude Code started from inside another one (Assistant restarted by a Claude session) would think it is a

@@ -32,7 +32,7 @@ module.exports = function reminders(J) {
     try { fs.writeFileSync(f + '.tmp', JSON.stringify(list)); fs.renameSync(f + '.tmp', f); } catch { try { fs.writeFileSync(f, JSON.stringify(list)); } catch {} }
     phoneTried.delete(k); waiting.delete(k);
   }
-  const toPhone = (line) => (J.notifyPhone && J.phoneAvailable && J.phoneAvailable() ? J.notifyPhone(line, { again: true }).catch(() => false) : Promise.resolve(false));
+  const toPhone = (line) => (J.notifyPhone && J.phoneAvailable && J.phoneAvailable(true) ? J.notifyPhone(line, { again: true, must: true }).catch(() => false) : Promise.resolve(false));
   function tick() {
     const list = read();
     if (!list || !list.length) return;
@@ -50,6 +50,12 @@ module.exports = function reminders(J) {
         J.log(`reminder: said, ${late} s late${away ? ' (he is not at the PC: to his phone as well)' : ''}`);
         if (away) toPhone(line);
         continue;
+      }
+      // not said (muted, or no sound), and at the PC: shown on the screen now, and said once it can be (features/presence/watch.js
+      // keeps it until then). Not in the middle of an answer: then at the next look
+      if (!away && J.announce) {
+        if (J.s && (J.s.thinking || J.s.turnOpen)) continue;
+        J.announce(line, 'reminder', { phone: true, show: true }); done(r); J.log(`reminder: shown, ${late} s late (not said)`); continue;
       }
       // not said (muted, or the voice is not up yet): his phone, asked once a minute; it stays in the file meanwhile
       // (asked, not sent: features/presence/notify.js sends one line again only after 1, 5 and 15 minutes, and never one that

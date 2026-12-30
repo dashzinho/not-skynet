@@ -43,12 +43,13 @@ function migrate(s) {
   return s;
 }
 
+const read = (f) => { const v = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object'); return v; };
+
 function load() {
   let s = { wake: true, follow: false, stream: true, harness: 'claude-code' };
   for (const k in TUNING) s[k] = TUNING[k][0];
   // his file; if it is broken (a bad hand edit), it is kept aside and the last good copy is used, never the
   // defaults saved over his choices
-  const read = (f) => { const v = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object'); return v; };
   if (fs.existsSync(P.SETTINGS)) {
     try { return migrate({ ...s, ...read(P.SETTINGS) }); } catch (e) {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -63,11 +64,24 @@ function load() {
 
 function create() {
   const settings = load();
+  // What was changed in the file by hand while he runs stays in it: every save wrote his own copy over it, so it was gone
+  // before the restart that would have read it. It is kept in the file alone: what runs has it from the next start on, as
+  // ever. A key he changes himself after that (a press, a word) is his again; a group of them (the apps) counts as one key. byHand: { key: its value, undefined = taken out }
+  let wrote = null, mine = {};
+  const byHand = {}, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const keepHand = () => {
+    let file; try { file = read(P.SETTINGS); } catch { file = wrote; }
+    for (const k of new Set([...Object.keys(file), ...Object.keys(wrote)])) if (!same(file[k], wrote[k])) byHand[k] = file[k];
+    for (const k of Object.keys(byHand)) if (!same(settings[k], mine[k])) delete byHand[k];
+  };
   // written next to the file, then moved over it: a crash halfway never leaves a broken settings file
   const save = () => {
     try {
+      if (wrote) keepHand();
+      const next = JSON.stringify({ ...settings, ...byHand }, null, 2);
       fs.mkdirSync(path.dirname(P.SETTINGS), { recursive: true });
-      fs.writeFileSync(P.SETTINGS + '.tmp', JSON.stringify(settings, null, 2)); fs.renameSync(P.SETTINGS + '.tmp', P.SETTINGS);
+      fs.writeFileSync(P.SETTINGS + '.tmp', next); fs.renameSync(P.SETTINGS + '.tmp', P.SETTINGS);
+      wrote = JSON.parse(next); mine = JSON.parse(JSON.stringify(settings));
       try { fs.mkdirSync(BACKUPS, { recursive: true }); fs.copyFileSync(P.SETTINGS, GOOD); } catch {}
     } catch (e) { try { fs.appendFileSync(P.LOG, `${new Date().toLocaleTimeString('en-GB')} could not save the settings: ${e.message}\n`); } catch {} }
   };

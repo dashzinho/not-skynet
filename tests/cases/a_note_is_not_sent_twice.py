@@ -27,7 +27,7 @@ function make(mode) {
   fs.writeFileSync(path.join(dir, 'fake.js'), process.argv[2]);
   fs.writeFileSync(path.join(dir, 'calls.txt'), '');
   const set = (m) => fs.writeFileSync(path.join(dir, 'mode.txt'), typeof m === 'string' ? m : JSON.stringify(m));
-  set(mode);
+  set(mode); fs.writeFileSync(path.join(dir, 'idle.txt'), '1200');       // (they are away: at the PC no note goes)
   const logs = [];
   const J = { P: { PY: process.execPath, data: (...p) => path.join(dir, ...p) }, settings: {}, log: (m) => logs.push(m), on: () => {},
     abilities: { notifier: () => [path.join(dir, 'fake.js'), dir] } };
@@ -75,6 +75,12 @@ const out = {};
   D.set({ ok: true });
   min(2); const d1 = await D.send('slow one'); min(30); const d2 = await D.send('slow one');
   out.timeout = { answers: [d0, d1, d2], calls: D.calls().length, log: D.logs.filter((l) => /may or may not be on his phone/.test(l)).length, otherGoes: await D.send('another') };
+  // they are in that app themselves (a call): no try is counted, nothing is tried for five minutes, then it goes
+  let H = make({ ok: false, error: 'WhatsApp is in use (a call is on), so nothing was sent' });
+  const h = [];
+  for (let i = 0; i < 6; i++) { h.push(await H.send('goal')); h.push(await H.send('other')); min(5.1); }
+  const during = H.calls().length; H.set({ ok: true });
+  out.inUse = { h: h.some(Boolean), during, after: await H.send('goal'), gaveUp: H.logs.filter((l) => /given up/.test(l)).length };
   // unchanged: a plain yes, a refusal ("not allowed": half an hour of nothing at all), a tool that says nothing
   let E = make({ ok: true });
   const e0 = [await E.send('a'), await E.J.notifyPhone('a'), E.calls().length];
@@ -115,6 +121,8 @@ def run(check):
     t = o["timeout"]
     check("a notifier stopped by the time limit may have sent it: that line is not sent again by itself, and the log says so",
           t == {"answers": [False, False, False], "calls": 1, "log": 1, "otherGoes": True}, str(t))
+    check("while they use that app themselves a note waits: looked at every five minutes, never given up, sent once it is free",
+          o["inUse"] == {"h": False, "during": 6, "after": True, "gaveUp": 0}, str(o["inUse"]))
     pl = o["plain"]
     check("as before: a yes is a yes (and the same note is not repeated), \"not allowed\" stops every note for half an hour, a tool that dies is a no",
           pl == {"e0": [True, True, 1], "f0": 1, "f1": [True, 2], "crash": False}, str(pl))

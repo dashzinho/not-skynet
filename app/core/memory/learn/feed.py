@@ -412,7 +412,7 @@ def learn(name, turns, folder="", ask=None, still=lambda: True):
 
 def _struck(answer, name, day, talk, ask):
     """Takes out of the answer what its quotes do not say. -> how many. (All of it is numbered, also what code will refuse:
-    after a stop in between, the pages are not the same, and the kept answer must still be to the same numbers.) A line of
+    after a stop in between, the pages are not the same, and the kept answer is only to the very same list.) A line of
     where a project stands is only marked: `learn` knows whether it stands there already."""
     claims = []
     some = lambda v: [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []

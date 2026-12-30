@@ -293,7 +293,7 @@ def drive(home, code, *args):
     env = dict(os.environ, NOTSKYNET_HOME=home, PYTHONPATH=os.path.join(ROOT, "app", "core", "engine", "settings"), PYTHONUTF8="1")
     for k in ("NOTSKYNET_APP_TEST", "NOTSKYNET_UNATTENDED", "NOTSKYNET_APP_NO_SCREEN"):
         env.pop(k, None)
-    r = subprocess.run([sys.executable, "-c", code, os.path.join(ROOT, "app", "features", "abilities", "whatsapp", "whatsapp.py"), *args], capture_output=True, text=True, encoding="utf-8", env=env, timeout=120)
+    r = subprocess.run([sys.executable, "-", os.path.join(ROOT, "app", "features", "abilities", "whatsapp", "whatsapp.py"), *args], input=code, capture_output=True, text=True, encoding="utf-8", env=env, timeout=120)
     try:
         return json.loads(r.stdout.strip().splitlines()[-1])
     except Exception:

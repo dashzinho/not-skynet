@@ -178,7 +178,7 @@ def run(check):
     check("a routine runs beside the conversation unless the settings, the harness or the routine itself say otherwise; one that needs the browser stays with the mind",
           o["fits"] == [True, False, False, False, False, True, False], str(o["fits"]))
     check("it is told that nobody is listening and that its last message is the result", o["ask"].startswith('[Routine "Inbox watch", run by itself beside your conversation with them: nobody is listening')
-          and "begin it with TELL:" in o["ask"] and o["ask"].endswith("] Run your inbox-watch skill."), o["ask"])
+          and "begin it with TELL:" in o["ask"] and "you have not already sent them a note of it" in o["ask"] and o["ask"].endswith("] Run your inbox-watch skill."), o["ask"])
     check("one at a time: a second waits its turn, the same one is never started twice",
           o["started"] is True and o["twice"] is False and o["second"] is True and o["running"] == ["Inbox watch", ["Nightly self-review"]], str(o["running"]))
     check("a routine's memory is closed unless it is marked open, and the night's review gets the time it needs",

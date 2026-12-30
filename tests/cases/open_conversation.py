@@ -68,6 +68,7 @@ step("soon: yes", "Yes, go ahead", before=["open 300 live soon"])
 step("soon: taken", "I think the soup needs salt", before=["open 300 live soon"])
 step("soon: to someone", "Babe, the soup needs salt", before=["open 300 live soon"])
 step("soon: a call", "I think the soup needs salt", before=["open 300 live soon"], call=True)
+step("a call", "What time is the match?", before=["open 300 live"], call=True)
 step("soon: over the PC", "I think the soup needs salt", before=["open 300 live soon"], pc=True)
 step("soon: a scrap", "The soup needs salt", before=["open 300 live soon"], blocks=11)
 step("soon: later", "I think the soup needs salt", before=["open 300 live soon", "LATER"])
@@ -114,8 +115,8 @@ def run(check):
         p = subprocess.run([sys.executable, f], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)
     line = next((l for l in p.stdout.splitlines() if l.startswith("RESULT")), None)
     o = json.loads(line[6:]) if line else {}
-    check("the listener's loop runs with it", len(o) == 27, (p.stderr or p.stdout)[-600:])
-    if len(o) != 27:
+    check("the listener's loop runs with it", len(o) == 28, (p.stderr or p.stdout)[-600:])
+    if len(o) != 28:
         return
     check("a closed conversation hears nothing without the name", o["closed"]["text"] == [] and o["closed"]["open"] == [], str(o["closed"]))
     check("an open one takes a request, once", o["request"]["text"] == ["open"] and o["request"]["open"] == [[True, "meant", True]], str(o["request"]))
@@ -137,12 +138,13 @@ def run(check):
     check("a refusal says the voice's score, the PC's sound and how long after him", f["voice"] == 0.49 and f["pc"] is True and f["after"] >= 0 and "soon" not in f, str(f))
     check("any words in the first minute: counted beside the live rule, and not taken", o["soon: counted"]["text"] == [] and [f["soon"] for f in o["soon: counted"]["figures"]] == [True], str(o["soon: counted"]))
     check("taken when it is chosen", o["soon: taken"]["text"] == ["open"] and o["soon: taken"]["open"] == [[True, "soon", True]], str(o["soon: taken"]))
-    for k in ("yes", "to someone", "a call", "over the PC", "a scrap", "later"):
+    for k in ("yes", "to someone", "over the PC", "a scrap", "later"):
         check(f"...but not: {k}", o["soon: " + k]["text"] == [] and [f["soon"] for f in o["soon: " + k]["figures"]] == [False], str(o["soon: " + k]))
+    check("while another app is recording (a call) nothing is taken without his name, a request neither", all(o[k]["text"] == [] and o[k]["open"] == [[False, "call", True]] for k in ("a call", "soon: a call")), str([o["a call"], o["soon: a call"]]))
     check("nobody at all until a voice is enrolled", o["no voiceprint"]["text"] == [] and o["no voiceprint"]["open"] == [[False, "no voice", True]], str(o["no voiceprint"]))
     check("the trial counts and answers nothing", o["trial"]["text"] == [] and o["trial"]["open"] == [[True, "meant", False]], str(o["trial"]))
     check("and it can be shut", o["shut"]["text"] == [] and o["shut"]["open"] == [], str(o["shut"]))
-    check("what was not for him leaves no words and no recording", not any(o[k]["said"] or o[k]["clip"] for k in ("chat", "yes", "someone else", "the PC", "no voiceprint", "trial", "asked: someone else", "soon: counted", "soon: a call")), str(o))
+    check("what was not for him leaves no words and no recording", not any(o[k]["said"] or o[k]["clip"] for k in ("chat", "yes", "someone else", "the PC", "no voiceprint", "trial", "asked: someone else", "soon: counted", "soon: a call", "a call")), str(o))
 
     js = r"""
 const L = require('./app/core/mind/intents.js'), S = require('./app/core/engine/settings/settings.js'), E = require('./app/features/ears/ear.js');
@@ -208,5 +210,5 @@ process.exit(0);"""
     check("By name is what everyone has until they choose", "if (s.talk !== 'open') s.talk = 'name'" in st)
     check("without a voiceprint it is not turned on", "voiceprint.npy" in ear and "ok: false" in ear)
     check("both are in Settings, under their names, with how long it stays open; the desk asks the ears, and a refusal is said on the line",
-          "choice('talk', 'name', 'By name each time'," in page and "choice('talk', 'open', 'Open conversation'" in page and "measure('openMinutes', 'Stays open'" in page
+          "pick('talk', " in page and "['name', 'By name each time'," in page and "['open', 'Open conversation'" in page and "measure('openMinutes', 'Stays open'" in page
           and "const r = J.setTalk(v === 'open' ? 'open' : 'name'); if (!r.ok) return 'It must know your voice first." in desk)

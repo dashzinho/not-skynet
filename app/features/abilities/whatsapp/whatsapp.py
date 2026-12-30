@@ -25,9 +25,14 @@ import threading
 import time
 
 import appkit as K  # noqa: E402  (app/core: found through notskynet.pth or PYTHONPATH)
+import ownkeys  # noqa: E402  (features/presence: found through the same)
 
 app = K.App('whatsapp', process='WhatsApp.Root.exe', title_re='^WhatsApp', launch=['appid:5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App'], restart_stuck=True)
 cli = K.Cli(app, __file__)
+# every place that presses a key or the mouse here, appkit's own calls among them (a window brought to the front takes an ALT tap,
+# also when their focus is given back): marked as his, so a note sent while they are out does not count as them being at the PC
+for _f in ("give_focus", "type_text", "click_in_front"):
+    setattr(K, _f, ownkeys.marked(getattr(K, _f)))
 
 
 # an order, word for word: "Can you <send a message to> <the chat's whole name> <that> <the whole message>"
@@ -581,7 +586,8 @@ def _clear_composer(s):
         if not s.in_front():
             K.give_focus(s.h)
         if s.in_front():
-            keyboard.send_keys("^a{DELETE}")
+            with ownkeys.typing():
+                keyboard.send_keys("^a{DELETE}")
             time.sleep(0.25)
         if not _norm(composer_text(s)):
             return True
@@ -1291,7 +1297,7 @@ def _record_new(sid, what, until, day, hm):
 # ---- notes to their own chat, without asking each time: one spoken yes turns it on, for their own chat only; every note
 # is logged; a message to anyone else still needs its own yes, always ----
 SELF = os.path.join(K.P.CONFIG, "whatsapp-self.json")
-SELF_MAX_DAY, SELF_MAX_CHARS = 12, 700
+SELF_MAX_DAY, SELF_MAX_CHARS = 8, 700
 
 
 def _self_allowed():
@@ -1338,12 +1344,37 @@ def self_notes(a):
     return {"allowed": True, "how": "whatsapp.py note-to-self <text>"}
 
 
+def _at_the_pc():
+    "a key or the mouse in the last five minutes, or a film, a game or a call for two hours; not known counts as there (as in features/presence/notify.js)"
+    try:
+        with open(K.P.data("idle.txt"), encoding="utf-8") as f:
+            idle = float(f.read())
+    except (OSError, ValueError):
+        return True
+    if idle < 300 or idle >= 7200:
+        return idle < 300
+    try:
+        with open(K.P.data("activity.jsonl"), "rb") as f:
+            f.seek(max(0, f.seek(0, 2) - 4000))
+            now = json.loads(f.read().splitlines()[-1])
+        return bool(now.get("fs") or now.get("mic"))
+    except (OSError, ValueError, IndexError, AttributeError):
+        return False
+
+
 @cli.command("note-to-self", "send a short note to THEIR OWN chat, with no question, once they have allowed it (`self-notes status`). For what they asked to be "
              "told of: a parcel that arrived, a result, a reminder of theirs. One or two sentences, plain text.",
              launch=False, timeout=SENDING, args=[("text", {"nargs": "+"})])
 def note_to_self(a):
     if not _self_allowed():
         raise K.AppError("notes to their own chat are not allowed yet", hint="ask once with `self-notes allow`, or use `send me <text>` with its yes")
+    # (a routine writes here directly, past the app's own check, features/presence/notify.js: at the PC they need no note. Asked for in
+    # the conversation itself, it goes)
+    if os.environ.get("NOTSKYNET_UNATTENDED") == "1" and _at_the_pc():
+        raise K.AppError("they are at the PC, so no note was sent", hint="not again later: end with it as your answer (TELL:), it is told here")
+    used = _in_use()
+    if used:
+        raise K.AppError(f"WhatsApp is in use ({used}), so nothing was sent", hint="later, by itself: a note never gets in their way")
     text = " ".join(a.text).strip()
     if not text:
         raise K.AppError("give the text", code=2)
@@ -2331,7 +2362,8 @@ def _shortcut(s, keys, toast=None):
     s.let_activate()
     if not K.give_focus(s.h) or not K.take_focus(target) or not s.in_front():
         raise K.AppError("WhatsApp did not take the keyboard: nothing done", hint="try again")
-    keyboard.send_keys(keys)
+    with ownkeys.typing():
+        keyboard.send_keys(keys)
     if not toast:
         time.sleep(1.0)
         return ""
@@ -2551,7 +2583,8 @@ def _type_into(s, node, text, what="the box"):
     from pywinauto import keyboard
     if not K.give_focus(s.h) or not K.take_focus(node) or not s.in_front():
         raise K.AppError(f"{what} did not take the focus: nothing typed, nothing sent", hint="try again")
-    keyboard.send_keys("^a{DELETE}")
+    with ownkeys.typing():
+        keyboard.send_keys("^a{DELETE}")
     time.sleep(0.2)
     typed = K.type_text(text, s.in_front)
     time.sleep(0.4)
@@ -3194,6 +3227,24 @@ MIC_MUTED = re.compile(r"^(?:Unmute(?: (?:mic|microphone|call|audio|yourself))?|
 def _windows():
     """WhatsApp's windows that are on screen: {handle: title}."""
     return dict(K.top_windows(K.family(app.process)))
+
+
+def _front():
+    import ctypes
+    return ctypes.windll.user32.GetForegroundWindow() or 0
+
+
+CALL_WINDOW = re.compile(r"^(?:Video|Voice|Group) call\b", re.I)
+
+
+def _in_use():
+    """Why WhatsApp is theirs right now ("a call is on", "they are in it"), else "". What nobody asked for this minute (a note
+    to their own chat) keeps out of it then: typing needs the window in front, and opening a chat changes what they see.
+    (29 Dec 2026: such notes were typed into WhatsApp during a video call.)"""
+    wins = _windows()
+    if any(CALL_WINDOW.match(t or "") for t in wins.values()) or _call_now():
+        return "a call is on"
+    return "they are in it" if _front() in wins else ""
 
 
 def _buttons_of(h):

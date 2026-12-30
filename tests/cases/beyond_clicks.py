@@ -118,7 +118,7 @@ def run(check):
     check("a watch that ran out without happening is reported as that, never as having happened", '"expired": "old one"' in out, out)
     wjs = open(os.path.join(ROOT, "app", "features", "presence", "watch.js"), encoding="utf-8").read()
     check("a watch that came true is said when it can be, kept otherwise, and never put beside a request",
-          "arrive(o.say)" in wjs and "pending.push(line)" in wjs and "tell.push(line)" in wjs and "request:compose" not in wjs and "J.L.isQuiet()" in wjs and "unheard(J, { late: true })" in wjs, "")
+          "arrive(o.say, " in wjs and "pending.push(line)" in wjs and "tell.push(line)" in wjs and "request:compose" not in wjs and "unheard(J, { late: true })" in wjs, "")
 
     F = os.path.join(PC, "files.py")
     d = os.path.join(tmp, "docs"); os.makedirs(os.path.join(d, "sub"))

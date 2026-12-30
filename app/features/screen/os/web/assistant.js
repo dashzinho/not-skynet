@@ -207,7 +207,7 @@ const DO = {
   async used({ name = '' }) { const p = desk.known(name), n = p && light.byId.get(p.id); if (n) light.use(n, 9000); return { ok: !!n }; },
   brain({ off, flip }) {
     const hide = flip ? !ui.bare : !!off; light.bare(hide); if (!hide) desk.clear();
-    return { say: hide ? 'Only the core now. Say show the brain to have it back.' : flip ? 'There it is again.' : '' };
+    return { say: hide ? 'Only the core now.' : flip ? 'There it is again.' : '' };
   },
   glance({ off }) { if (!off && ui.shown) desk.clear(); win.glance(!off); api()?.front?.(); return {}; },
   async page({ name = '' }) { const p = await desk.best(name); if (!p) return { ok: false }; desk.openPage(p.id); return { say: `Here's ${p.title}.` }; },

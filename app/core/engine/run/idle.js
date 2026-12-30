@@ -63,12 +63,13 @@ module.exports = function idle(J) {
     }, 500);
   }
 
-  // a reminder due within a minute: the natural voice loads now, so the reminder is said in it
+  // a reminder due within a minute: the natural voice loads now, so the reminder is said in it. (Not one long past: it stays
+  // in the file until it reaches them, muted for hours, and held the voice in memory all that time)
   function reminderSoon() {
     try {
       const list = JSON.parse(fs.readFileSync(J.P.data('reminders.json'), 'utf8'));
       const now = Date.now() / 1000;
-      return Array.isArray(list) && list.some((r) => r.due - now < 60);
+      return Array.isArray(list) && list.some((r) => r.due - now < 60 && r.due - now > -120);
     } catch { return false; }
   }
 

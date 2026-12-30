@@ -13,6 +13,22 @@ const s = S.create();
 console.log(JSON.stringify({ voice: s.settings.myChoice || null }));
 """
 
+# the file is changed by hand while he runs: it takes two saves to see that the change stays
+JS_BY_HAND = r"""
+const fs = require('fs'), P = require('./app/core/engine/settings/paths.js');
+const file = () => JSON.parse(fs.readFileSync(P.SETTINGS, 'utf8')), hand = (fn) => { const f = file(); fn(f); fs.writeFileSync(P.SETTINGS, JSON.stringify(f)); };
+fs.mkdirSync(require('path').dirname(P.SETTINGS), { recursive: true }); fs.writeFileSync(P.SETTINGS, JSON.stringify({ talkKey: 'a', escapeStop: true }));
+const s = require('./app/core/engine/settings/settings.js').create(), out = {};
+hand((f) => { f.features = { voice: false }; f.escapeStop = false; f.stage = false; delete f.talkKey; });
+s.settings.volume = 1.5; s.save(); s.settings.volume = 1.6; s.save();
+out.kept = file(); out.running = { features: s.settings.features, escapeStop: s.settings.escapeStop };
+hand((f) => { f.escapeStop = true; }); s.save(); s.save(); out.again = file().escapeStop;
+s.settings.stage = true; s.save(); s.save(); out.pressed = file().stage;
+fs.writeFileSync(P.SETTINGS, '{"features":'); s.save(); out.broken = file();
+out.next = require('./app/core/engine/settings/settings.js').create().settings;
+console.log(JSON.stringify(out));
+"""
+
 PY_GATE = r"""
 import json, os, sys
 sys.path.insert(0, os.path.join(sys.argv[1], "app", "core", "engine", "guard"))
@@ -71,6 +87,14 @@ print(json.dumps(out))
 """
 
 SHELL = {
+    # 30 Dec 2026, two attacks on the cutting: what a shell takes for the words of another command is not beside it
+    "rm -f \r {PY} {CH}": True, "cat {T}/x | tee a\\&{PY} {CH}": True, "rm x >&{PY} {CH}": True, "rm {R}/a\\;{PY} {R}/app/features/reminders/remind.py": True,
+    "Set-Content {R}/x -Value a,\n{PY} {R}/app/features/reminders/remind.py list": True,
+    "rm {R}/README.md; {PY} {CH} list & cp {T}/a {T}/b": True, "rm {R}/x; cp {T}/a {T}/b": True,
+    "cd {R}; # x\r'\necho '; {PY} {CH} list ' ; rm README.md ; echo ' '": True,
+    "cd {R}; cp {T}/x README.md; cd {T}": True, "cd {R} && cp {T}/x README.md": True,
+    "cd {R} && git status; cd {T} && cp a.txt {T}/b.txt": False, "cd {R} && cp {R}/README.md \"{T}/my file.md\"": False,
+    "{PY} {CH} finish a -m \"don\u2019t touch it, rm it\"": False,
     "sed -i 's/a/b/' {R}/app/core/engine/settings/paths.js": True,
     "echo hi > {R}/app/x.py": True,
     "cat {R}/app/core/engine/settings/paths.js > {T}/x": False,
@@ -85,7 +109,64 @@ SHELL = {
     "cd {T} && PYTHONUTF8=1 {R}/venv/Scripts/python.exe {R}/abilities/x.py 2>&1 | tail -15": False,
     "{R}/venv/Scripts/python.exe {R}/abilities/x.py 2>/dev/null": False,
     "echo hi > {R}/app/x.py 2>&1": True,
+    # 30 Dec 2026: one & starts the next command as well, and hid it behind change.py
+    "{PY} {CH} list & cp {T}/r.md {R}/README.md": True,
+    "{PY} {CH} list &cp {T}/r.md {R}/README.md": True,
+    "{PY} {CH} list&rm {R}/README.md": True,
+    "{PY} {CH} list \r cp {T}/r.md {R}/README.md": True,
+    "{PY} {CH} list &> {R}/README.md": True,
+    "{PY} {CH} list >& {R}/README.md": True,
+    "X=$(>{R}/README.md) {PY} {CH} list": True,
+    # ...also where the quotes are not what they seem
+    "{PY} {CH} list \\\" & cp {T}/r.md {R}/README.md \\\"": True,
+    "cd {R}; {PY} {CH} list \\\" & rm README.md \\\"": True,
+    "cd {R}; {PY} {CH} list \"a \\\" b\" & rm README.md \"c\"": True,
+    "cd {R}; {PY} {CH} list # it's\nrm README.md # it's": True,
+    "cd {R}; {PY} {CH} list \"a\u201d & rm README.md \"": True,
+    "cd {R}; echo `\" \"; {PY} {CH} list \" & rm README.md ; echo \"z\"": True,
+    "{PY} {CH} list 'a; rm {R}/README.md'": True,
+    "cd {R};# '\necho '; {PY} {CH} list ' ; cp /tmp/a.py app/x.py ; echo ' '": True,
+    "cd {R}; {PY} {CH} list \\ # ' ; rm README.md # '": True,
+    "cd {R}; cat <<E\n'\nE\necho '; {PY} {CH} list ' ; rm README.md ; echo ' '": True,
+    "cd {R}; echo \"$(echo \"' \")\" ; {PY} {CH} list ' ; rm README.md ; echo '": True,
+    "cd {R}; $(rm README.md){PY} {CH} list": True,
+    "cd {R}; python $(rm README.md)change.py list": True,
+    # standing in the product, a bare name is a file of it; copying out of it is no change
+    "cd {R}; cp {T}/x README.md": True,
+    "cd {R} && cp {T}/x app/x.py && ls": True,
+    "cd {R} && cp README.md {T}/x": False,
+    # PowerShell runs what stands in brackets
+    "cd {R}; {PY} {CH} list (Copy-Item {T}/a.py README.md)": True,
+    "cd {R}; & {PY} {R}/app/features/reminders/remind.py add (Set-Content README.md x) --in 5m": True,
+    "cd {R}; {PY} {R}/app/features/presence/watch.py remove (Remove-Item README.md)": True,
+    "{PY} {R}/app/features/reminders/remind.py add \"touch base (Sam)\" --in 5m": False,
+    "cd {T} && git commit -am \"fix #3\" && {PY} {CH} finish a": False,
+    "{PY} {CH} finish a -m \"fix #12: rm the old\"": False,
+    "& {PY} {CH} finish a 2>&1": False,
+    "{PY} {CH} list &> {T}/x": False,
+    "{PY} {CH} list & {PY} {CH} finish a": False,
+    "{PY} {CH} finish a -m \"rm the old & cp the new\"": False,
+    # 30 Dec 2026: words on his own lists are no commands ("Harbour CP" was cp)
+    "{PY} {R}/app/features/presence/watch.py remove \"Oslo v Harbour CP\"": False,
+    "\"{PY}\" \"{R}/app/features/presence/watch.py\" remove \"Oslo v Harbour CP\" 2>&1 | tail -3": False,
+    "cd {T} && {PY} {R}/app/features/presence/watch.py remove \"Harbour CP\"; {PY} {R}/app/features/presence/watch.py list": False,
+    "& \"{PY}\" \"{R}/app/features/presence/watch.py\" remove 'Harbour CP'": False,
+    "{PY} {R}/app/features/reminders/remind.py add \"touch base with Sam & call the CP office\" --in 20m": False,
+    "{PY} {R}/app/features/reminders/remind.py remove \"call the CP office\"": False,
+    "{PY} {R}/app/features/reminders/nudge.py add \"rm 12, meet Robin\" --in 3h": False,
+    # ...and nothing else gets through beside them
+    "{PY} {R}/app/features/presence/watch.py remove \"Harbour CP\"; rm {R}/README.md": True,
+    "{PY} {R}/app/features/presence/watch.py remove \"Harbour CP\" & cp {T}/r.md {R}/README.md": True,
+    "{PY} {R}/app/features/presence/watch.py remove \"Harbour CP\" > {R}/README.md": True,
+    "{PY} {R}/app/features/presence/watch.py remove \"$(rm {R}/README.md)\"": True,
+    "{PY} {R}/app/features/presence/watch.py remove ` rm {R}/README.md`": True,
+    "{PY} {R}/app/features/presence/watch.py add x command \"cd b; rm a\" exit0": True,
+    "{PY} {R}/app/features/presence/watch.py removes \"Harbour CP\"": True,
+    "{PY} {R}/app/features/presence/other.py remove \"Harbour CP\"": True,
+    "{PY} {T}{R}/app/features/presence/watch.py remove \"Harbour CP\"": True,
+    "{PY} {T}/app/features/presence/watch.py remove \"Harbour CP\"; cp {T}/a {R}/README.md": True,
 }
+SHELL = {k.replace("{PY}", "{R}/venv/Scripts/python.exe").replace("{CH}", "{R}/app/core/evolve/change.py"): v for k, v in SHELL.items()}
 
 
 def run(check):
@@ -118,6 +199,19 @@ def run(check):
         wrong = json.loads(r.stdout or "[\"no answer\"]") if r.stdout.strip().startswith("[") else [r.stderr[-200:]]
         check("shell writes into the product are caught, reads and other folders are not", not wrong, "; ".join(wrong)[:300])
 
+        # a watched command is put to the guard each time it is due (features/presence/watch.py, allowed): that is no action of his
+        def guard(cmd, call):
+            r = subprocess.run([sys.executable, os.path.join(ROOT, "app", "core", "engine", "guard", "guard.py")], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                               input=json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}, "tool_use_id": call, "agent_id": "watch"}), env=dict(env, ASSISTANT="1"), cwd=home)
+            return "deny" in r.stdout
+        said = [guard("echo score", "watch"), guard("echo mine", "toolu_1"), guard("shutdown /s", "watch")]
+        try:
+            kept = open(os.path.join(home, "state", "logs", "actions.log"), encoding="utf-8").read()
+        except OSError:
+            kept = "no actions.log: " + str([os.path.join(d, x) for d, _, fs in os.walk(home) for x in fs][:40])
+        check("a watch that is looked at again leaves no line among his actions; what he does, and a watch that is refused, do",
+              said == [False, False, True] and "echo score" not in kept and "echo mine" in kept and "shutdown" in kept, str(said) + kept[-300:])
+
         # a broken settings file is never replaced by the defaults
         os.makedirs(os.path.join(home, "config"), exist_ok=True)
         sf = os.path.join(home, "config", "settings.json")
@@ -129,6 +223,18 @@ def run(check):
         check("a broken settings file falls back to the last good copy, not the defaults", kept, (r.stdout + r.stderr)[-200:])
         broken = [f for f in os.listdir(os.path.join(home, "state", "backups")) if f.startswith("settings.broken")] if os.path.isdir(os.path.join(home, "state", "backups")) else []
         check("...and the broken file is kept aside", bool(broken), "")
+
+    with tempfile.TemporaryDirectory() as home:
+        env = dict(os.environ, NOTSKYNET_HOME=home, NOTSKYNET_ROOT=ROOT)
+        env.pop("NOTSKYNET_STATE", None); env.pop("NOTSKYNET_CONFIG", None)
+        r = subprocess.run(["node", "-e", JS_BY_HAND], capture_output=True, text=True, cwd=ROOT, env=env, encoding="utf-8", timeout=60)
+        o = json.loads(r.stdout) if r.returncode == 0 else {}
+        k = o.get("kept", {})
+        check("what is changed in the settings file by hand while he runs stays there, save after save, beside what he changes",
+              k.get("features") == {"voice": False} and k.get("escapeStop") is False and k.get("volume") == 1.6 and "talkKey" not in k, r.stderr[-300:] or str(k))
+        check("...it holds from the next start on, not in what runs now", o.get("running") == {"escapeStop": True} and o["next"].get("features") == {"voice": False}, str(o.get("running")))
+        check("...a second change by hand is kept too, one he makes himself after it is his, and a file that cannot be read loses none of it",
+              o.get("again") is True and o.get("pressed") is True and o.get("broken", {}).get("features") == {"voice": False}, str(o))
 
     # a worktree borrows the real venv's packages but can never point the real venv at itself
     with tempfile.TemporaryDirectory() as t:

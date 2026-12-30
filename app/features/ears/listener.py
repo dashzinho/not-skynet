@@ -1160,6 +1160,12 @@ def called_by_them(evidence):
     return evidence.get("speech", 0) >= 3
 
 
+# One early transcript at a time (30 Dec 2026): the model does one after the other anyway, so with a game on the card those
+# of earlier pauses, out of date already, were all written in full before the one that counted.
+early_turn = threading.Lock()
+EARLY_WAIT = 30         # seconds at most for that turn, and at the end of a request for the transcript under way
+
+
 def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=False, woken=False):
     """Collect audio until the end of the request. While you pause, the audio so far is already being transcribed
     in the background; if the pause turns out to be the end, that text is reused so there is almost no wait.
@@ -1208,10 +1214,16 @@ def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=F
             sure["p"], sure["speech"] = round(p, 2), sb
 
     def run_spec(snapshot, token, sb):
+        if not early_turn.acquire(timeout=EARLY_WAIT):      # (the card hangs: main() tries, and the app watches over that)
+            return
         try:
+            if spec["token"] != token:          # they talked on while it waited
+                return
             t = transcribe(snapshot)
         except Exception:
             t = None
+        finally:
+            early_turn.release()
         if spec["token"] == token:
             doubt = LAST.get("sure")
             spec["text"], spec["speech"], spec["other"] = t, sb, None
@@ -1323,8 +1335,13 @@ def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=F
     samples = np.concatenate(chunks[:max(keep, 1)])
     text = None
     th = spec["thread"]
-    if th is not None:
-        th.join(timeout=4)
+    if th is not None and th.is_alive():
+        # (30 Dec 2026: after four seconds it was thrown away and the same audio done again behind it, up to 50 s in a
+        # game. Said first: a listener that is silent while it listens is restarted after 30 s, engine/run/health.js)
+        emit("state", s="transcribing")
+        th.join(timeout=EARLY_WAIT)
+        if th.is_alive():
+            spec["token"] += 1                  # (main() does it: this one no longer counts, whenever it comes)
     if spec["speech"] == speech_blocks:
         text = spec["text"]
         LAST["other"] = spec.get("other")

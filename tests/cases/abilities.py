@@ -12,6 +12,7 @@ const A = require('./app/core/engine/plugs/abilities'), P = require('./app/core/
 const out = {};
 const names = () => A.enabled().map((a) => a.name);
 out.shipped = A.list().map((a) => a.name);
+out.gone = A.list().flatMap((a) => (a.manifest.tools || []).filter((t) => !fs.existsSync(path.join(a.dir, t))));
 out.defaults = names();
 out.quotes = !!A.tool('news.py') && A.tool('news.py').includes(path.join('app', 'features', 'abilities', 'web'));
 out.unknown = A.tool('../evil.py') === null && A.tool('nothing.py') === null;
@@ -51,6 +52,7 @@ def run(check):
             return
         check("the product ships the basic abilities and a few that anyone may want: the rest are each person's own",
               set(o["shipped"]) == {"apps", "pc", "web", "weather", "trains", "spotify", "vscode", "whatsapp"}, str(o["shipped"]))
+        check("every tool an ability names is there", o["gone"] == [], str(o["gone"]))
         # (Spotify and VS Code only where they are installed, trains only in Switzerland: abilities_on_and_off.py)
         check("the basic abilities and the weather are on by default, WhatsApp is not", [n for n in o["defaults"] if n not in ("spotify", "vscode")] == ["apps", "pc", "weather", "web"], str(o["defaults"]))
         check("a tool is found by file name, only plain names", o["quotes"] and o["unknown"], str(o))

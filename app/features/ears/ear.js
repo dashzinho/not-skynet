@@ -1,6 +1,6 @@
 // The ear: voice/listener.py (wake word, his voiceprint, local transcription) as a child process. Its events go out
 // on the bus (ear:state, heard, ...) and to the windows; requests he speaks go to J.submit.
-// Offers J.tellEar(cmd), J.ear (its state, for the orb and the watchdog) and J.startEar().
+// Offers J.tellEar(cmd), J.ear (its state, for the orb and the watchdog), J.startEar() and J.openTalk().
 'use strict';
 const { asKnown } = require('../../core/engine/settings/paths');      // (their name for the assistant, as the built-in phrases have it)
 const fs = require('fs');
@@ -109,8 +109,9 @@ module.exports = function ear(J) {
   const talkKind = () => (settings.talk !== 'open' ? (settings.openTrial === true ? 'trial' : '')
     : settings.openSoon === true ? 'live soon' : settings.openTrial === true ? 'live trial' : 'live');
   let openUntil = 0, openAt = 0;
-  function openTalk() {
-    const kind = talkKind(), secs = Math.round((Number(settings.openMinutes) || 5) * 60);
+  // unasked: after a line nobody asked for (a greeting), never the minute in which any words are taken
+  function openTalk(unasked) {
+    const kind = unasked === true && talkKind() === 'live soon' ? 'live' : talkKind(), secs = Math.round((Number(settings.openMinutes) || 5) * 60);
     if (!kind) return;
     openAt = Date.now(); openUntil = openAt + secs * 1000;
     tellEar(`open ${secs} ${kind}`);
@@ -151,7 +152,8 @@ module.exports = function ear(J) {
     if (m.e === 'micsilent') J.healer.incident('mic', 'the microphone sends only silence', 'reopened it', { tell: m.again ? 'Your microphone is only sending silence. Is it muted?' : '' });
     if (m.e === 'gpufail') J.healer.incident('hearing', `speech recognition on the graphics card failed: ${m.message || ''}`.trim(), 'switched to the processor');
     if (m.e === 'clip') J.emit('ear:clip', m);
-    if (m.e === 'state') { J.s.earState = m.s; E.left = 1; J.emit('ear:state', m.s); }
+    // (stopOn: a recording throws away what it is told meanwhile, "stopwatch" too, so the half second below tells it again)
+    if (m.e === 'state') { J.s.earState = m.s; E.left = 1; if (m.s === 'standby') stopOn = null; J.emit('ear:state', m.s); }
     if (m.e === 'level') { E.level = m.v || 0; E.left = m.left ?? 1; if (m.b) E.bands = m.b; }
     if (m.e === 'wake') { E.lastWakeAt = Date.now(); J.fx('wake'); }
     if (m.e === 'text') { E.lastWakeAt = 0; J.fx('heard'); }
@@ -176,6 +178,10 @@ module.exports = function ear(J) {
     if (m.e === 'early' && J.pilot && J.pilot.prepare) { try { J.pilot.prepare(m.text); } catch (e) { J.log(`pilot: ${e.message}`); } }
     if (m.e === 'early' && J.front) { try { J.front.prepare(m.text); } catch (e) { J.log(`front: ${e.message}`); } }
     if (m.e === 'text') {
+      // They have finished: a line that is ready now is said now (30 Dec 2026: it was held as if they still talked, until
+      // 'standby' came some milliseconds later and 350 more had gone by). Not told on the bus: lines held before this
+      // go to the mind with the request, or wait for the listener's own 'standby' as ever.
+      J.s.earState = 'standby';
       // how sure the words are (the recogniser's own figure for its least sure sentence). Measured on his clips of
       // 1 Dec 2026: what was heard right, -0.20 to -0.59; "Uh, eight reasons?", "He said it isn't", "Wonderful,
       // though", "I'm gonna run it" (none of them what he said), -0.72 to -0.79.
@@ -298,7 +304,7 @@ module.exports = function ear(J) {
   });
   let enrollWaiter = null;
   J.on('ear:enrolled', (m) => { if (enrollWaiter) enrollWaiter(m); });
-  Object.assign(J, { tellEar, ear: E, startEar: start });
+  Object.assign(J, { tellEar, ear: E, startEar: start, openTalk });
 };
 module.exports.pausesLine = pausesLine;
 module.exports.GOODBYE = GOODBYE;

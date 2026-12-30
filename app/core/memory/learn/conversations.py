@@ -367,7 +367,14 @@ def _read(name, at, f, ask, went):
     wrote, out, known = [], 0, set(at["heard"]) if feed.source(name) else None
     while True:
         raw = f.read_bytes()
-        lines, take, size, used, day, seen = _lines(raw.decode("utf-8", "replace")), [], 0, 0, None, set()
+        lines, take, size, used, day, seen, sent = _lines(raw.decode("utf-8", "replace")), [], 0, 0, None, set(), []
+        ours = lambda t: t["at"] >= at["since"] and (known is None or feed.ident(t) in known)
+        # (a sheet is handed over whole each time it changed: only its last version here is read)
+        firsts = {}             # (a line that is there twice counts where it stood first)
+        for i, t in enumerate(map(_parse, lines), 1):
+            if t and t["who"] == "found" and t.get("of") and ours(t):
+                firsts.setdefault(feed.ident(t), (t["of"], i))
+        newest = dict(firsts.values())
         for line in lines:
             t = _parse(line)
             # (a stretch is of one day: "today" must mean it; and of talk or of what was found: one that is not understood does not have the other read again)
@@ -376,10 +383,12 @@ def _read(name, at, f, ask, went):
             used += 1
             if not t or t["at"] < at["since"] or feed.ident(t) in seen:
                 continue
-            if known is not None and feed.ident(t) not in known:        # (not from the tool's own record: somebody else wrote it here)
+            if not ours(t):         # (not from the tool's own record: somebody else wrote it here)
                 out += 1
                 continue
             seen.add(feed.ident(t))
+            if t["who"] == "found" and used < newest.get(t.get("of"), 0):
+                continue
             take.append(t)
             size += len(t["text"])
             day = time.localtime(t["at"])[:3]
@@ -391,11 +400,15 @@ def _read(name, at, f, ask, went):
             talk = [t for t in take if t["who"] != "found"]
             things = {found.ref(name, t): t for t in take if t["who"] == "found"}       # (of one that came twice, the later)
             try:
-                pages, left = feed.learn(name, _before(f, talk[0]["at"]) + talk, where, _once(f, raw, ask or worker.ask), still) if talk else ([], 0)
+                pages, left = feed.learn(name, _before(f, talk[0]["at"]) + talk, where, _once(f, raw, ask or worker.ask, sent), still) if talk else ([], 0)
                 became = [found.read(name, t, _around(name, t["at"]), ask, still) for t in things.values()]
             except Exception as e:
                 e.used = used
-                if not isinstance(e, write.Busy):
+                if isinstance(e, worker.Unclear):       # (only what it answered last is of no use)
+                    kept = _answers(f)
+                    if sent and kept.pop(sent[-1], None) is not None:
+                        write.put(f.with_suffix(".answer"), json.dumps(kept))
+                elif not isinstance(e, (write.Busy, worker.Unavailable)):
                     f.with_suffix(".answer").unlink(missing_ok=True)
                 raise
             if not still():
@@ -424,24 +437,30 @@ def _passing(where):
     return bool(where) and (here + os.sep).startswith(temp + os.sep)
 
 
-def _once(f, raw, ask):
-    """The answers to this stretch (the reading, and its check) are kept until all of it is written: after a stop in between
-    nobody is asked again, who would word it differently."""
-    kept, of, first = f.with_suffix(".answer"), hashlib.sha256(raw).hexdigest(), []
+def _answers(f):
+    """What is kept of the answers to a stretch."""
+    try:
+        was = json.loads(f.with_suffix(".answer").read_text(encoding="utf-8"))
+        return was if isinstance(was, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _once(f, raw, ask, sent=None):
+    """The answers to this stretch are kept until all of it is written: after a stop in between it is not read again by
+    somebody who would word it differently. What comes after the reading goes by numbers, of lines or of statements: that
+    is kept only as the answer to the very same list, as the pages may have changed since. sent: gets which was asked."""
+    of, sent = hashlib.sha256(raw).hexdigest(), [] if sent is None else sent
 
     def asked(system, text):
-        which, was = hashlib.sha256(system.encode()).hexdigest(), {}
-        try:
-            was = json.loads(kept.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            pass
-        was = was if isinstance(was, dict) and was.get("of") == of else {"of": of}
-        if not first and which not in was:       # (read anew: what checked the reading before is to other statements)
+        which, was = hashlib.sha256((system + (text if sent else "")).encode("utf-8", "replace")).hexdigest(), _answers(f)
+        was = was if was.get("of") == of else {"of": of}
+        if not sent and which not in was:       # (read anew: what checked the reading before is to other statements)
             was = {"of": of}
-        first.append(which)
+        sent.append(which)
         if which not in was:
             was[which] = ask(system, text)
-            write.put(kept, json.dumps(was))        # (it may hold half an emoji)
+            write.put(f.with_suffix(".answer"), json.dumps(was))        # (it may hold half an emoji)
         return was[which]
     return asked
 

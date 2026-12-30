@@ -1,8 +1,8 @@
 """15 Dec 2026: "X could not read what it needs" came every twelve hours for as long as a connector was signed out,
-and its coming back was never told: the warning had one clock and nothing that ended it. Here: an outage begins with
+and nothing ended that clock. Here: an outage begins with
 the first routine that cannot read what it needs and ends with the first of those that reads it again. It is warned
-of once, however long it lasts and however many routines it stops; when it ends after a warning, one line is kept for
-his next request (never said, never sent to his phone); a failure after that is a new outage with its own warning,
+of once, however long it lasts and however many routines it stops; its end is only in the log (that it works
+is no news); a failure after that is a new outage with its own warning,
 though a connector that comes and goes is not a warning each time. And a routine is told of all three marks (TELL:,
 NOTE:, UNREACHABLE:) in its rules as in its request: the rules knew only TELL:, and say they come first."""
 import json, os, subprocess
@@ -48,14 +48,14 @@ const out = {};
   let A2 = make(d1);
   A2.routine('Inbox watch', LOST);
   out.restart = A2.warned();
-  // it is back: one line for his next request, never said; then a failure is a new outage, with its warning
+  // it is back: in the log, and nothing told; then a failure is a new outage, with its warning
   A2.routine('Inbox watch', OK);
   A2.routine('Parcel tracking', 'Both parcels are on their way.');
   const afterBack = { said: A2.said.length, phone: A2.phone.length };
   const p = A2.next();
   hours(13);
   A2.routine('Inbox watch', LOST);
-  out.back = { afterBack, note: (p.match(/reachable again/g) || []).length, named: /Inbox watch/.test(p), again: A2.next(), warnedAgain: A2.warned(), incidents: A2.incidents.length };
+  out.back = { afterBack, note: (p.match(/reachable again/g) || []).length, logged: A2.logs.some((l) => /Inbox watch can read what it needs again/.test(l)), again: A2.next(), warnedAgain: A2.warned(), incidents: A2.incidents.length };
   // success then failure, at once: a new outage, but a connector that comes and goes is not a warning every time
   const d2 = fresh();
   let B = make(d2);
@@ -118,8 +118,8 @@ def run(check):
           o["once"]["warned"] == 1 and o["once"]["incidents"] == 1 and o["once"]["next"] == "", str(o["once"]))
     check("...and not again because the app was restarted meanwhile", o["restart"] == 0, str(o["restart"]))
     b = o["back"]
-    check("when it is back, one line is kept for a pause, naming the routine: not said, not sent to his phone, and only once",
-          b["afterBack"] == {"said": 0, "phone": 0} and b["note"] == 1 and b["named"] and b["again"] == "", str(b))
+    check("when it is back, the log says so and they are told nothing",
+          b["afterBack"] == {"said": 0, "phone": 0} and b["note"] == 0 and b["logged"] and b["again"] == "", str(b))
     check("a failure after that is a new outage, with its own warning", b["warnedAgain"] == 1 and b["incidents"] == 1, str(b))
     check("...but a connector that comes and goes is not a warning each time: twelve hours lie between two", o["flap"] == [1, 1, 1, 2], str(o["flap"]))
     u = o["unheard"]

@@ -5,6 +5,7 @@ import psutil
 from ctypes import wintypes
 import notskynet_paths as P  # noqa: E402  (app/core: found through notskynet.pth or PYTHONPATH)
 from micuser import mic_user    # (app/core)
+from ownkeys import person_idle
 
 LOG = P.data("activity.jsonl")
 IDLE_FILE = P.data("idle.txt")
@@ -30,16 +31,6 @@ u.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.
 SENSITIVE_APP = re.compile(r"keepass|1password|bitwarden|lastpass|dashlane|passw", re.I)
 SENSITIVE_TITLE = re.compile(r"password|passwort|mot de passe|login|log in|sign in|iban|bank|banque|ubs|revolut|paypal|card number|2fa|verification|secret|private", re.I)
 SKIP_TITLE = re.compile(r"^(assistant|assistant orb)$", re.I)
-
-
-class LII(ctypes.Structure):
-    _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
-
-
-def idle_seconds():
-    i = LII(ctypes.sizeof(LII), 0)
-    u.GetLastInputInfo(ctypes.byref(i))
-    return (ctypes.windll.kernel32.GetTickCount() - i.dwTime) / 1000.0
 
 
 def foreground():
@@ -126,14 +117,14 @@ def main():
     while True:
         try:
             fg = foreground()
-            secs = idle_seconds()
+            secs = person_idle()       # (his own typing left out: features/presence/ownkeys.py)
             idle = secs > 180
-            try:        # seconds since the last key or mouse input, for the server's "he is back" check
+            try:        # seconds since their last key or mouse input, for the server's "he is back" check
                 with open(IDLE_FILE, "w") as f:
                     f.write(str(int(secs)))
             except OSError:
                 pass
-            if n % 3 == 0:                  # the registry walk every ~9 s is plenty
+            if n % 3 == 0:                  # asking every ~9 s is plenty
                 try:
                     mic = mic_user()
                 except Exception:

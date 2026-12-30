@@ -17,6 +17,7 @@ from brain import arrange, conversations, feed, found, health, mcp, search, sett
 from brain.tools import not_skynet
 
 RED = {"page": "sailing", "fact": "Likes red paint on boats.", "quote": "I like red paint on boats"}
+CHECKED = feed._struck      # (the real one: test_brain.py puts another in its place)
 THING = "looked something up for them"       # in the words the reader is asked with
 
 
@@ -201,9 +202,118 @@ class Found(test_not_skynet.NotSkynet):
         self.assertEqual(self.asked, [])
 
     def once(self, *but):
-        """The talk was read once, and once held against the other pages."""
-        read = [s for s, _ in self.asked if not any(b in s for b in but)]
-        self.assertEqual((len(read), read.count(feed.ELSEWHERE)), (2, 1))
+        """The talk was read once, and never held twice against the same lines."""
+        read = [(s, t) for s, t in self.asked if not any(b in s for b in but)]
+        against = [t for s, t in read if s == feed.ELSEWHERE]
+        self.assertEqual((len(read) - len(against), len(against)), (1, len(set(against))))
+
+    def nights(self, how_many, reading, untrue=(), fails=None):
+        """So many nights over one talk. untrue: (a piece of a line, what is true) of the other pages, named by the number it
+        has when it is asked. fails: {the how-manieth check: what comes instead of its verdicts}. -> what was asked, in order"""
+        said, checks = [], [0]
+
+        def ask(system, text):
+            if system == feed.ELSEWHERE:
+                said.append("ELSEWHERE")
+                at = [(int(n), line) for n, line in re.findall(r"(?m)^\[(\d+)\] (.*)", text.partition("STANDS")[2])]
+                return {"untrue": [{"line": n, "by": 1, "now": now} for old, now in untrue for n, line in at if old in line]}
+            if "THE STATEMENTS" in text:
+                said.append("CHECK")
+                checks[0] += 1
+                verdicts = {n: "says" for n in re.findall(r"(?m)^(\d+)\. ", text.partition("THE STATEMENTS")[2])}
+                instead = (fails or {}).get(checks[0], verdicts)
+                if isinstance(instead, Exception):
+                    raise instead
+                return instead
+            if "THE CONVERSATION" not in text:      # (whether the AI is there at all)
+                raise worker.Unavailable("limit")
+            said.append("READ")
+            return json.loads(json.dumps(reading))
+        write.put(settings.folder() / "settings.json", '{"papers": false, "tends": false}')
+        with mock.patch.object(not_skynet, "SETTLED", -1e9), mock.patch.object(feed, "_struck", CHECKED):
+            for _ in range(how_many):
+                conversations.gather()
+                conversations.night(lambda line: None, ask)
+        return said
+
+    def test_a_stop_while_it_was_written_never_has_another_line_replaced(self):
+        for stop in (2, 3):
+            with self.subTest(stop=stop):
+                self.doCleanups()
+                self.setUp()
+                self.page("topics/boats.md", "topic", "Boats", "Boats", "- The Kestrel has a red mast. (2026-01-02)\n- The Kestrel has a red sail cover. (2026-01-02)")
+                self.page("topics/yard.md", "topic", "The yard", "Yard", "- In the yard the Kestrel mast is red. (2026-01-02)")
+                self.record(("user", "The mast of the Kestrel is blue now, and the Kestrel has a red bucket", 0))
+                reading = {"corrections": [{"page": "boats", "old": "The Kestrel has a red mast. (2026-01-02)", "new": "The Kestrel has a blue mast.", "quote": "The mast of the Kestrel is blue now"}],
+                           "facts": [{"page": "boats", "fact": "The Kestrel has a red bucket.", "quote": "the Kestrel has a red bucket"}]}
+                real, n = write.save, [0]
+
+                def save(*a):
+                    n[0] += 1
+                    if n[0] == stop:
+                        raise write.Busy("x")
+                    return real(*a)
+                with mock.patch.object(write, "save", save):
+                    said = self.nights(2, reading, [("yard the Kestrel mast is red", "In the yard the Kestrel mast is blue.")])
+                boats, yard = self.body("boats"), self.body("yard")
+                self.assertEqual((boats.count("red sail cover"), boats.count("blue mast"), boats.count("red bucket"), yard.count("mast is blue"), yard.count("mast is red")), (1, 1, 1, 1, 0), boats + yard)
+                self.assertEqual(said.count("READ"), 1)
+
+    def test_a_limit_in_the_middle_does_not_have_the_talk_read_again(self):
+        self.record(("user", "I like red paint on boats", 0))
+        said = self.nights(2, {"facts": [RED]}, fails={1: worker.Unavailable("limit")})
+        self.assertEqual([s for s in said if s != "ELSEWHERE"], ["READ", "CHECK", "CHECK"])
+        self.assertIn("red paint", self.body("sailing"))
+
+    def test_a_name_that_is_forgotten_is_in_no_kept_answer(self):
+        self.record(("user", "Zo\u00eb Miller sold me the boat", 0))
+        self.nights(1, {"facts": [{"page": "sailing", "fact": "Bought the boat from Zo\u00eb Miller.", "quote": "Zo\u00eb Miller sold me the boat"}]}, fails={1: worker.Unavailable("limit")})
+        kept = next((self.home / "conversations").rglob("*.answer"))
+        self.assertIn("Miller", kept.read_text(encoding="utf-8"))
+        write.forget("Zo\u00eb Miller", "claude", confirm=True)
+        self.assertNotIn("Miller", kept.read_text(encoding="utf-8"))
+
+    def test_what_was_said_is_read_whole_whatever_it_is_marked_with(self):
+        f = self.record(("user", "I like red paint on boats", 0), ("user", "Good night", 1))
+        for g in ([f] if isinstance(f, Path) else (self.home / "conversations").rglob("*.jsonl")):
+            g.write_text("".join(json.dumps({**json.loads(x), "of": "talk-1"}) + "\n" for x in g.read_text(encoding="utf-8").splitlines()), encoding="utf-8")
+        self.go(talk={"facts": [RED]})
+        self.assertIn("red paint", self.body("sailing"))
+
+    def test_a_verdict_that_is_missing_has_only_the_check_asked_again(self):
+        for bad in ({}, {"1": "perhaps"}, worker.Unclear("no JSON")):
+            with self.subTest(bad=bad):
+                self.doCleanups()
+                self.setUp()
+                self.record(("user", "I like red paint on boats", 0))
+                self.assertEqual([s for s in self.nights(1, {"facts": [RED]}, fails={1: bad}) if s != "ELSEWHERE"], ["READ", "CHECK"])
+                self.assertNotIn("red paint", self.body("sailing"))         # (nothing goes in without its verdict)
+                self.assertEqual([s for s in self.nights(1, {"facts": [RED]}) if s != "ELSEWHERE"], ["CHECK"])
+                self.assertIn("red paint", self.body("sailing"))
+
+    def test_a_reading_in_another_form_is_not_kept(self):
+        self.record(("user", "I like red paint on boats", 0))
+        self.assertEqual(self.nights(1, {"facts": "none"}), ["READ"])
+        self.assertEqual(self.nights(1, {"facts": [RED]})[0], "READ")
+        self.assertIn("red paint", self.body("sailing"))
+
+    def test_of_many_versions_of_a_sheet_only_the_last_is_read(self):
+        for n in range(1, 6):
+            self.sheet(f"- Version {n}\n" + "- A game with a long name\n" * 1000, time.time() + 3600 * n)
+            with mock.patch.object(not_skynet, "SETTLED", -1e9):
+                conversations.gather()
+        f = next((self.home / "conversations/not-skynet").glob("sheet-*.jsonl"))
+        self.assertEqual(len(f.read_text(encoding="utf-8").splitlines()), 5)
+        first = f.read_text(encoding="utf-8").splitlines()[0]
+        with open(f, "a", encoding="utf-8") as out:         # (an old one that is there again is no later one)
+            out.write(first + "\n")
+        with open(f, "a", encoding="utf-8") as out:         # (one that somebody else wrote there takes the place of none)
+            out.write(json.dumps({"at": time.time() + 9e4, "who": "found", "of": f.stem, "title": "Games", "text": "- Version 9"}) + "\n")
+        self.go(thing={"keep": True, "page": "", "title": "Games", "part_of": ""})
+        self.assertEqual(len([1 for system, _ in self.asked if THING in system]), 1)
+        self.assertIn("Version 5", self.body("games"))
+        self.assertNotIn("Version 9", self.body("games"))
+        self.assertEqual((conversations.waiting(), health.lost()), (0, 0))
 
     def test_after_a_stop_in_between_nobody_is_asked_again(self):
         self.record(("user", "I like red paint on boats and I bought a drill", 0))

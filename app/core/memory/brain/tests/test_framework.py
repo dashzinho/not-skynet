@@ -194,6 +194,22 @@ class Actions(Framework):
         self.assertEqual(self.git("log", "--all", "-Sthe piano", "--format=%h"), "")
         self.assertIn("May 2024", self.text("robin"))
 
+    def test_a_question_about_where_a_project_stood_goes_with_it(self):
+        write.stands("", "Boat Shed", "A shed for the boat", ["The roof is half done", "The door is green"], "", "c", "t", day="2026-05-01")
+        write.remember("The floor is made of oak", "boat-shed", "c", "t")
+        kept = [{"q": "What colour is the shed door?", "expect": "door is green"}, {"q": "What is the floor of?", "expect": "made of oak"}]
+        (self.home / "checks.jsonl").write_text("".join(json.dumps(c) + "\n" for c in ({"q": "How far is the shed roof?", "expect": "half done"}, *kept)), encoding="utf-8")
+        write.stands("boat-shed", "", "", ["The roof is finished", "The door is green"], "", "c", "t", day="2026-05-02")
+        self.assertEqual(checks.load(), kept)
+        self.assertEqual(self.git("status", "--short", "checks.jsonl"), "")         # (it is taken back with the page)
+
+    def test_words_of_several_lines_retire_no_question(self):
+        write.remember("The car was repaired by Robin", "sailing", "c", "t")
+        write.stands("", "Boat Shed", "A shed for the boat", ["Robin brought wood for the wall", "The car park is cleared", "The door was repaired"], "", "c", "t", day="2026-05-01")
+        (self.home / "checks.jsonl").write_text(json.dumps({"q": "Who repaired the car?", "expect": "Robin"}) + "\n", encoding="utf-8")
+        write.stands("boat-shed", "", "", ["The roof is finished"], "", "c", "t", day="2026-05-02")
+        self.assertEqual(len(checks.load()), 1)
+
     def test_where_a_project_stands_is_written_anew(self):
         write.stands("", "Boat Shed", "A shed for the boat", ["Walls are up"], "C:/work/shed", "claude", "talk")
         write.stands("boat-shed", "", "", ["Roof is on"], "C:/work/shed", "claude", "talk")
@@ -1435,7 +1451,10 @@ class Second(Framework):
             once = conversations._once(f, b"what was said", ask)
             self.assertEqual([once("read", "a"), once("check", "b")], [{"n": 1}, {"n": 2}])
         self.assertEqual(asked, ["read", "check"])
-        self.assertEqual(conversations._once(f, b"something else", ask)("read", "a"), {"n": 3})
+        conversations._once(f, b"what was said", ask)("read", "a")
+        once = conversations._once(f, b"what was said", ask)
+        self.assertEqual([once("read", "the pages have changed"), once("check", "another list")], [{"n": 1}, {"n": 3}])
+        self.assertEqual(conversations._once(f, b"something else", ask)("read", "a"), {"n": 4})
 
 
 class Links(Framework):

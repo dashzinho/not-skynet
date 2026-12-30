@@ -31,11 +31,11 @@ module.exports = function presence(J) {
   const nudger = new L.Nudger({
     say: (t, o) => J.say(t, o), isSpeaking: J.isSpeaking, isMuted: J.isMuted,
     // his phone, when he cannot be spoken to (features/presence/notify.js)
-    present: () => (J.present ? J.present() : true), phone: (t, key) => (J.notifyPhone ? J.notifyPhone(t, { key }) : Promise.resolve(false)), phoneOk: () => !!(J.phoneAvailable && J.phoneAvailable()), isThinking: () => J.s.thinking || !!(J.helpers && J.helpers.active().length) || Date.now() - (J.s.lastSubmit || 0) < 120e3,   /* (also: mid-conversation, or a helper at work for him) */ log: J.log,
+    present: () => (J.present ? J.present() : true), phone: (t, key) => (J.notifyPhone ? J.notifyPhone(t, { key }) : Promise.resolve(false)), phoneOk: (must) => !!(J.phoneAvailable && J.phoneAvailable(must)), isThinking: () => J.s.thinking || !!(J.helpers && J.helpers.active().length) || Date.now() - (J.s.lastSubmit || 0) < 120e3,   /* (also: mid-conversation, or a helper at work for him) */ log: J.log,
     // a page a nudge's tool has just written: shown now (marked as his own, then touched so the display looks at it again)
     ownPage: (name) => { if (!J.ownPage) return; J.ownPage(name); try { const f = path.join(J.P.DISPLAY, name), now = new Date(); fs.utimesSync(f, now, now); } catch { J.disownPage && J.disownPage(name); } },
     cap: () => { const v = J.settings.nudgesPerDay, n = typeof v === 'number' && Number.isFinite(v) ? v : 3; return Math.max(0, Math.min(12, n)); },
-    showPage: (name, html) => J.showPage(name, html),
+    show: (t) => { J.emit('reply:final'); J.emit('reply', { text: t, final: true }); }, showPage: (name, html) => J.showPage(name, html),
     offer: (text, declined, how) => J.offer(text, 45000, declined, how),
     unheard: () => unheard(J), asking, announce: (t) => { if (J.announce) J.announce(t, 'checks', { phone: false }); },
     checks: () => {

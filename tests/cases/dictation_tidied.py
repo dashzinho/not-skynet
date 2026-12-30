@@ -98,5 +98,5 @@ def run(check):
     check("Settings sets it to one of its three values and to nothing else", o["set"][:3] == ["model", "model", "unset"] and o["set"][3] == 2, str(o["set"]))
     page, desk = open(os.path.join(ROOT, "app", "features", "screen", "os", "web", "settings.js"), encoding="utf-8").read(), open(os.path.join(ROOT, "app", "core", "engine", "settings", "settingsdesk.js"), encoding="utf-8").read()
     check("and the choice is in Settings, on the brain's screen: three lights, handed on by the desk as they are",
-          all(f"choice('dictation', '{v}', '{t}')" in page for v, t in (("off", "As heard"), ("light", "Tidied by rule"), ("model", "By rule, then the model")))
+          "pick('dictation'," in page and all(f"['{v}', '{t}'," in page for v, t in (("off", "As heard"), ("light", "Tidied"), ("model", "Tidied well")))
           and "dictation: { kind: 'choice', of: ['off', 'light', 'model']" in desk and "as: (value) => ({ t: 'dictationtidy', value })" in desk, "")

@@ -3,7 +3,7 @@
 itself. What is his (his instructions, his character, what he tracks, the record, his days and fact sheets) is in his own
 folder. Without the setting nothing changes, and with that brain out of reach he starts and says so. The brain and its
 library here are made up."""
-import hashlib, json, os, subprocess, sys, tempfile, textwrap
+import hashlib, json, os, re, subprocess, sys, tempfile, textwrap
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PY = os.path.join(ROOT, "venv", "Scripts", "python.exe")
@@ -181,6 +181,15 @@ def run(check):
         health = tool("health.py")
         check("health sees what that brain asks of its pages", "loose: no summary" in health and "[[nobody]]" in health, health[:500])
         os.remove(os.path.join(brain, "topics", "loose.md"))
+        # (30 Dec 2026: what was over the cap was cut without a word of which pages it was, and they are in no other list)
+        long = {"me/bikes.md": ("", "Every bike they had"), "me/teeth.md": ("personal: true\n", "The dentist in spring"), "me/tools.md": ("", "What is in the shed")}
+        for rel, (more, summary) in long.items():
+            write(brain, rel, f"---\ntype: me\nsummary: {summary}.\n{more}---\n# Page\n" + "- A line about it. (2026-01-04)\n" * (900 if "bikes" in rel else 3))
+        cut = re.search(r"(?m)^\[The last \d+ characters of it are not here: .*\]$", app().get("prompt", ""))
+        check("a profile over its cap names the pages that are not whole there, a personal one by name only",
+              cut and cut[0].endswith("Not whole here: me/bikes.md: Every bike they had.; me/home.md (personal); me/teeth.md (personal); me/tools.md: What is in the shed.]"), cut[0] if cut else "no line")
+        for rel in long:
+            os.remove(os.path.join(brain, *rel.split("/")))
         scrubbed = tool("", code_="import notskynet_paths, scrub; print(bool(scrub.findings('mail from Ingrid')), bool(scrub.findings('she said yes')))")
         check("the names of the people there are known to the scrub, and only the names", scrubbed.split() == ["True", "False"], scrubbed)
         write(brain, "people/friends.md", "# Friends\n\n- Went sailing with Solveig, Tormod and the others. (2026-01-04)\n- Kjell plays chess. (2026-01-04)\n")

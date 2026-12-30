@@ -681,13 +681,13 @@ module.exports = function display(J) {
 
   // ---- live pages: <meta name="live" content="quotes.py NVDA 5d" data-every="60"> reruns that tool while in view ----
   const LIVE_TOOLS = new Set(['quotes.py']);
-  const LIVE_MS = 15 * 60e3;                       // on the stage or in a pop-up: up longer than this, nobody is reading it any more
-  const liveRan = new Map();
+  const LIVE_MS = 15 * 60e3;                       // in a pop-up: up longer than this, nobody is reading it any more. On the stage a page stays up, and an old price there would look like the current one
+  const liveRan = new Map(), liveFails = new Set();       // (failing: told once in a row)
   setInterval(() => {
     const ids = new Set();
     if (J.hasMain() && activePage) ids.add(activePage);
     if (card && !J.hasMain()) ids.add(card.id);
-    if (!J.fullScreenNow()) for (const p of onStage() ? Object.values(stagePanes) : pops) if (p.open && Date.now() - p.at < LIVE_MS) ids.add(p.id);
+    if (!J.fullScreenNow()) for (const p of onStage() ? Object.values(stagePanes) : pops) if (p.open && (onStage() || Date.now() - p.at < LIVE_MS)) ids.add(p.id);
     for (const id of ids) {
       const page = pages.find((p) => p.id === id);
       if (!page) continue;
@@ -702,7 +702,7 @@ module.exports = function display(J) {
       const file = J.abilities.tool(tool); if (!file) continue;
       liveRan.set(id, Date.now()); refreshing.add(id);
       execFile(J.P.PY, [file, ...parts, '--page', id], { timeout: 30000, windowsHide: true }, (err) => {
-        if (err) J.log(`live refresh ${id} failed: ${String(err.message).slice(0, 120)}`);
+        if (!err) liveFails.delete(id); else if (!liveFails.has(id)) { liveFails.add(id); J.log(`live refresh ${id} failed: ${String(err.message).slice(0, 120)}`); }
         setTimeout(() => refreshing.delete(id), 1500);
       });
     }

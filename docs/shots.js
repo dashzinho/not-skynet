@@ -26,7 +26,8 @@ const settings = { harness: 'claude-code', wake: true, follow: true, popups: tru
 for (const k of Object.keys(TUNING)) settings[k] = TUNING[k][0];
 const SHOWN = () => require(path.join(ROOT, 'app', 'core', 'engine', 'settings', 'settingsdesk.js')).view({ settings, name: NAME, you: 'Sam', city: 'Oslo', version: fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim(),
   voices: ['af_heart', 'am_michael', 'bf_emma'], labels: { af_heart: 'Heart', am_michael: 'Michael', bf_emma: 'Emma' }, voice: 'af_heart', muted: false, quiet: 'off',
-  apps: require(path.join(ROOT, 'app', 'core', 'engine', 'plugs', 'abilities.js')).list(), thinks: 'Claude Code', signin: { can: true, needs: '', yes: true }, voiceprint: true, leftOut: 0, keys: {}, accounts: [], pc: null });
+  apps: require(path.join(ROOT, 'app', 'core', 'engine', 'plugs', 'abilities.js')).list(), thinks: 'Claude Code', signin: { can: true, needs: '', yes: true }, voiceprint: true, leftOut: 0, keys: {}, accounts: [], pc: null, health: { well: 27, wrong: [] },
+  runs: ['Morning briefing', 'Evening round', 'Reading for the brain'].map((name, i) => ({ id: `made-${i}`, name, when: `every day at ${['08:00', '19:00', '22:00'][i]}`, kind: 'at', on: true, last: 0, note: '', can: ['earlier', 'later'], erase: false })) });
 
 // (the screen fetches the display kit from the app before it joins it: screen/os/bridge.js)
 const TYPES = { '.css': 'text/css', '.js': 'text/javascript' };
@@ -160,7 +161,7 @@ print(len(f),'pictures',os.path.getsize(out)//1024,'KB')`, dir, path.join(OUT, '
       tell({ t: 'talk', all: true, quiet: true, fixed: false, busy: false, lines: said.map(([who, text], i) => ({ who, text, at: now - (6 - i) * 25 })) });
       state({ muted: false, cap: { you: '', said: '' } }); await sleep(5000); await snap('screen-writing.webp');
     });
-    await shot('settings', async () => { await run("screenOf.openSettings('assistant')"); await sleep(6000); await snap('settings.webp'); });
+    await shot('settings', async () => { await run("screenOf.openSettings('talking')"); await sleep(6000); await snap('settings.webp'); });
     ws.close();
   } catch (e) { console.error(`Not made: ${e.message}`); code = 1; }
   br.kill(); shown.p.kill(); srv.close();

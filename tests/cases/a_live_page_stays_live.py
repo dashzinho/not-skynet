@@ -1,7 +1,7 @@
 """23 Dec 2026: a page of prices written to refresh every minute (<meta name="live">) kept its first figures on his
 screen: only the old window's page and the orb's card were refreshed, and only a pop-up was redrawn when its file
-changed. A page up on the stage or in a pop-up is refreshed too now, in place, for a quarter of an hour, and not while
-a full-screen app is in front. A refresh is not him showing something: the stage does not come over their windows. A
+changed. A page up on the stage or in a pop-up is refreshed too now, in place, and not while a full-screen app is in front:
+a pop-up for a quarter of an hour, the stage as long as it is up (it stays there, and an old price looks like a new one). A refresh is not him showing something: the stage does not come over their windows. A
 page they asked for is, even when it is up already. And once the screen is given back its panes are not on screen: what
 is still in them is shown anew, and the orb's card gets its new figures."""
 import json, os, subprocess, sys, tempfile
@@ -61,6 +61,7 @@ const later = async (min) => { const n = ran; ahead += min * 60e3; tick(); await
   // a pop-up is refreshed the same way
   J.showNow('beta.html', page(100)); await wait(600);
   out.popRan = await later(2); const p = up('popup', 'popup').pop(); out.pop = [p.id, new RegExp(`data-value="${100 + ran}"`).test(p.html)];
+  out.popOld = await later(15);
   console.log(JSON.stringify(out)); process.exit(0);
 })();
 """
@@ -75,12 +76,13 @@ def run(check):
     check("a live page comes up on the stage", o["first"] == [["acme.html", False]], str(o["first"]))
     check("...its tool runs again, and the new figures are sent in place, as a refresh", o["ran"] == 1 and o["stage"] == [2, "acme.html", True, True, True], f'{o["ran"]} {o["stage"]}')
     check("...not while a full-screen app is in front, and again after it", o["game"] == 0 and o["after"] == 1, f'{o["game"]} {o["after"]}')
-    check("...and no longer once it has been up a quarter of an hour", o["old"] == 0, str(o["old"]))
+    check("...and still after a quarter of an hour, as long as the page is up there", o["old"] == 1, str(o["old"]))
     check("a mission's page is kept current on the stage as it is in a pop-up", o["mission"] == ["mission-3.html", True, True], str(o["mission"]))
     check("...asked for by voice while it is up: presented, so the stage comes forward", o["byVoice"] == ["two", False], str(o["byVoice"]))
     check("...and so is one an answer has written", o["inAnswer"] == ["three", False], str(o["inAnswer"]))
     check("shown again after the screen was given back, it is a pop-up", o["back"] == ["mission-3.html"], str(o["back"]))
     check("the orb's card gets its new figures, with the same page left in a pane of the hidden stage", o["card"] == ["100", True], str(o["card"]))
     check("in a pop-up too", o["popRan"] == 1 and o["pop"] == ["beta.html", True], f'{o["popRan"]} {o["pop"]}')
+    check("...and no longer once it has been up a quarter of an hour", o["popOld"] == 0, str(o["popOld"]))
     o, err = page(FRONT)
     check("a refresh does not bring the stage over their windows, nor does a page that is only sent again; what he shows does", bool(o) and o["fronts"] == [1, 1, 1, 1, 2, 3], str(o or err))

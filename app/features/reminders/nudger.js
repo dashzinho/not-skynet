@@ -136,21 +136,26 @@ class Nudger {
     this.h.log(`greeting after ${Math.round(awayMin)} min away`);
     this.h.say(news ? `${hello} ${news}` : hello, { interrupt: false, pace: 0.97 });
   }
-  // How a thing worth telling reaches him now: 'say' (he is at the PC and can be spoken to), 'phone' (he is away,
-  // muted or in quiet mode, and a note can go to his phone), or '' (not now: mid-conversation, a call, the night).
-  route(urgent, left) {
+  // How a thing worth telling reaches him now: 'say' (he is at the PC and can be spoken to), 'phone' (he is away
+  // and a note can go to his phone), or '' (not now: mid-conversation, a call, the night).
+  // own: something he set himself (a deadline)
+  route(urgent, left, own) {
     const here = this.h.present ? this.h.present() : true;
     if (here && this.sensible(urgent, left)) return 'say';
-    const cannotHear = !here || this.h.isMuted() || isQuiet();
-    if (cannotHear && this.h.phoneOk && this.h.phoneOk() && Date.now() - this.lastNudge > 2 * 60000) return 'phone';
+    if (!here && this.h.phoneOk && this.h.phoneOk(own) && Date.now() - this.lastNudge > 2 * 60000) return 'phone';
     // something of his own that starts within minutes, no input for a while (a film) and no phone to reach: it is
     // said into the room rather than not at all (review, 1 Dec 2026: it was never delivered)
     if (urgent && !here && this.sensible(true, left)) return 'say';
     return '';
   }
+  canShow() {
+    if (!this.h.show || !(this.h.isMuted() || isQuiet()) || this.h.isThinking()) return false;
+    return !this.h.present || this.h.present() || !(this.h.phoneOk && this.h.phoneOk(true));
+  }
   // once: what this note is about, for the phone (its words change by the minute: features/presence/notify.js)
   async tell(text, key, how, urgent, once) {
     if (how === 'say') return this.speak(text, key) !== false;
+    if (how === 'show') { this.lastNudge = Date.now(); this.h.log(`nudge (shown): ${text}`); this.h.show(text); return true; }
     if (how !== 'phone') return false;
     this.lastNudge = Date.now();
     let ok = await this.h.phone(text.replace(/ Want me to [^.?!]*\?$/, ''), once);       // (a question he cannot answer from his phone is left out)
@@ -177,7 +182,9 @@ class Nudger {
         for (const lead of [...(Array.isArray(d.lead) ? d.lead : [60, 10])].sort((a, b) => b - a)) {
           const left = (d.due - now) / 60;
           // (a focus block holds what HE would mention; a deadline they set themselves comes through it at every lead, as a call never does)
-          const how = left <= lead && left > 0 && !d.fired.includes(lead) ? this.route(lead <= 15 || /^in a focus block/.test(busyNow()), left) : '';        // (never for what has already begun)
+          const is = left <= lead && left > 0 && !d.fired.includes(lead);
+          // (muted or in quiet mode at the PC, or with no phone to reach: on the screen, without a word)
+          const how = is ? this.route(lead <= 15 || /^in a focus block/.test(busyNow()), left, true) || (this.canShow() ? 'show' : '') : '';        // (never for what has already begun)
           if (how) {
             const mins = Math.max(1, Math.round(left));
             const line = mins >= 90 ? `Heads up. ${d.text} is in about ${Math.round(mins / 60)} hours.` : `Heads up. ${d.text} in ${mins === 1 ? 'a minute' : `${mins} minutes`}.`;
@@ -241,7 +248,8 @@ class Nudger {
       const offer = (all.find((l) => /^OFFER:\s*\S/.test(l)) || '').replace(/^OFFER:\s*/, '');
       const decline = (all.find((l) => /^DECLINE:\s*\S/.test(l)) || '').replace(/^DECLINE:\s*/, '');
       if (offer && !n.offers && (this.state.offers || 0) >= 2) continue;       // (a remark that carries an offer counts as one too)
-      const key = `nudge:${out}`;
+      // (a line that counts down says one thing: "in 10 hours" and "in 9 hours" were six notes. Once, and once more in the last three hours)
+      const key = `nudge:${out.replace(/,? ?\bin (?:about )?(\d+) (minute|hour|day)s?\b/g, (m, n2, u) => (u === 'minute' || (u === 'hour' && +n2 <= 3) ? ' soon' : ''))}`;
       const how = out && Date.now() - (this.state[key] || 0) > n.repeat * 3600000 ? this.route() : '';
       if (how) {
         if (how === 'say' && n.page && this.h.ownPage) this.h.ownPage(n.page);      // the page it wrote is his own: shown as he says the line
@@ -253,8 +261,6 @@ class Nudger {
         }
       }
     }
-    // 3. weekly review finished in the background
-    if (this.state.reviewPending && this.sensible()) { this.state.reviewPending = false; if (this.h.ownPage) this.h.ownPage('weekly-review.html'); this.speak('Your weekly review of what I did is on display.', 'reviewSpoken'); }     // (12 Dec 2026: the page was written quietly and never shown; "it isn't")
   }
   // Launch self-check: speak only if something is broken (second look a minute later, so slow starts do not cry wolf)
   selfCheck(round = 1) {

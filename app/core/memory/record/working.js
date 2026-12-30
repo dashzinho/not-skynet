@@ -1,5 +1,5 @@
 // What still runs under the mind's session (memory/record/index.js asks before it starts a fresh one): every process below
-// the session's own, started well after the session began (its connectors start with it), that is not a connector.
+// the session's own, started well after the session began (its connectors start with it), that is not a connector or the harness's own search helper (it starts late and stays).
 // list: [{ ProcessId, ParentProcessId, Name, At (ms), Cmd }], rootPid: the app's own process. Returns their command lines.
 'use strict';
 module.exports = function stillWorking(list, rootPid) {
@@ -8,7 +8,7 @@ module.exports = function stillWorking(list, rootPid) {
   const out = [];
   for (const c of under(rootPid).filter((p) => /^claude(?:\.exe)?$/i.test(String(p.Name)) && /claude-code-settings\.json/i.test(String(p.Cmd)))) {
     for (const p of under(c.ProcessId)) {
-      if (/^conhost\.exe$/i.test(String(p.Name)) || /\bmcp\b|mcp[-_]|[-_]mcp|modelcontextprotocol|headroom|claude-code-settings/i.test(String(p.Cmd))) continue;
+      if (/^conhost\.exe$/i.test(String(p.Name)) || /\bmcp\b|mcp[-_]|[-_]mcp|modelcontextprotocol|headroom|claude-code-settings|--ant-search-server\b/i.test(String(p.Cmd))) continue;
       if (Number(p.At) - Number(c.At) < 120e3) continue;
       out.push(String(p.Cmd || p.Name).replace(/\s+/g, ' ').slice(0, 90));
     }

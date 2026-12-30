@@ -28,7 +28,7 @@ def run(check):
     check("very long answers stop at a sentence, about 120 words", 80 <= words <= 120 and o["long"].endswith(("." , "?", "!")), str(words))
     srv = __import__("source").app_source()
     lst = open(os.path.join(ROOT, "app", "features", "ears", "listener.py"), encoding="utf-8").read()
-    check("after his own question he listens longer, follow-up mode or not", "tellEar(asked ? 'listen 20' : 'listen')" in srv and "(settings.follow || asked)" in srv, "")
+    check("after his own question he listens longer, follow-up mode or not", "tellEar(asked ? 'listen 20' : 'listen')" in srv and "(settings.follow || asked)" in srv and "if (asked || askedFor())" in srv, "")
     check("the listener takes the longer wait", 'cmd.startswith("listen ")' in lst and "follow_wait or CFG[\"follow\"]" in lst, "")
     vp = os.path.join(ROOT, "starter", "brain", "instructions.md")
     if os.path.exists(vp):

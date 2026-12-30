@@ -24,7 +24,7 @@ KEEP = 20                       # copies kept per file
 CHANGE = (f"The product folder (the product, shared by everyone who installs Assistant) is never edited in place. Make the "
           f"change in a worktree: PY {P.fwd(os.path.join(P.EVOLVE, 'change.py'))} start <short-name> prints a folder; edit "
           f"the same files there, then change.py finish <short-name> runs the whole self-test and merges it only if "
-          f"everything passes (or makes it a proposal). Then restart if the person agrees.")
+          f"everything passes (or makes it a proposal). Then restart if the person agrees. Run change.py on a line of its own, with nothing beside it.")
 
 
 def _root_forms():
@@ -48,12 +48,21 @@ WRITES = re.compile(r"(?i)(?:^|[\s;&|(])(?:sed\s+-i|perl\s+-[a-z]*i|Set-Content|
 # One command of a line that RUNS the way in: an interpreter, then change.py or fixguard.py, then its own words (and
 # nothing sent to a file). 14 Dec 2026, review: any line that so much as named change.py passed whole, so
 # "echo x > <product>/app/core/engine/guard/guard.py  # change.py" wrote over the guard itself.
-_WAY_IN = re.compile(r"""(?i)^\s*(?:&\s*)?(?:\w+=\S*\s+)*["']?[^\s"'<>|;&]*(?:python[\w.]*|py)(?:\.exe)?["']?\s+(?:-\w+\s+)*"""
-                     r"""["']?[^\s"'<>|;&]*(?:change|fixguard)\.py["']?(?:\s[^<>`$]*)?$""")
+_PYTHON = r"""(?i)^\s*(?:\w+=[^\s<>`(]*\s+)*["']?[^\s"'<>|;&(`]*(?:python[\w.]*|py)(?:\.exe)?["']?\s+(?:-\w+\s+)*["']?"""
+_WAY_IN = re.compile(_PYTHON + r"""[^\s"'<>|;&(`]*(?:change|fixguard)\.py["']?(\s[^<>`$]*)?$""")
+# His own lists are kept with a tool of the product, and what is on them is text: "Oslo v Harbour CP" and "touch base with
+# Sam" were read as cp and touch. By their whole path only, and never watch.py add, which is handed a command to run.
+_LISTS = r"""[\\/]app[\\/]features[\\/](?:presence[\\/]watch\.py["']?\s+(?:remove|list)\b|reminders[\\/](?:remind|nudge)\.py["']?(?=\s|$))([^<>`$]*)$"""
+# where a shell and _commands may not agree on what stands in quotes: something escaped, a curly quote (PowerShell takes it
+# for one), a line end that only one of the two takes for one, a & or | that belongs to a redirect, a command inside the
+# line, a text that runs over lines, words PowerShell reads no further
+_UNSURE = re.compile(r"""\\["'\s;&|]|\r(?!\n)|[<>][&|]|`|[\u2018-\u201f]|\$[({'"]|<<|<#|@["']|--%""")
 
 
 def _commands(c):
-    """The commands of a line, cut at && || ; | and line ends that are outside quotes."""
+    """The commands of a line, cut at & && || ; | and line ends that are outside quotes; None when a # there has a quote
+    behind it (a comment or not, that is for the shell to say, and what follows is then in quotes or not), or a line
+    ends on a comma (PowerShell reads its list on in the next)."""
     out, cur, q, i = [], [], "", 0
     while i < len(c):
         ch = c[i]
@@ -63,7 +72,11 @@ def _commands(c):
                 q = ""
         elif ch in "\"'":
             q = ch; cur.append(ch)
-        elif ch in ";|\n" or c.startswith("&&", i):
+        elif ch == "#" and re.match(r"[^\r\n]*[\"']", c[i:]):
+            return None
+        elif ch in "\r\n" and "".join(cur).rstrip().endswith(","):
+            return None
+        elif ch in ";|&\r\n":
             out.append("".join(cur)); cur = []
             if c.startswith(("&&", "||"), i):
                 i += 1
@@ -74,9 +87,20 @@ def _commands(c):
     return out
 
 
-def beside_the_way_in(c):
-    """What a line does besides running change.py or fixguard.py: those commands taken out, the rest as it was."""
-    return " ; ".join(p for p in _commands(c) if not _WAY_IN.match(p))
+def beside_the_way_in(c, forms):
+    """What a line does besides running change.py, fixguard.py or one of his lists: those commands taken out, the rest as
+    it was. One that names the product folder in its arguments too stays in, and so does all of a line that is not sure to
+    be cut where the shell cuts it."""
+    # (with nothing in it that ends a command there is one, whatever stands in its quotes)
+    one = re.sub(r"^\s*&", "", c).strip()
+    cut = [one] if not re.search(r"[;&|\r\n(]", one) else None if _UNSURE.search(c) else _commands(c)
+    if cut is None:
+        return c
+    product = "(?:" + "|".join(re.escape(f) for f in forms) + r")(?![\w-]|\.+[\w-])"
+    lists = re.compile(_PYTHON + product + _LISTS)
+    # (PowerShell runs what stands in brackets among the words of a command: with one outside quotes it is no plain call)
+    ways = lambda p: None if "(" in re.sub(r""""[^"]*"|'[^']*'""", "", p) else _WAY_IN.match(p) or lists.match(p)
+    return " ; ".join(p for p in cut if not ((m := ways(p)) and not re.search(product, m[1] or "", re.I)))
 
 
 # code handed to an interpreter that writes, moves or removes files (the words of Python, Node and PowerShell)
@@ -125,7 +149,7 @@ def product_write(cmd):
     # stream plumbing writes nothing to disk: 2>&1, >&2, 2>/dev/null, >NUL
     c = re.sub(r"(?i)\d*>>?\s*&\s*\d+|\d*>>?\s*(?:/dev/null|nul)\b", " ", c)
     c, forms = _spaceless(c)
-    c = beside_the_way_in(c)
+    c = beside_the_way_in(c, forms)
     low = c.lower()
     if not WRITES.search(c):
         return False
@@ -145,9 +169,15 @@ def product_write(cmd):
     if m and not inside.search(m.group(1).replace("\\", "/").lower()):
         if not re.search(r"(?i)(sed\s+-i|Set-Content|Add-Content|Out-File|New-Item|Remove-Item|Rename-Item|Move-Item|\bmv\b|\brm\b|\bdel\b|git\s)", c):
             return False                                   # only a redirect, and it goes elsewhere
-    if re.search(r"(?i)(?:^|[\s;&|(])(?:cp|Copy-Item)\b", c) and not re.search(r"(?i)(sed\s+-i|Set-Content|Add-Content|Out-File|>)", c):
+    if re.search(r"(?i)(?:^|[\s;&|(])(?:cp|Copy-Item)\b", c) and not re.search(r"(?i)(sed\s+-i|Set-Content|Add-Content|Out-File|>|(?:^|[\s;&|(])(?:rm|mv|del|tee|touch|Remove-Item|Move-Item|Rename-Item|New-Item)\s)", c):
         last = re.findall(r"[\"']?([A-Za-z]:[\\/][^\s\"';|&]*|/[a-z]/[^\s\"';|&]*)", c)
-        if last and not inside.search(last[-1].replace("\\", "/").lower()):
+        # (standing in the product folder, a target without a folder of its own is in the product)
+        near = here = False
+        for p in re.split(r"[;&|\r\n]+", re.sub(r"""\"[^\"]*\"|'[^']*'""", lambda q: q[0].replace(" ", "_"), c)):
+            if went := re.match(r"(?i)[\s({]*(?:cd|pushd|set-location)\s+[\"']?(.*)", p):
+                here = bool(inside.match(went[1].lower()))
+            near = near or here and bool(re.search(r"(?i)(?:^|[\s(])(?:cp|Copy-Item)\s.*?\s[\"']?(?![\"'A-Za-z]:|[\"'\\/~$-])[^\s:]+\s*$", p))
+        if last and not near and not inside.search(last[-1].replace("\\", "/").lower()):
             return False                                   # copying out of the product, not into it
     return not any(work == f or work.startswith(f + "/") for f in _root_forms())
 

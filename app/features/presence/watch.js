@@ -21,17 +21,22 @@ module.exports = function watch(J) {
   // in between would lose it for good (review, 1 Dec 2026)
   const KEPT = J.P.data('watch-untold.json');
   const since = new Map();                                   // when each pending line came true
+  const pcOnly = new Set();                                  // lines that are never worth a phone push (a finished download)
+  const shown = new Set();                                   // on the screen already, while he is muted
   const kindOf = new Map();                                  // line -> what it tells of, when only its latest state counts
-  const keep = () => { try { fs.writeFileSync(KEPT, JSON.stringify({ pending, tell, at: Object.fromEntries(since), kinds: Object.fromEntries(kindOf) })); } catch {} };
-  try { const k = JSON.parse(fs.readFileSync(KEPT, 'utf8')); for (const l of k.pending || []) pending.push(String(l)); for (const l of k.tell || []) tell.push(String(l)); for (const l of pending) { since.set(l, Number((k.at || {})[l]) || Date.now()); if ((k.kinds || {})[l]) kindOf.set(l, String(k.kinds[l])); } } catch {}
+  const keep = () => { try { fs.writeFileSync(KEPT, JSON.stringify({ pending, tell, at: Object.fromEntries(since), kinds: Object.fromEntries(kindOf), pc: pending.filter((l) => pcOnly.has(l)) })); } catch {} };
+  try { const k = JSON.parse(fs.readFileSync(KEPT, 'utf8')); for (const l of k.pc || []) pcOnly.add(String(l)); for (const l of k.pending || []) pending.push(String(l)); for (const l of k.tell || []) tell.push(String(l)); for (const l of pending) { since.set(l, Number((k.at || {})[l]) || Date.now()); if ((k.kinds || {})[l]) kindOf.set(l, String(k.kinds[l])); } } catch {}
   // (26 Dec 2026: three notes that memory was full, from three hours of a muted afternoon, were all kept to be said in
   // a row. Of what tells how something stands now, the newest takes the place of the one before it; and what waited
   // is said with its time.)
   const OLD = 10 * 60e3;
+  // (a repeating watch on a command reads one state again and again, a score or a price: the same goes for it. Any other
+  // repeating watch tells of events, a file and then another file, and keeps each)
   function arrive(line, kind) {
     for (const p of kind ? pending.slice() : []) {
       if (p === line || kindOf.get(p) !== kind) continue;
-      gone(p); const i = tell.indexOf(p); if (i >= 0) tell.splice(i, 1);
+      if (firedAt.has(p) && !flying.has(p)) firedAt.set(line, firedAt.get(p));      // (its minute of waiting goes on, or one that changes every half a minute never reached the phone)
+      firedAt.delete(p); gone(p); const i = tell.indexOf(p); if (i >= 0) tell.splice(i, 1);
       J.log(`watch: replaced by a newer one: ${p}`);
     }
     if (!pending.includes(line)) pending.push(line);
@@ -39,7 +44,7 @@ module.exports = function watch(J) {
     if (kind) kindOf.set(line, kind);
     since.set(line, Date.now());
   }
-  function gone(line) { const i = pending.indexOf(line); if (i >= 0) pending.splice(i, 1); kindOf.delete(line); since.delete(line); }
+  function gone(line) { const i = pending.indexOf(line); if (i >= 0) pending.splice(i, 1); shown.delete(line); kindOf.delete(line); since.delete(line); }
   const dated = (line) => {
     const at = since.get(line); if (!at || Date.now() - at < OLD) return line;
     const d = new Date(at), day = d.toDateString() === new Date().toDateString() ? '' : ` on ${d.toLocaleDateString('en-GB', { weekday: 'long' })}`;
@@ -54,18 +59,18 @@ module.exports = function watch(J) {
   const free = () => { const why = unheard(J, { late: true }); return (!why || why === 'muted') && !J.isSpeaking() && !J.s.thinking && !J.s.turnOpen
     && J.s.earState === 'standby' && !(J.dictation && J.dictation.on()); };
   const canSay = () => free() && !J.isMuted();
-  // came true and still unsaid after a minute, with him away from the PC, muted or in quiet mode: his phone
-  const firedAt = new Map(), phoned = new Set();
-  const pcOnly = new Set();                                  // lines that are never worth a phone push (a finished download)
+  // came true and still unsaid after a minute, with him away from the PC: his phone (at the PC it is on the screen, below)
+  const firedAt = new Map(), phoned = new Set(), flying = new Set();       // flying: on its way to the phone now, so not said as well
   function toPhone() {
     if (!J.notifyPhone || !J.phoneAvailable || !J.phoneAvailable()) return;
-    const away = (J.present && !J.present()) || J.isMuted() || J.L.isQuiet();
+    const away = !!(J.present && !J.present());
     for (const line of pending.slice()) {
       if (pcOnly.has(line)) continue;
       if (!firedAt.has(line)) firedAt.set(line, Date.now());
       if (!away || phoned.has(line) || Date.now() - firedAt.get(line) < 60e3) continue;
-      phoned.add(line);
-      J.notifyPhone(line, { again: true }).then((ok) => {       // (a watch that fires again is news again)
+      phoned.add(line); flying.add(line);
+      J.notifyPhone(line, { again: true }).catch(() => false).then((ok) => {       // (a watch that fires again is news again)
+        flying.delete(line);                                   // (not gone through: it is still pending, and said when he is back)
         setTimeout(() => phoned.delete(line), ok ? 0 : 10 * 60e3);
         if (!ok) return;
         gone(line);
@@ -74,19 +79,19 @@ module.exports = function watch(J) {
       });
     }
   }
+  const show = (line) => { shown.add(line); J.emit('reply:final'); J.emit('reply', { text: line, final: true }); };
   function flush() {
     toPhone();
     // muted: he does not speak, so it is put on screen as a line of his (the caption), and is said once he may speak
     // (1 Dec 2026: the first live watch came true into silence, he was muted)
-    const shown = flush.shown || (flush.shown = new Set());
     for (const line of pending) {
-      if (!(free() && J.isMuted()) || shown.has(line)) continue;
-      shown.add(line);
-      J.emit('reply:final'); J.emit('reply', { text: line, final: true });
+      if (!(free() && J.isMuted()) || shown.has(line) || flying.has(line)) continue;
+      show(line);
       J.log(`watch: shown, not said (muted): ${line}`);
     }
-    while (pending.length && canSay()) {
-      const line = pending[0];
+    while (canSay()) {
+      const line = pending.find((l) => !flying.has(l));
+      if (line === undefined) break;
       if (J.say(dated(line), { interrupt: false }) === false) break;
       gone(line);
       const i = tell.indexOf(line); if (i >= 0) tell.splice(i, 1);          // said aloud: the mind need not repeat it
@@ -105,7 +110,7 @@ module.exports = function watch(J) {
         try { o = JSON.parse(ln); } catch { continue; }
         if (o.say) {
           J.log(`watch: came true: ${o.name} (${o.kind})`);
-          arrive(o.say);
+          arrive(o.say, o.repeat && o.kind === 'command' ? `watch:${o.name}` : '');
           if (J.fx) J.fx('heard');
         } else if (o.expired) {
           J.log(`watch: ran out without happening: ${o.expired}`);
@@ -135,12 +140,14 @@ module.exports = function watch(J) {
   };
   J.watch = { tick, take, left, pending: () => pending.slice() };
   // anything else noticed for him (features/presence/sentinel.js) reaches him the same way
-  // opts.phone === false: said or shown at the PC only, never pushed to the phone (Dec 2026: a note per finished
-  // download in his own chat while he was away was of no use to him)
-  // (features/presence/sentinel.py: how the PC stands, whichever program it names, and each drive by itself. A download or a
-  // watch that came true is an event: none takes another's place)
+  // said or shown at the PC only, unless opts.phone is true: what he asked for, or a question that waits for him (Dec 2026: a
+  // note per finished download, a full disk or a crash in his own chat while he was away was of no use to him)
+  // (features/presence/sentinel.py: how the PC stands, whichever program it names, and each drive by itself. A download is
+  // an event: none takes another's place)
   const stateOf = (why, line) => (why === 'memory' || why === 'battery' ? why : why === 'disk' ? line.replace(/\d+/g, '#') : '');
   J.announce = (line, why, opts = {}) => { const t = String(line || '').trim(); if (!t || pending.includes(t)) return;
-    if (opts.phone === false) { pcOnly.add(t); if (pcOnly.size > 200) pcOnly.delete(pcOnly.values().next().value); }
+    if (opts.phone !== true) { pcOnly.add(t); if (pcOnly.size > 200) pcOnly.delete(pcOnly.values().next().value); }
+    else pcOnly.delete(t);
+    if (opts.show) show(t);                                   // (his own reminder, not said: on the screen now, whatever he is doing)
     arrive(t, stateOf(why, t)); if (J.fx) J.fx('heard'); flush(); };
 };

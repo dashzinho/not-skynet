@@ -21,11 +21,12 @@ module.exports = function cues(J) {
     }, 500);
   }
 
+  const told = new Set();        // the games it was said for: opened again, it is no news
   let game;                      // undefined: not told yet (one that was open when he started is no news)
   J.on('pc:resources', (m) => {
     const now = m.playing || '', was = game; game = now;
-    if (!now || was === undefined || was === now || m.mode === 'max' || J.s.thinking || J.s.turnOpen || J.idleMode && J.idleMode.off()) return;
-    tell('game');
+    if (!now || was === undefined || was === now || told.has(now) || m.mode === 'max' || J.s.thinking || J.s.turnOpen || J.idleMode && J.idleMode.off()) return;
+    if (tell('game')) told.add(now);
   });
 
   J.on('ear:unheard', () => tell('again', { now: true }));

@@ -59,8 +59,11 @@ const hide = (t) => { const r = I.localIntent(t); return !!(r && r.display === '
 console.log(JSON.stringify({
   not: ['But, okay, now, assuming we remove like first and last, like those very dry weeks, how does the month spanning rainfall look like?',
         "I can't close it.", 'Yes, like you should take note on this, like you need to close everything when you restart them.',
-        'Yes, you have my approval to force close this chord and open it again through the settings on Tornado.'].map(hide),
-  yes: ['close it', 'Close the window.', 'Yeah, go ahead and close it, Assistant.', 'Okay, so can you close the tab now, like the Assistant app that you open? Close it, please.'].map(hide),
+        'Yes, you have my approval to force close this chord and open it again through the settings on Tornado.',
+        'you can remove it from the cart', 'Add the blue kettle to the cart again and then remove it', 'Mute the tv and then close it', 'Take the milk out of the list, just remove it',
+        'Remove that from my calendar', 'remove that from my calendar before Friday', 'remove it from the cart there', 'remove it from the list on the screen'].map(hide),
+  yes: ['close it', 'Close the window.', 'Yeah, go ahead and close it, Assistant.', 'Okay, so can you close the tab now, like the Assistant app that you open? Close it, please.',
+        'remove it', 'close that', 'clear the screen', 'take away the chart', 'remove the matches of this, please', 'remove it from the screen', 'Drop the chart, remove it from your display please', 'hide it from here', 'clear it out of my way', 'remove that from my sight', 'remove the chart from the left'].map(hide),
 }));
 setTimeout(() => process.exit(0), 20);
 """
@@ -120,9 +123,9 @@ def run(check):
     it, err = node(INTENTS)
     if not it:
         check("the intents load", False, err); return
-    check("a question, a can't, a rule for later or an approval is not \"hide the page\" (such a question about a chart was never answered)",
-          it["not"] == [False, False, False, False], str(it["not"]))
-    check("...real \"close it\" commands still close it", it["yes"] == [True, True, True, True], str(it["yes"]))
+    check("a question, a can't, a rule for later or an approval or something taken out of a cart, a list or a calendar is not \"hide the page\" (such a question about a chart was never answered)",
+          it["not"] == [False] * 12, str(it["not"]))
+    check("...real \"close it\" commands still close it", it["yes"] == [True] * 15, str(it["yes"]))
 
     ls = src("app", "features", "ears", "listener.py")
     i, j = ls.index("import re\n# Words a sentence"), ls.index("STOP_RE = re.compile")

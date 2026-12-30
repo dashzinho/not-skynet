@@ -99,6 +99,6 @@ def run(check):
     old = re.compile(r"settings window|settings drawer|Settings drawer|under \*\*Models\*\*|settings-models\.png|settings\.html|Models panel|Models part")
     check("the documents describe Settings as it is: no small window, no drawer, no Models panel, no picture of one", not [f for f, t in docs.items() if old.search(t)] and not os.path.exists(os.path.join(ROOT, "docs", "settings-models.png")),
           str({f: old.findall(t)[:3] for f, t in docs.items() if old.search(t)}))
-    check("...and they say where it is and what it is", all(x in docs["docs/DETAILS.md"] for x in ("on the brain's screen", "Your brain", "Your assistant", "Apps", "Safety", "This PC")) and "open your settings" in docs["README.md"], "")
+    check("...and they say where it is and what it is", all(x in docs["docs/DETAILS.md"] for x in ("on the brain's screen", "**Talking**", "**Thinking**", "**By itself**", "**Routines**", "Your brain", "Apps", "Safety", "This PC")) and "open your settings" in docs["README.md"], "")
     said = [f for f, t in app.items() if f.endswith((".js", ".py", ".pyw")) and re.search(r"['\"`][^'\"`\n]*\b(?:the|his|your) settings window\b", t)]
     check("no line the app says or shows names \"the settings window\"", said == [], str(said))

@@ -154,6 +154,8 @@ def weather_and_trains(check, home):
           os.path.isfile(page) and "Weather data by Open-Meteo.com" in open(page, encoding="utf-8").read(), str(os.path.isfile(page)))
     check("weather: the next hours start at the hour it is there", 'data-labels="11:00,12:00,' in open(page, encoding="utf-8").read())
     check("weather: only the city and its place go out", len(asked) == 2 and "name=Tromso" in asked[0] and "Robin" not in " ".join(asked), str(asked))
+    code, out, _ = tool(home, [["geocoding-api.open-meteo.com", {"generationtime_ms": 0.1}]], w, "Oslo Norway")
+    check("weather: a place it does not know is said as that, with how to ask", code == 1 and 'No place called "Oslo Norway"' in out and "Town, Country" in out and "failed" not in out, out[-200:])
     code, out, _ = tool(home, [], w, "Tromso")
     check("weather: no network is one plain line", code == 1 and "weather lookup failed for Tromso" in out and "Traceback" not in out, out[-200:])
 
@@ -292,7 +294,7 @@ def whatsapp(check, home):
     check("whatsapp: for a new person nothing goes out by itself, not even a note to their own chat",
           "not allowed" in note[0]["error"] and "no such rule" in ruled[0]["error"] and "error" in standing[0] and not (note[1] or ruled[1] or standing[1]), str(o[:3]))
     check("whatsapp: a yes sends that text to that chat, once, and rings nobody", sent[1] == ["sent see you at eight to Sam"] and "not call" in call[0]["error"] and "error" in again[0] and not again[1], str(o[4:7]))
-    check("whatsapp: after one yes to notes, a note goes to their own chat with no question", noted[1] == ["sent the parcel is here to me"] and noted[0].get("left_today") == 11, str(noted))
+    check("whatsapp: after one yes to notes, a note goes to their own chat with no question", noted[1] == ["sent the parcel is here to me"] and noted[0].get("left_today") == 7, str(noted))
     o = drive(home, "whatsapp", ROWS, [["allow", "Sam", "--about", "the parcel", "--until", "2099-1-6 9:00"], {"say": "yes"}, ["allow", "--confirm", "<id>"]])
     check("whatsapp: the end of a rule is kept as it is compared, however it was typed", o[1][0].get("until") == "2099-01-06 09:00", str(o))
     entry = json.load(open(schedule, encoding="utf-8"))[-1] if os.path.exists(schedule) else {}

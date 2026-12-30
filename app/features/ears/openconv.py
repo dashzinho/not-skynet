@@ -15,7 +15,8 @@ their voice for a request and holds background work back while it listens.
 In this order, the cheap and private first: is it their enrolled voice at the usual full bar (a stricter one while it
 rises and falls with the PC's own sound), and only then are the words made out, on this PC, and looked at. Whatever
 fails is dropped: its words are never in an event, a clip or a log, only the reason. Unsure means silent: they say the
-name, as before.
+name, as before. While another app is recording (a call) nothing is listened to here at all: what they say is for whoever
+they are talking to, and their name for him still wakes him.
 
 When he has just asked them something (w.answer(seconds), until they speak or he does), what they say is the answer,
 whatever its form, at the gentler bar short answers have after a reply. 22 Dec 2026, the first evening: he asked, the
@@ -46,7 +47,7 @@ LOOKS = 3                # how many times one utterance is looked at, as it grow
 UNSURE = 25              # their voice is judged again, as more is said, until this much speech (2 s): one second says little
 ANSWER_SPEECH = 4        # an answer may be this short ("Yes.", a third of a second)
 SOON, SOON_SPEECH = 60, 13    # anything(): seconds after an exchange, and blocks with speech (one second) it takes
-REASONS = ("meant", "named", "answer", "soon", "speakers", "voice", "short", "yes", "words", "long", "no voice", "failed")
+REASONS = ("meant", "named", "answer", "soon", "speakers", "voice", "short", "yes", "words", "long", "no voice", "call", "failed")
 
 # What was said before listener.record() takes over: the blocks, how many held speech, how many without any end them,
 # the words when they are known already, and why it was taken.
@@ -101,7 +102,7 @@ def anything(text):
     """The words of the rule for the first minute after an exchange ("openSoon"): whatever was said, but for a bare
     yes. Of 106 requests made by name within a minute of his voice the list below refuses 40, most of them plain
     statements, which no list will catch; this one refuses about 9. The rest of the rule is in OpenWatcher: a second of
-    speech at the full bar, nothing playing that sounds alike, no other app on the microphone. How often it would
+    speech at the full bar, nothing playing that sounds alike. How often it would
     answer what was said to someone else is not known, so it is off: "openTrial" logs what it would have taken."""
     t = str(text or "")
     return says_something(t) and not is_yes(t)
@@ -178,14 +179,16 @@ class OpenWatcher:
 
     def _look(self, samples, box):
         try:
-            why, box["score"], box["pc"] = self.is_theirs(samples, box["answer"])
+            why = "call" if self.mic_user() else ""
+            if not why:
+                why, box["score"], box["pc"] = self.is_theirs(samples, box["answer"])
             if why:
                 box["ok"], box["why"] = False, why
             else:
                 box["text"] = self.hear(samples)
                 box["ok"], box["why"] = meant(box["text"], self.lang, box["answer"] and not box["pc"])
                 if self.soon and not box["ok"]:
-                    box["would"] = box["early"] and not box["pc"] and anything(box["text"]) and not self.mic_user()
+                    box["would"] = box["early"] and not box["pc"] and anything(box["text"])
                     if box["would"] and self.soon == "soon":
                         box["ok"], box["why"] = True, "soon"
         except Exception:

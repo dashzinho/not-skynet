@@ -27,6 +27,20 @@ def run(check):
     rows = json.load(open(f, encoding="utf-8")) if f else []
     check("what it writes is what the app reads: text, due, lead, fired", len(rows) == 5 and all(set(r) == {"text", "due", "lead", "fired"} and isinstance(r["due"], float) for r in rows)
           and rows[3]["lead"] == [30] and rows[0]["lead"] == [60, 10], str(rows)[:300])
+    day = (dt.datetime.now() + dt.timedelta(days=3)).strftime("%Y-%m-%d ")
+    twice = [tool("nudge.py", "add", "Hand in the form", "--at", day + "18:00")[1], tool("nudge.py", "add", "hand in the Form", "--at", day + "18:00")[1],
+             tool("nudge.py", "add", "Hand in the form", "--at", day + "18:00", "--lead", "30")[1], tool("nudge.py", "add", "Hand in the form", "--at", day + "19:00")[1]]
+    mine = [x["lead"] for x in json.load(open(f, encoding="utf-8")) if "form" in x["text"].lower()]
+    check("the same deadline armed twice is there once, with the minutes asked last; at another time it is another one",
+          [x.split(":")[0] for x in twice] == ["added", "already set", "already set", "added"] and mine == [[30], [60, 10]], str((twice, mine)))
+    day2 = (dt.datetime.now() + dt.timedelta(days=4)).replace(hour=18, minute=0, second=0, microsecond=0)
+    kept = json.load(open(f, encoding="utf-8")) + [{"text": "Dentist", "due": day2.timestamp(), "lead": [15], "src": "agenda", "fired": []}, {"due": 4000000000}]
+    json.dump(kept, open(f, "w", encoding="utf-8"))
+    own = tool("nudge.py", "add", "Dentist", "--at", day2.strftime("%Y-%m-%d 18:00"), "--lead", "120")[1]
+    leads = sorted(x["lead"] for x in json.load(open(f, encoding="utf-8")) if x.get("text") == "Dentist")
+    check("...what the calendar put there is not theirs: their own minutes stand beside it", own.startswith("added") and leads == [[15], [120]], str((own, leads)))
+    skill = open(os.path.join(ROOT, "starter", "brain", "skills", "daily-round", "SKILL.md"), encoding="utf-8").read()
+    check("...and the daily round looks at the list itself, not at a file that is not there", "`nudge.py list` first" in skill and "deadlines.json" not in skill, "")
     c, out, _ = tool("remind.py", "add", "r", "--in", "20min")
     check("remind.py answers as before", c == 0 and out.startswith("set for "), out)
     src = lambda n: open(os.path.join(ROOT, "app", "features", "reminders", n), encoding="utf-8").read()

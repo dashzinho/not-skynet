@@ -53,6 +53,8 @@ async function go(set, text = Q) {
   out.plain = await go();
   out.waiting = await go(() => { st.ask = { text: '', what: 'switch the lights off', source: 'guard', at: Date.now() / 1000 }; });
   out.answer = await go(() => { st.end = 'Shall I switch the ones by the gate off as well?'; st.ended = Date.now() - 4000; }, 'only the ones by the shed please');
+  out.somethingNew = await go(() => { st.end = 'Shall I switch the ones by the gate off as well?'; st.ended = Date.now() - 4000; }, 'okay, can you show me the garden plan');
+  out.why = await go(() => { st.end = 'Shall I switch the ones by the gate off as well?'; st.ended = Date.now() - 4000; }, 'why that');
   out.oldQuestion = await go(() => { st.end = 'Shall I switch the ones by the gate off as well?'; st.ended = Date.now() - 90e3; });
   out.statement = await go(() => { st.end = 'The ones by the gate are off.'; st.ended = Date.now() - 4000; });
   out.unclear = await go(() => { J.ear.unsure = { text: Q, at: Date.now(), sure: -0.8 }; });
@@ -147,6 +149,7 @@ def run(check):
     check("...and so does the log, without their words", any("front: nothing said (a question waits for his yes)" in l for l in w["logs"]) and not any("garden" in l for l in w["logs"]), str(w["logs"]))
     a = o["answer"]
     check("what they say answers a question he asked a moment ago: nothing said, nothing asked", a["said"] == [] and a["asked"] == 0 and a["told"][0]["why"] == "answer" and a["ret"] is False, str(a))
+    check("...but something new, plainly asked for, is no answer: its first word is said (a bare why still is one)", o["somethingNew"]["asked"] == 1 and o["somethingNew"]["ret"] and o["why"]["asked"] == 0, str((o["somethingNew"], o["why"])))
     check("a question he asked more than a minute ago is not what they answer: said", o["oldQuestion"]["said"] == line, str(o["oldQuestion"]))
     check("his last line was no question: said", o["statement"]["said"] == line, str(o["statement"]))
     u = o["unclear"]

@@ -191,9 +191,12 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   download that took a while has finished, a long job has ended (an encode, a render, a big copy), a program has
   crashed, the system drive is nearly full, the battery is low, memory has been full for minutes. One sentence
   each, once. `"notice": false` turns it off, `"noticeOff": ["downloads", ...]` turns kinds off.
-- **He reaches you.** What he notices is said when you are at the PC and can be spoken to. When you are away, or
-  he is muted or in quiet mode, it goes to your phone if an ability offers a way (`"notify"` in its
-  `ability.json`; the tool itself decides whether it may send), between 8 and 22. Muted, he is told so with every
+- **He reaches you.** What he notices is said when you are at the PC and can be spoken to. At the PC
+  nothing goes to your phone, muted and in quiet mode too: a reminder or a deadline is shown on the screen then. A film
+  or a game that fills the screen counts as being there. When you are away, what you asked for (a reminder, a deadline, a
+  watch, a question that waits for you) goes to your phone, and at most three things a day that you did not ask for, if
+  an ability offers a way (`"notify"` in its `ability.json`; the tool itself decides whether it may send), between 8 and
+  22. His own troubles and how the PC stands never go there. Muted, he is told so with every
   request and answers in writing: the wake word gets two falling notes instead of the usual chime, and a line by
   the orb says how to be heard again. "Mute yourself" mutes him and "unmute yourself" brings his voice back, at
   once; while he is muted a plain "unmute" means him, otherwise the PC's sound, and so does a whole sentence asking
@@ -201,7 +204,8 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   there are the orb's menu and the switch in his window). Each change is in his log with
   where it came from. The tool answers with a last line of JSON: `{"ok": true}`, or `{"ok": false,
   "error": "..."}`; with `"pending": true` when it has taken the note and holds it (it counts as sent and is never sent
-  again), and `"cap": true` when its limit for the day is reached (nothing more until tomorrow). No note is sent twice
+  again), and `"cap": true` when its limit for the day is reached (nothing more until tomorrow). An error that says "in use" (they are on
+  a call in that app, or in it themselves) is looked at again after five minutes and never given up. No note is sent twice
   on a guess: a tool that ran out of time may have sent it, so that line is not sent again by itself; after another
   failure it is tried again after 1, 5 and 15 minutes and then given up (`app/features/presence/notify.js`).
 - **Nothing is said to an empty room.** Everything he says unasked (a routine's line, a watch that came true, a
@@ -351,7 +355,7 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   said while he is quiet is looked at on each pause, on a thread of its own, so his name still wakes him meanwhile. In
   order: the voiceprint (the usual full bar, and the enrolled voice at 0.5 while it rises and falls with the PC's own
   sound), then the words. For a minute after a question of his the next words are the answer, at the bar of short
-  answers; a bare yes is then an answer and never a permission. Refused speech leaves one line in the log with the
+  answers; a bare yes is then an answer and never a permission. While another app is recording (a call), nothing is taken without his name. Refused speech leaves one line in the log with the
   reason, the voice's score, its length and how long after him it came, never the words; the nightly review has a table
   of what followed each. `"openTrial": true` counts in By name and answers nothing; in Open conversation it logs what
   `"openSoon": true` would have taken: any words in the first minute after an exchange, when there is a second of speech,
@@ -709,7 +713,7 @@ assistant/                 THE PRODUCT (this repository: generic, nothing person
                         harnesses: claude-code/, opencode/ (contract: features/models/README.md), the guard (commands and the code
                         they run), the change gate, Headroom
     memory/             his memory's engine: recall and search, the journal, the upkeep of notes of his own
-    routine/            waking up, schedule, reminders, presence and nudges, the activity watcher, cleanup, weekly review
+    routine/            waking up, schedule, reminders, presence and nudges, the activity watcher, cleanup
   app/core/memory/brain/
                         the brain (its README.md): pages and search, papers, conversations and their reading, the plug for an AI
   app/features/         ways to talk to him, to see him, and what he can use; socket.js, where another voice plugs in
@@ -748,18 +752,20 @@ assistant/                 THE PRODUCT (this repository: generic, nothing person
 
 Settings is one window on the brain's screen (`app/features/screen/os/web/settings.js`). Say "open your settings", press the
 word **Settings** on the screen, type "settings" on the brain's line, or use the tray icon or the small light's menu.
-When the brain was put away it comes up for it, and the window says how to put it away again. It has five parts:
+When the brain was put away it comes up for it, and the window says how to put it away again. Its pages stand on the left, each
+with a word on how it stands. A page is one column of rows: what it is on the left, what you press always on the right.
 
-- **Your brain**: whether it runs, its last and next reading, what it may read, who reads for it, the AIs plugged in
-  and what it holds, with a door to what came in this week. Nothing is pressed here: what the brain reads is changed in the brain's own window ("Get to know me").
-- **Your assistant**: *Talking* (what he calls you, the wake word, by name or open conversation and how long it stays
-  open, how long he waits, his voice, loudness and speed, dictation), *Thinking* (where your words go, signing in, how
-  hard he thinks, connected accounts, a fresh start) and *By itself* (what he may say unasked, quiet for
-  now, what this PC tells you, going idle, the daily spend on unasked work, what he does every day).
+- **Talking**: what he calls you, the wake word, when he listens on, the microphone, his voice, loudness and speed, dictation.
+  *Fine tuning* holds how long he waits and how much he reads aloud.
+- **Thinking**: signing in, how hard he thinks, a fresh start, and where your words go.
+- **By itself**: quiet for now, what he may say unasked, what this PC tells you, the daily spend on unasked work.
+- **Routines**: what runs by itself, when it last did, on or off, its time, and Erase.
 - **Apps**: each ability on or off, and "Teach it an app".
-- **Safety**: what protects you, as a list you read. A line is red where a setting is weaker than it should be.
-- **This PC**: the health check with what is wrong and how to put it right, show the brain, pop-ups, the PC mode,
-  what leaves this PC, the version and whether a new one is ready.
+- **Your brain**: its last and next reading, what it holds, your accounts, what it may read, who reads for it and the AIs plugged
+  in. What the brain reads is changed in the brain's own window ("Get to know me").
+- **Safety**: how he asks, what he may see, and what protects you. A setting weaker than it should be stands there in red.
+- **This PC**: the health check with what is wrong and how to put it right, how much of the PC he takes, going idle, show the
+  brain, pop-ups, what leaves this PC, the version and whether a new one is ready.
 
 A light is pressed and saved at the press. What only your own hand changes has no light and says where it is changed:
 every safety setting, what the brain reads, what he thinks with, the model of each part, developer mode. Looking at
@@ -786,7 +792,7 @@ In the file (quit him first: he writes it himself while he runs). Some of these 
 | `sideRuns` | `true` | Routines run beside the conversation. `false`: they go to the session he talks in |
 | `workers` | `true` | Long work in a run of its own beside the conversation. `false` turns it off |
 | `dailyBudget` | one and a half times the median of the last seven days, once four are known | Dollars a day for unasked work; over it, scheduled requests not marked essential wait for tomorrow. `0`: no limit |
-| `phoneNotes` | `true` | What cannot be said goes to your phone (between 8 and 22). `false`: never |
+| `phoneNotes` | `true` | While you are away, what you asked for goes to your phone, and at most three other things a day (between 8 and 22). `false`: never |
 | `autoBriefing` | not set | `true`: the arrival briefing starts by itself the first time you sit down each day. Not set: he offers it, before noon only. `false`: he offers it at any hour |
 | `getReady` | `true` | A block or a calendar event is got ready about twenty minutes before. `false` turns it off |
 | `wakeScreen` | `true` | The *Waking up* page at the first request after a start, when there is something to see. `false`: never |
@@ -813,10 +819,10 @@ The assistant can run on any harness in `app/features/models/`. Say "switch to O
 - **Claude Code** (`"claude-code": { "provider": ..., "model": ..., "effort": ..., "stream": ..., "connectors": ..., "extraArgs": [...] }`): an interactive Claude Code session in a background terminal, followed through its session log. The provider is any Anthropic-compatible endpoint:
   - `claude`: your Claude plan, directly. `"proxy": true` sends it through the Headroom proxy on port 8787 instead (Claude
     directly while it is down); off by default: measured here it saved 2.6% of tokens and made one call in ten a second or more slower.
-  - more: add an entry to `self/settings/providers.json`, for example `{ "kimi": { "label": "Kimi", "base": "https://api.moonshot.ai/anthropic", "key": "...", "models": { "sonnet": "kimi-k2" } } }`. It answers to its name by voice. Skills, hooks, MCP servers and the claude.ai connectors keep working on it, because they come from the harness and your Claude login; only the model calls change. Anthropic's built-in web search does not exist there, so he uses the web ability's `lookup.py` instead.
+  - more: add an entry to `self/settings/providers.json`, for example `{ "kimi": { "label": "Kimi", "base": "https://api.moonshot.ai/anthropic", "key": "...", "models": { "sonnet": "kimi-k2" } } }`. It answers to its name by voice. Skills, hooks, MCP servers and the claude.ai connectors keep working on it, because they come from the harness and your Claude login; only the model calls change. Anthropic's built-in web search does not exist there, so he opens pages himself instead (WebFetch, or Chrome).
   - A usage limit is said with its reset time, or that none was given (unasked work then waits one hour, two, four, up to a day); he never switches provider by himself.
   - A Claude login has an end (`claude auth status --text` shows it, and using Claude Code does not move it). He looks
-    once a day and says so when it has run out; signing in again, in Settings (Your assistant, Thinking) or with `claude auth login`,
+    once a day and says so when it has run out; signing in again, in Settings (Thinking) or with `claude auth login`,
     is yours to do. `claude setup-token` prints a token that lasts a year, which you set yourself as the
     `CLAUDE_CODE_OAUTH_TOKEN` environment variable: with it there is no login to renew, but the claude.ai connectors
     (mail, calendar) do not work, so it is for someone who uses none.

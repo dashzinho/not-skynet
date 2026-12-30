@@ -84,7 +84,7 @@ means it is older than that.
 ## Notes to their own chat, and one person kept posted
 - `note-to-self <text>`: one or two sentences for what they asked to be told of, or what needs them while they are away (a
   parcel, a result). It needs one yes, once: `self-notes allow` gives the question, `self-notes allow --confirm <id>`
-  after it; `self-notes stop` ends it. At most 12 a day.
+  after it; `self-notes stop` ends it. At most 8 a day, and none from a routine while they are at the PC.
 - "Tell Sam when the parcel arrives", "keep Kim updated on the build": one rule, one question. `allow "<person>" --about
   "<the subject, in their words>" --until "YYYY-MM-DD HH:MM" [--a-day 5]`, and after their yes `allow --confirm <id>`. From
   then on you write each message yourself and send it with `send-allowed <rule> <text>`: only that person, that subject,

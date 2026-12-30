@@ -37,7 +37,7 @@ const { asKnown } = require('../engine/settings/paths');      // (their name for
 const fs = require('fs');
 const SIDE = require('./side');
 
-const KEEP_MS = 6 * 3600e3;         // a result nobody asked for in six hours is let go (its page is still a "show me" away)
+const KEEP_MS = 6 * 3600e3;         // a result they were offered and did not take is let go after this long (its page is still a "show me" away)
 const OFFER_MS = 60e3;              // how long a yes or a no is taken as the answer to the offer
 const MID_TALK = 25e3;              // they spoke to him this recently: they are in a conversation
 const SMALL_WORDS = 25;             // a report this short, with no page, is not queued: it is said at a pause
@@ -48,7 +48,7 @@ const TELL_WORDS = 60;              // a report this short, with no page, has no
 const FRESH = 10 * 60e3;            // a result this new is shown without a question when nothing is on the screen
 const AGAIN_LATER = 5 * 60e3;        // they said "later": not before this long
 const AGAIN_QUIET = 100e3;          // this long with nothing said: what they were on is over
-const OPEN_MS = 16 * 3600e3;        // what was left unfinished is kept for the day
+const OPEN_MS = 24 * 3600e3;        // what was left unfinished, or never offered (they were out), is kept for a day
 const READING = 90e3;              // a page put up for an answer this recently is still being read
 const RETURN_QUIET = 15e3;          // this long after what came in between: "back to the briefing?"
 const NEWS_MS = 48 * 3600e3;        // what a routine left for them (fold, below) is news for two days
@@ -76,7 +76,8 @@ module.exports = function tray(J) {
   let wantFirst = null;             // "the flights first": the helper whose result goes to the front { id, at }
   // left unfinished, with its place: never offered as "ready", brought back where it stopped
   const isOpen = (i) => !!(i.back || i.part);
-  const life = (i) => (i.news ? NEWS_MS : isOpen(i) || i.worker ? OPEN_MS : KEEP_MS);
+  // (the six hours count from the offer: a result of the morning, offered in the evening, must still be there for their yes)
+  const life = (i) => { const taken = KEEP_MS + Math.max(0, (i.firstAt || i.offeredAt || i.at) - i.at); return i.news ? NEWS_MS : isOpen(i) || !i.offered ? OPEN_MS : i.worker ? Math.max(OPEN_MS, taken) : taken; };
   const pageAt = new Map();         // helper id -> when its last page was written
   const pagesBy = new Map();        // helper id -> the pages it wrote
   const reported = new Map();       // helpers whose report has been taken (said, or queued) -> its last sign of life then
@@ -90,7 +91,7 @@ module.exports = function tray(J) {
   const save = () => { try { fs.writeFileSync(file, JSON.stringify({ at: Date.now(), items, recent })); } catch {} };
   try {
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    items = (d.items || []).filter((i) => i && Date.now() - i.at < life(i)).map((i) => ({ ...i, name: String(i.name || 'Something I finished'), text: String(i.text || ''), pages: Array.isArray(i.pages) ? i.pages.filter((p) => typeof p === 'string') : [], offered: i.offered || 0, offeredAt: i.offered ? Date.now() : 0 }));   // (after a restart: what was asked is not asked again at once; what never was, is)
+    items = (d.items || []).filter((i) => i && Date.now() - i.at < life(i)).map((i) => ({ ...i, name: String(i.name || 'Something I finished'), text: String(i.text || ''), pages: Array.isArray(i.pages) ? i.pages.filter((p) => typeof p === 'string') : [], offered: i.offered || 0, offeredAt: i.offered ? Date.now() : 0, firstAt: i.offered ? (i.firstAt || i.offeredAt || i.at) : 0 }));   // (after a restart: what was asked is not asked again at once; what never was, is)
     recent = (Array.isArray(d.recent) ? d.recent : []).filter((r) => r && r.text && Date.now() - r.at < 24 * 3600e3).slice(0, 3);
     seq = items.reduce((m, i) => Math.max(m, i.id || 0), 0);
   } catch {}

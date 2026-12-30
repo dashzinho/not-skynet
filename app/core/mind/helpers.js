@@ -246,11 +246,12 @@ module.exports = function helpers(J) {
 
   // his prompt: what his helpers are doing, so he answers from facts
   J.on('request:compose', (req) => {
-    if (lost.length) {
+    // (not into a quiet request: its answer is not spoken, and these would be gone unheard)
+    if (lost.length && !req.quiet) {
       req.prefix.push(`[Background: ${lost.splice(0).map((h) => `"${h.what}" was cut off ${mins(Math.max(0, h.lastAt - h.started))} in, when your session restarted`).join('; ')}. `
-        + 'That work is NOT finished and nothing of it is running. Say so plainly now, and offer to start it again.]');
+        + (active().length ? 'That work is NOT finished. If a helper below has taken it up again, that is all there is to say of it; if not, say so plainly now, and offer to start it again.]' : 'That work is NOT finished and nothing of it is running. Say so plainly now, and offer to start it again.]'));
     }
-    if (news.length) req.prefix.push(`[Background: ${news.splice(0).join('; ')}.]`);
+    if (news.length && !req.quiet) req.prefix.push(`[Background: ${news.splice(0).join('; ')}.]`);
     const a = active();
     if (!a.length) { if (noteKey) { noteKey = ''; if (!req.quiet) req.prefix.push('[Background: nothing is running now.]'); } return; }
     // Every request used to carry the whole line and its how-to, for as long as a helper worked: twenty exchanges,

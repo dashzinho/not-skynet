@@ -51,7 +51,7 @@ const isReview = (name, prompt = '') => /\bself[- ]?(?:review|improve(?:ment)?)\
 // what the routine is asked, in a run where nobody listens
 function ask(name, prompt, who) {
   return `[Routine "${name}", run by itself beside your conversation with ${who.him}: nobody is listening and nobody can answer. `
-    + `Your last message is the result: begin it with TELL: (then one or two sentences, said to ${who.him}) only when it is worth ${who.his} attention now; `
+    + `Your last message is the result: begin it with TELL: (then one or two sentences, said to ${who.him}) only when it is worth ${who.his} attention now and you have not already sent ${who.him} a note of it; `
     + NOTE_ASK(who)
     + `otherwise end with one plain line of what you found and did. If something the routine must read cannot be reached (a connector or tool is missing, `
     + `not loaded, signed out or failing), never report that nothing is new: begin your last message with UNREACHABLE: and what could not be read.] ${prompt}`;

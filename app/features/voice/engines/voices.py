@@ -2,7 +2,7 @@
 to it (a public-domain reader, someone he knows who said yes, or himself), in config/voices/:
   <id>.wav     10-20 seconds of clean speech, 24 kHz mono
   <id>.json    {"label": "Ruth · British woman", "source": "where it came from", "licence": "public domain"}
-Settings lists them under "Other voices"; picking one switches at once (no restart).
+Settings lists them under "Voice"; picking one switches at once (no restart).
 
   voices.py list
   voices.py add ID FILE --label "Ruth · British woman" --source URL --licence "public domain" [--start 12] [--seconds 15]

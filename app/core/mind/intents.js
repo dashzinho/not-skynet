@@ -62,7 +62,7 @@ const NOT_A_PLAIN_TIME = /\b(?:today|tonight|tomorrow|yesterday|morning|afternoo
 // endings of a site's address that are no file's ending (md, py, zip, app are both: left out)
 const SITE_ENDS = new Set('com org net io co uk pt es fr de it nl be ch at eu us ca br au in jp ie se no dk fi pl gr tv me info ai gg dev edu gov xyz'.split(' '));
 function norm(t) {
-  return t.toLowerCase().replace(/[.,!?]+$/g, '').replace(/^(?!(?:hey|hi|ok|okay|hello|yo)\s*,)(.+?),\s*assistant$/, '$1').replace(/[.,!?]+$/g, '').replace(/^\s*(?:hey |ok |okay )?(?:assistant[, ]+)?(?:please |can you |could you |would you )?(?:please )?/, '').replace(/\s+please$/, '').trim();
+  return t.toLowerCase().replace(/[.,!?]+$/g, '').replace(/^(?!(?:hey|hi|ok|okay|hello|yo)\s*,)(.+?),\s*assistant$/, '$1').replace(/[.,!?]+$/g, '').replace(/^\s*(?:hey |ok |okay )?(?:assistant[, ]+)?(?:please |can you |could you |would you )?(?:please )?/, '').replace(/[\s,]+please$/, '').trim();
 }
 // ---------------- his own instant commands (config/shortcuts.json) ----------------
 // Requests he makes again and again become instant: the nightly self-review adds them, he can too. Each runs one of
@@ -106,7 +106,7 @@ function spokenOutput(out, lines = 1) {
 // ("close it and play something": the model does both, with app/features/screen/pages.py for the window).
 const OTHER_APPS = /\b(?:chrome|spotify|edge|firefox|discord|steam|word|excel|outlook|teams|whatsapp|tradingview|stremio|explorer|browser tab|youtube|netflix|claude)\b/;
 const CLOSE_TARGET = /\b(?:close|hide|dismiss|shut|clear|remove|get rid of|take away|put away)\b(?:\W+\w+){0,5}?\W+(?:it|that|this|these|those|them|window|app|application|tab|display|page|pages|screen|visuali[sz]ations?|charts?|graphs?|card|dashboard|assistant)\b/;
-const OTHER_ACTION = /\b(?:open|play|search|check|send|tell me|find|start|look up|book|buy|order|remind|call|write|email|text|turn|set|pause|skip|show me)\b/;
+const OTHER_ACTION = /\b(?:add|mute|delete|open|play|search|check|send|tell me|find|start|look up|book|buy|order|remind|call|write|email|text|turn|set|pause|skip|show me)\b/;
 function closeIntent(t) {
   t = String(t).toLowerCase();
   const w = t.split(/\s+/).length;
@@ -125,6 +125,8 @@ function closeIntent(t) {
   // "close that out and do the brief" were taken for his own page and done in silence. A tab told apart as the first,
   // the last, the other, or by a site's name is a browser's; and closing "and do ..." asks for more than closing.
   if (/\b(?:first|second|third|last|other|previous|next|[a-z0-9-]+\.[a-z]{2,6}|amazon|google|gmail|wikipedia)\s+(?:\w+\s+)?tabs?\b/.test(t)) return false;
+  // Out of a cart, a list, a calendar: something of theirs, not his page. ("Remove it from the screen" is the page.)
+  if (/\b(?:remove|clear|take|get rid of)\b/.test(t) && /\b(?:from|out of)\b(?!\s+(?:(?:the|your|my|this|that)\s+)?(?:(?:\w+\s+)?(?:screens?|display|monitor|stage|view|window|way|sight)|left|right|here|there|before|earlier)\b)/.test(t)) return false;
   if (/\band (?:then )?(?:do|give|read|go|start|continue|carry on|get|bring)\b/.test(t)) return false;
   return CLOSE_TARGET.test(t) || /^(?:close|hide)(?: (?:it|that|this))?(?: now| please| for me)*$/.test(t)
     || /\b(?:go|get|come) back to (?:the |just the |your )?orb\b|^back to (?:the )?orb\b/.test(t);
@@ -149,12 +151,12 @@ function knownApps(PC) {
   if (!known || Date.now() - knownAt > 30 * 60e3) refreshKnown(PC);          // new installs show up within half an hour
   return known;
 }
-// true / false when the list can tell, null when there is no list yet
-function canOpen(name, PC) {
+// true / false when the list can tell, null when there is no list yet. whole: only by its full name, not a part of one
+function canOpen(name, PC, whole) {
   const k = knownApps(PC);
   if (!k) return null;
   const n = String(name).toLowerCase().trim();
-  return k.names.includes(n) || (n.length >= 3 && (k.links || []).some((l) => l.includes(n)));
+  return k.names.includes(n) || (n.length >= 3 && (k.links || []).some((l) => (whole ? l === n : l.includes(n))));
 }
 const NOT_AN_APP = /\b(?:desk|decisions|current|currently|latest|newest|skills?|reminders?|briefing|brief|screen|display|page|list|your|his|her|their|week|today|tonight|tomorrow|yesterday|on|in|at|all|some|any|what|how|why|it|that|this|them|me|news|emails?|events?|everything|something|tests?)\b/;
 // returns { run: [script, ...args], cat, quiet?, minutes?, fallback? } or null when the model must handle it
@@ -343,6 +345,7 @@ function dockClause(raw, PC, gone, prev) {
 }
 let pageBack = 0;                                         // when a window of the screen itself was sent to the back: "bring it to the front" is the last one sent
 function dockIntent(t, PC) {
+  t = t.replace(/\b(claude|cloud|google|vs), (?=desktop\b|chrome\b|code\b)/g, '$1 ');        // (one name, said with a pause in it)
   const DOCK = A.tool('dock.py');
   if (!DOCK || t.length > 160) return null;
   const go = (...a) => ({ run: [DOCK, ...a], cat: 'done', speakOut: true });
@@ -783,8 +786,9 @@ function localIntent(said) {
   // open an app, a site or a folder: only one that exists (see canOpen above)
   if ((m = /^(open|launch|start|run|show me|go to)(?: up)?(?: the| my)? ([a-z0-9 ]{2,40}?)(?: app| application| website| site| folder| directory)?$/.exec(t)) && !/\b(and|then|about|for|with|from)\b/.test(m[2])) {
     // ("open my desk" is his decisions, features/presence/together.js, even where some program has "desk" in its name)
-    const name = m[2].trim(), can = /^(?:desk|decisions)$/.test(name) ? false : canOpen(name, PC);
-    const ok = can === null ? !NOT_AN_APP.test(name) && name.split(/\s+/).length <= (/^(?:open|launch|start)$/.test(m[1]) ? 3 : 2) : can;
+    // ("show me the X" is mostly something to look at: a program only by its full name, and none before there is a list)
+    const look = m[1] === 'show me', name = m[2].trim(), can = /^(?:desk|decisions)$/.test(name) ? false : canOpen(name, PC, look);
+    const ok = can === null ? !look && !NOT_AN_APP.test(name) && name.split(/\s+/).length <= (/^(?:open|launch|start)$/.test(m[1]) ? 3 : 2) : can;
     if (ok) return withPc({ cat: 'open', fallback: true }, 'open', name);
   }
   return null;

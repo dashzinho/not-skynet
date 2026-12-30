@@ -134,13 +134,12 @@ module.exports = function schedule(J) {
     if (quiet) return;
     // (15 Dec 2026: nor into an empty room or the night: "I missed ..." was said whoever was there, and counted as
     // told. The one rule for that: mind/replies.js, unheard. Then it is kept, across a restart
-    // too, and on his phone meanwhile when a note can go there: once there, it need not be told again.)
+    // too, and told with his next request. Never on his phone: it is about the app, 30 Dec 2026.)
     let said = false;
     try { said = !unheard(J) && !J.s.thinking && !J.s.turnOpen && J.s.earState === 'standby' && J.say(line, { interrupt: false }) !== false; } catch {}
     if (said || tell.includes(line)) return;
     tell.push(line); while (tell.length > TELL_MAX) tell.shift();
     keepTell();
-    if (J.notifyPhone && J.phoneAvailable && J.phoneAvailable()) J.notifyPhone(line).then((ok) => { const i = tell.indexOf(line); if (ok && i >= 0) { tell.splice(i, 1); keepTell(); } }).catch(() => {});
   }
   const ranNow = (s, name) => { s['#last'] = { ...s['#last'], [name]: Date.now() }; };       // when each last ran: for the list of what runs by itself (runs.js)
   const mark = (k, v, name) => { const s = readState(); s[k] = v; if (name) ranNow(s, name); save(s); };
@@ -292,7 +291,7 @@ module.exports = function schedule(J) {
         sentAs.set(e.name, { k, start: o.start, end: o.end });
         J.log(`scheduled: ${e.name}${put ? ' (put off at the usage limit, which is over)' : ''}`);
         const toMind = () => J.sendRequest(`[Scheduled task "${e.name}", not asked just now. Nothing you write is spoken or shown, except an answer that begins with TELL: `
-        + `(then one or two sentences, said to ${J.P.person().him}). Begin with TELL: only when the result is worth ${J.P.person().his} attention now; `
+        + `(then one or two sentences, said to ${J.P.person().him}). Begin with TELL: only when the result is worth ${J.P.person().his} attention now and you have not already sent ${J.P.person().him} a note of it; `
         // (14 Dec 2026, as a routine beside the conversation is asked, mind/side.js: of the 53 results of the week
         // before, 9 were "could not run, the connector is not loaded", filed as quiet results, and nobody was told)
         + SIDE.NOTE_ASK(J.P.person()) + 'otherwise just finish. If something the task must read cannot be reached (a connector or tool is missing, not loaded, signed out or failing), '

@@ -3,7 +3,7 @@
   "description": "WhatsApp, in the background: messages, files, replies, forwards, polls, calls, groups, status, files kept, drafts. Off until you switch it on: WhatsApp does not allow automated messaging and can close an account for it, so every message waits for your yes. WhatsApp has to be in English.",
   "tools": ["whatsapp.py"],
   "usage": [
-    "- WhatsApp: PY {DIR}/whatsapp.py unread | peek \"<chat>\" | read \"<chat>\" [--older] | find <words> | send \"<chat>\" <text> | schedule-send | react | draft | call and more, no screenshots. react, hang-up, unmute-mic: no question. Else to others: ask, --confirm <id> after their yes; \"may be out\" means never send it again. To THEIR OWN chat, once allowed: note-to-self <text>. More: the whatsapp skill."
+    "- WhatsApp: PY {DIR}/whatsapp.py unread | peek \"<chat>\" | read \"<chat>\" [--older] | find <words> | send \"<chat>\" <text> | schedule-send | react | draft | call \"<chat>\" [--video] etc., no screenshots. react, hang-up, unmute-mic: no question. Else to others: ask, --confirm <id> after their yes; \"may be out\": never send it again. To THEIR OWN chat, once allowed: note-to-self <text>. More: its skill."
   ],
   "skill": "SKILL.md",
   "default": false,

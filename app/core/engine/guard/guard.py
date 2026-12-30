@@ -769,5 +769,6 @@ if what and others:
         f"exactly what you are about to do, then end your turn and wait for {W['his']} answer. Only if {W['he']} say{W['s']} yes, run the same command again with the text  # assistant-confirmed  appended at the end."}}))
     sys.exit(0)
 ran()
-log(tool, cmd)
+if d.get("tool_use_id") != "watch":      # (a watch is read again each time it is due, some every minute: no action of his. Its `add` is logged, and a no to it)
+    log(tool, cmd)
 sys.exit(0)

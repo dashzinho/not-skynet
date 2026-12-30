@@ -307,7 +307,7 @@ function frame(now) {
   room(F); core(F); strands(F); threads(F); thoughts(F); lights(F); lay(g, D * ui.U);
   g.globalCompositeOperation = 'source-over'; if (!F.tiny && (F.centre || ui.glow || ui.heart)) names(F);
   g.globalAlpha = 1;
-  if (moving > .015 || tying || beams.length || fires.length || now - wakeAt < 3500) { if (resting(now)) setTimeout(() => requestAnimationFrame(frame), (ui.small ? SMALL : CALMLY) - 8); else requestAnimationFrame(frame); } else { running = false; flows(false); }
+  if (moving > .015 || tying || beams.length || fires.length || now - wakeAt < 3500) { const rest = resting(now); flows(!rest); if (rest) setTimeout(() => requestAnimationFrame(frame), (ui.small ? SMALL : CALMLY) - 8); else requestAnimationFrame(frame); } else { running = false; flows(false); }
 }
 
 function step(F, dt) {
@@ -411,7 +411,8 @@ function strands({ now, slow, centre, tiny, q, hue }) {
     if (al < .03) continue;
     if (thin < .99) fibres(l, al * (1 - thin), q);
     if (thin > .01) {
-    const ink = g.createLinearGradient(a.x, a.y, b.x, b.y); ink.addColorStop(0, `rgb(${a.q})`); ink.addColorStop(1, `rgb(${b.q})`);
+    // (small, one colour: a link is a dot wide there, and a gradient for each, ten times a second for as long as a page is up, filled the memory)
+    let ink = tiny && `rgb(${mix(a.q, b.q, .5).map(Math.round)})`; if (!tiny) { ink = g.createLinearGradient(a.x, a.y, b.x, b.y); ink.addColorStop(0, `rgb(${a.q})`); ink.addColorStop(1, `rgb(${b.q})`); }
     g.strokeStyle = ink; g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(l.mx, l.my, b.x, b.y);
     if (l.on) { g.globalAlpha = .12 * al * thin * l.on; g.lineWidth = 7 * q; g.stroke(); }
     g.globalAlpha = (.4 + .35 * l.on) * al * thin; g.lineWidth = Math.max(.5, 1.1 * q) * (1 + .4 * l.on); g.stroke(); }

@@ -153,7 +153,7 @@ function after(name, last, waiting, follow) {
   const J = { L: { pace: () => 1, stockPhrases: () => [] }, settings: { follow }, log: () => {},
     P: { data: (...p) => path.join(dir, ...p), STATE: dir, CONFIG: dir, PY: 'python', VOICE: dir, profile: () => ({}) },
     on: (e, f) => bus.on(e, f), emit: (e, ...a) => bus.emit(e, ...a), onMessage: () => {}, route: () => {}, healer: { note: () => {}, incident: () => {}, resting: () => 0 },
-    s: { earState: 'standby', lastOut: 0, thinking: false }, clients: new Set(), bootAt: Date.now() - 60e3, tellEar: (c) => told.push(c), hasMain: () => false, send: () => {},
+    s: { earState: 'standby', lastOut: 0, thinking: false, lastSubmit: Date.now() }, clients: new Set(), bootAt: Date.now() - 60e3, tellEar: (c) => told.push(c), hasMain: () => false, send: () => {},
     pendingAsk: () => (waiting ? { text: 'x' } : null) };
   require(path.join(root, 'app', 'features', 'voice', 'speech.js'))(J);
   J.on('asked', () => { got.asked += 1; });

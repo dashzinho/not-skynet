@@ -4,7 +4,8 @@ looks, at all three: the program, the wiki and the screen.
     faults.py [--days 1]
 
 The program, from the app's own log and the record of repairs: checks and scheduled tasks that failed or were stopped, parts
-restarted three times or more within an hour (so the restart did not help), and pages or files written more than fifty times in
+restarted three times or more within an hour (so the restart did not help) or over their budget with no cure, the same thing
+told them unasked three times or more in a day, and pages or files written more than fifty times in
 a day. (26 Dec 2026: a check that had never once finished rewrote its page all day, and nothing in the night's input said so.)
 The wiki, from what its own program notes of its readings and says is wrong: numbers, never a word of a page or a question.
 The screen, from what it tells the log: errors, pages that did not fit, slowness, memory that grows.
@@ -15,6 +16,8 @@ import selfreport as SR
 
 MANY = 50
 FAILED = re.compile(r'^(?:nudge check failed|watch: check failed|watch: could not be checked|schedule: "[^"]*" failed|notify: (?:not sent|no answer)|sentinel stopped|\w+ error )', re.I)
+NUDGED = re.compile(r"^nudge(?: \([\w ]+\))?: (?!Heads up\. )")      # (what the nudger says by itself: no deadline of theirs, no goal of a match they follow)
+REPORTED = "reported for the nightly review"               # (engine/run/footprint.js: over its budget, and a restart was no cure)
 WRITTEN = re.compile(r"^display: (\S+) written ")
 SCREEN = re.compile(r"^stage: (?:[\w-]+ in its own script|an update in place failed|.+ not painted after)|^stage failed ")
 MISFIT = re.compile(r"^display: .+ did not fit the stage ")
@@ -36,17 +39,25 @@ def counted(rows):
 
 def faults(log, heals, actions, since):
     """log: [(when, line)]; heals: rows of heal.jsonl; actions: lines of actions.log."""
-    out, writes = counted([(t, l) for t, l in log if t >= since and FAILED.match(l)]), collections.Counter()
+    out, writes, told = counted([(t, l) for t, l in log if t >= since and FAILED.match(l)]), collections.Counter(), collections.Counter()
     for t, l in log:
         if t < since:
             continue
         m = WRITTEN.match(l)
         if m:
             writes[(t.date().isoformat(), m[1])] += 1
-    parts = collections.defaultdict(list)
+        if NUDGED.match(l):
+            told[(t.date().isoformat(), re.sub(r"\d+", "#", NUDGED.sub("", l))[:200])] += 1
+    out += [f"told them {n} times on {day}, unasked: {line}" for (day, line), n in told.most_common() if n >= 3]
+    parts, over = collections.defaultdict(list), collections.defaultdict(list)
     for h in heals:
-        if h.get("repair") is not False and h.get("t", 0) >= since.timestamp():
+        if h.get("t", 0) < since.timestamp():
+            continue
+        if str(h.get("action")).startswith(REPORTED):
+            over[str(h.get("part"))].append(h)
+        elif h.get("repair") is not False:
             parts[str(h.get("part"))].append(h)
+    out += [f"over its budget, reported {len(hs)} time{'s' if len(hs) != 1 else ''}: {part}, last: {str(max(hs, key=lambda h: h['t']).get('why'))[:160]}" for part, hs in over.items()]
     for part, hs in parts.items():
         hs.sort(key=lambda h: h["t"])
         if any(b["t"] - a["t"] < 3600 for a, b in zip(hs, hs[2:])):

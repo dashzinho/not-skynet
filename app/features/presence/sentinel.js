@@ -1,7 +1,7 @@
 // What happens on the PC, noticed without being asked (features/presence/sentinel.py runs beside the app and prints a line per
 // thing): a download or a long job finished, a program crashed, the disk, the battery, memory. Said through the same
-// way as a watch that came true (features/presence/watch.js: aloud when he can be spoken to, shown when muted, on his phone
-// when he is away, and to the mind with his next request).
+// way as a watch that came true (features/presence/watch.js: aloud when he can be spoken to, shown when muted), but at the
+// PC only: away he can do nothing about it, so it never goes to his phone.
 // (1 Dec 2026: "he only notices what he is told to check.")
 'use strict';
 const path = require('path');
@@ -29,9 +29,9 @@ module.exports = function sentinel(J) {
         told.set(o.key, Date.now());
         if (told.size > 300) for (const k of [...told.keys()].slice(0, 100)) told.delete(k);
         J.log(`noticed (${o.kind}): ${o.say}`);
-        // a finished download is a word at the PC at most, never a phone push; "downloadNotices": false silences it
+        // "downloadNotices": false silences finished downloads alone
         if (o.kind === 'downloads' && J.settings.downloadNotices === false) continue;
-        if (J.announce) J.announce(o.say, o.kind, { phone: o.kind !== 'downloads' });
+        if (J.announce) J.announce(o.say, o.kind);
       }
     });
     proc.stderr.on('data', (d) => { const s = String(d).trim(); if (s) J.log(`sentinel stderr ${s.slice(0, 200)}`); });

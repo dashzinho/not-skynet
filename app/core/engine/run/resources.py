@@ -326,8 +326,10 @@ SHELL = {"explorer.exe", "searchhost.exe", "startmenuexperiencehost.exe", "shell
 # maximised browser with a busy card counted as a game (so did any window that fills its screen), and a game means
 # the stricter limits on the card and his processes lowered, which pushed his speech to the stand-in voice. These are
 # never a game: a browser (a full-screen video in one included), a music player, Python's own windows (his orb and
-# his screen are pythonw.exe; the ones in his process tree are already left out by front()), the Windows shell.
-NOT_GAMES = BROWSERS | SHELL | {"pythonw.exe", "python.exe", "spotify.exe"}
+# his screen are pythonw.exe; the ones in his process tree are already left out by front()), the Windows shell, what
+# plays a film or shows a picture. (Not applicationframehost.exe: games from the Store run in it too.)
+VIEWERS = {"stremio.exe", "stremio-shell-ng.exe", "vlc.exe", "microsoft.media.player.exe", "photos.exe", "snippingtool.exe"}
+NOT_GAMES = BROWSERS | SHELL | VIEWERS | {"pythonw.exe", "python.exe", "spotify.exe"}
 BELOW_NORMAL, NORMAL = 0x00004000, 0x00000020
 
 

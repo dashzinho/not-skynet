@@ -288,7 +288,8 @@ function seedUpdates(P, log = () => {}) {
       if (have === now) { delete told[rel]; continue; }
       const size = (t) => Buffer.byteLength(t.replace(/\r\n/g, '\n'));
       const list = Array.isArray(shipped[rel]) ? shipped[rel] : [];
-      if (list.includes(have)) {
+      // (29 Dec 2026: the move of the folder wrote its new name into the file too, engine/run/moved.js: that is no change of theirs)
+      if (list.includes(have) || list.includes(seedHash(mine.replace(/not-skynet-brain/g, 'Brain')))) {
         // 15 Dec 2026, security review: what was copied IN was never looked at. A seed file altered by a write the
         // change gate does not know (engine/guard/changegate.py is a list, and a list is never whole) became his standing
         // instructions at the next start, in every instance nobody had touched. The product's own text is the LAST
