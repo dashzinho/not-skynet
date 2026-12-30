@@ -163,6 +163,8 @@ plus its files. The app finds abilities in `app/features/abilities/` (shipped wi
 the assistant wrote himself), and tells the harness about the enabled ones. Which are enabled is in `self/settings/settings.json`.
 `needs` names what has to be there: `{ "app": "Visual Studio Code" }` (installed on this PC; `"called"` names it in words) or `{ "country": "CH" }` (in the
 profile). Unmet, the ability is off and the list says why, unless the settings switch it on by name.
+`catchup` names what looks for news when they come back: `[{ "run": ["tool.py", "--catchup"] }]`, within ten seconds, a line of JSON for each thing
+(`id`, `kind`, `text`; also `more`, `image`, `link`, `minor`, or `home`, `away`, `time` for a match). The same `id` is told once.
 `watches` brings kinds of watch ("tell me when ..."): `[{ "kind": "match", "usage": "LEAGUE HOME AWAY", "run": ["match.py"], "done": "full time",
 "every": 30, "for": "3d", "what": "..." }]`. The tool only reads and prints one line that changes when something is worth saying; nothing printed, or an
 exit code other than 0, means it could not look. `app/features/presence/watch.py` repeats it, says each new line and ends at `done`; `watch.py new KIND` writes

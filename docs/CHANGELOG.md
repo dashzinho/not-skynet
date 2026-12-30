@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.55.1
+
+- **The catch-up goes on by itself.** When you say nothing to what he told you, the next thing comes after a few seconds, until nothing worth telling is
+  left or you say thanks, stop, or ask for something else.
+- **"How are you?" right after his name** is answered with what is new, not with small talk now and the news half a minute later.
+- **It learns what you want told.** "Tell me the matches too" or "not the receipts" is kept at once; and his nightly review reads what you did with each
+  thing he told you, and what you ask or look at most days, and adjusts it.
+- To-dos of the next three weeks are known to it too: "the lamps are here" ticks off every one it settles, and he says so only of those he has changed.
+- An answer that ends in "remove it" is about the thing he asked about, and no longer hides the page.
+
 ## 0.55.0
 
 - **Call him and he tells you what is new.** After an hour or more without him, his name or "wake up" gets a hello at once and then what came in since he last told

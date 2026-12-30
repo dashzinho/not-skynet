@@ -302,7 +302,7 @@ module.exports = function speech(J) {
         if (asked) J.emit('asked');
         // (on a call only for a yes something waits for: anything else they say is for the other side. His name still works)
         if ((settings.follow || asked) && J.s.earState === 'standby' && !(J.idleMode && J.idleMode.off()) && (waits || !onCall())) {
-          if (asked || askedFor()) J.tellEar(asked ? 'listen 20' : 'listen');
+          if (asked || askedFor()) J.tellEar(asked ? 'listen 20' : J.listenFor && J.listenFor() ? `listen ${J.listenFor()}` : 'listen');
           else if (J.openTalk) J.openTalk(true);         // (in Open conversation: only words that sound meant for him)
         }
       }

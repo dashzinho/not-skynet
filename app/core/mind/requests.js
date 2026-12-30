@@ -299,7 +299,11 @@ module.exports = function requests(J) {
     if (J.pilot && J.pilot.active()) { J.log('pilot: he said something else, so it stops'); J.pilot.stop('another'); }
     { const w = J.pilot && !J.s.turnOpen && J.pilot.again && J.pilot.again(text, via); if (w) { passed(); J.s.lastSubmit = Date.now(); logHis(text, via); if (J.pilot.start(text, { wheel: w })) return; } }
     if (J.pilot && !J.s.turnOpen && J.pilot.fits(text, via) && /\bscroll (?:up|down) \S/i.test(text)) { passed(); J.s.lastSubmit = Date.now(); logHis(text, via); if (J.pilot.start(text)) return; }
-    const li = L.localIntent(text) || (J.workers && J.workers.asks && J.workers.asks(text) ? { helpers: true } : null);
+    if (J.catchUpTakes && J.catchUpTakes(text)) { passed(); J.s.lastSubmit = Date.now(); logHis(text, via); asks = [text]; return; }        // (features/presence/catchup.js)
+    let li = L.localIntent(text) || (J.workers && J.workers.asks && J.workers.asks(text) ? { helpers: true } : null);
+    // ("you can remove it", said of a thing he has just told them of, is about that thing and not about his page)
+    if (li && J.catchUpLive && J.catchUpLive() && ((li.display === 'hide' && /\b(?:remove|clear|get rid of|take away|dismiss)\b/i.test(text) && !/\b(?:screen|page|card|display|window|tab|orb)\b/i.test(text))
+      || /^\W*(?:(?:ok|okay|and|yes)\W+)?(?:next|next one|what'?s next|continue|carry on|skip|skip it|skip that)(?: please)?\W*$/i.test(text))) li = null;           // ("next" is the next thing, not the next song)
     if (li) { passed(); J.runLocal(li, text, !!opts.trigger); return; }
     // he talked over Assistant: stop that line of thought and answer what he said, knowing where he was cut off
     if (opts.barge) {

@@ -322,7 +322,9 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   three days (sender, subject, first words; of what looks private only that it is there, codes not at all), the calendar with its `TODO:`
   entries, his own records and what abilities hand over (`"catchup": [{ "run": ["tool.py", "--catchup"] }]`: a line each, or a line of JSON with
   `id`, `kind`, `text`, `more`, `image`, `minor`, or `home`, `away`, `time` for a match). What was told is kept as keys in `state/marks/caught-up.json`,
-  never the text of a mail, and only once it was really handed over. The mind gets one note and tells one thing a turn.
+  never the text of a mail, and only once it was really handed over. The mind gets one note and tells one thing a turn; when they say nothing to it the next one
+  comes by itself, six at most. It learns: what they say they want told is a line in `rules.md`, and what they did with each thing told
+  (`self/tracking/catch-up.jsonl`) is read by the nightly review, with what they ask and look at most days.
 - **Coming home to him.** Three moments are prepared from his own records, with no model and nothing looked up
   (`app/features/presence/homecoming.py`), so that the mind only has to say them well. Back after three hours or more: what
   his routines found and whether you were told, what is waiting for you (mail with a reply drafted, a question, a

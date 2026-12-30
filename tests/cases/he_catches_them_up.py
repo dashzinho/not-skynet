@@ -10,7 +10,9 @@ const root = process.argv[1], P = require(path.join(root, 'app/core/engine/setti
 // (the waits in it pass quickly here; the clock is ours)
 const real = setTimeout; let skew = 0; const now0 = Date.now; Date.now = () => now0() + skew;
 global.setTimeout = (f, ms, ...a) => { const t = real(() => { skew += ms || 0; f(...a); }, Math.min(ms || 0, ms >= 9000 ? 700 : 3)); return t; };
+const tick = setInterval; global.setInterval = (f, ms, ...a) => tick(f, 5, ...a);          // (what is looked at every second)
 let own = [], tools = [];
+const quietly = async () => { for (let i = 0; i < 14; i++) { skew += 4000; await new Promise((r) => real(r, 12)); } };
 cp.execFile = (exe, args, o, cb) => { const back = /homecoming/.test(args[0]); real(() => cb && cb(null, back ? JSON.stringify({ text: ['AWAY: about 4 hours.', ...own, 'STATE: a long day.'].join('\n') }) : tools.map((x) => JSON.stringify(x)).join('\n')), 5); };
 P.firstName = () => 'Sam';
 function world(o = {}) {
@@ -22,7 +24,7 @@ function world(o = {}) {
     log: (m) => c.logs.push(m), on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, a) => (hs[e] || []).forEach((f) => f(a)), tell: (ev) => (hs.harness || []).forEach((f) => f(ev)), say: (t) => { c.said.push(t); return true; }, isSpeaking: () => false, isMuted: () => false,
     sessionUp: () => true, sessionReady: () => true, offer: () => {}, showNow: (n, h) => c.pages.push(h), screenSeen: () => true, abilities: { catchup: () => [{ ability: 'games', run: ['x.py'] }] },
     incoming: { get: async (w) => (o.dead ? new Promise(() => {}) : { ok: true, data: w === 'inbox' ? c.mail : c.events }) }, ear: {}, tts: {}, browserExists: () => true, harnessDescribe: () => 'x',
-    sendRequest: (t) => { c.notes.push(t); if (!o.lost) { J.emit('request', { raw: t, text: t }); if (!o.dumb) J.emit('reply', { text: 'x' }); J.emit('turn:end'); } } };
+    sendRequest: (t) => { if (/^\[They said nothing/.test(t)) { c.go = (c.go || 0) + 1; J.emit('request', { raw: t, text: t }); if (c.go <= (o.more || 0)) J.emit('reply', { text: `Thing ${c.go}.` }); J.emit('turn:end'); return; } c.notes.push(t); if (!o.lost) { J.emit('request', { raw: t, text: t }); if (!o.dumb) J.emit('reply', { text: o.line || 'x' }); J.emit('turn:end'); } } };
   require(path.join(root, 'app/features/presence/presence.js'))(J); require(path.join(root, 'app/features/presence/catchup.js'))(J);
   J.homecoming.sayHealth = () => false;
   return c;
@@ -40,6 +42,13 @@ const m = (id, subject, more) => ({ id, at: Date.now() - 3600e3, from: 'Harbour 
   c.events = [{ id: 'ev1', summary: 'TODO: Pick up the parcel', start: { date: day(0) } }, { id: 'ev2', summary: 'TODO: With Robin', start: { date: day(0) }, attendees: [{}] }, { id: 'ev3', summary: 'DONE: Old one', start: { date: day(0) } }];
   own = ['WAITING (a mission): the trip to Porto Nova', 'COMING: Thu 14:00 dentist; Thu 19:00 choir'];
   tools = [{ id: 'g1', kind: 'FOOTBALL', text: '20:45 Fulham v Burnley', home: 'Fulham', away: 'Burnley', time: '20:45' }, { id: 'n1', kind: 'NEWS', text: 'A <b>bridge</b> opened', image: 'https://pictures.example/a.jpg', minor: true }];
+  let d = null;
+  const say = async (then, o = {}) => { fresh(); d = world({ more: 5, line: 'The dentist moved you.' }); d.mail = c.mail; const was = d.J.sendRequest; let once = true; if (o.away) d.J.present = () => false;
+    d.J.sendRequest = (t) => { was(t); if (once) { once = false; then(d.J); } }; d.J.catchUp('called'); await rest(30); await quietly(); return d.go || 0; };
+  const heard = (t, reply) => (J) => { J.emit('heard:passed', t); if (reply) { J.emit('request', { raw: `[They cut you off] ${t}` }); J.emit('reply', { text: reply }); J.emit('turn:end'); } };
+  // (three parts, side by side: each waits for a clock of its own)
+  const part = process.argv[2]; if (part !== '1') own = [];
+  if (part === '1') {
   out.took = c.J.catchUp('called'); out.at = c.said.slice(); out.twice = [c.J.catchUp('back', 300, true), c.J.catchUp('called')]; await rest();
   out.first = { said: c.said, notes: c.notes.length, note: c.notes[0], page: c.pages[0], logs: c.logs.join('\n') };
   out.outside = P.readJson(P.data('outside.json'), []).map((x) => x.what);
@@ -47,7 +56,7 @@ const m = (id, subject, more) => ({ id, at: Date.now() - 3600e3, from: 'Harbour 
   // a little later: he is simply there
   hours(0.2); out.soon = c.J.catchUp('called');
   // hours later, after a restart, nothing new: the hello and not a word more
-  hours(4); let d = world(); d.mail = c.mail; d.events = c.events; own = ['WAITING (a mission): the trip to Porto Nova', 'COMING: Thu 19:00 choir']; d.J.catchUp('called'); await rest();
+  hours(4); d = world(); d.mail = c.mail; d.events = c.events; own = ['WAITING (a mission): the trip to Porto Nova', 'COMING: Thu 19:00 choir']; d.J.catchUp('called'); await rest();
   out.nothing = { said: d.said.slice(), notes: d.notes.length, pages: d.pages.length };
   // hours later again, one new mail: that alone
   hours(3); d.mail = [m('m3', 'The Kestrel is back in stock'), ...c.mail]; d.said.length = 0; d.J.catchUp('called'); await rest();
@@ -96,18 +105,52 @@ const m = (id, subject, more) => ({ id, at: Date.now() - 3600e3, from: 'Harbour 
   // the same thing went wrong again, days later: that is news
   own = ['COULD NOT (Backup): the disk was not connected.']; fresh(); d = world(); d.J.catchUp('called'); await rest(20); hours(26); d.J.catchUp('called'); await rest(20); out.twiceWrong = d.notes.length; own = [];
   P.firstName = () => ''; d = world(); out.stranger = d.J.catchUp('called');
+  }
+  if (part === '2') {
+  // they say nothing: the next one comes, until nothing is left; after a question, or once they thank him, it does not
+  fresh(); d = world({ more: 3 }); d.mail = c.mail; d.J.catchUp('called'); await rest(30); await quietly(); out.goesOn = [d.go, d.J.catchUpLive()];
+  out.learnt = fs.readFileSync(P.data('tracking', 'catch-up.jsonl'), 'utf8').trim().split('\n').slice(-1).map((l) => JSON.parse(l))[0];
+  fresh(); d = world({ more: 3, line: 'Your parcel was collected. Was that you?' }); d.mail = c.mail; d.J.catchUp('called'); await rest(30); await quietly(); out.asked = d.go || 0;
+  fresh(); d = world({ more: 3 }); d.mail = c.mail; const was = d.J.sendRequest; d.J.sendRequest = (t) => { was(t); if (!/said nothing/.test(t)) { d.J.emit('request', { raw: 'ok thanks' }); d.J.emit('reply', { text: 'Sure.' }); d.J.emit('turn:end'); } }; d.J.catchUp('called'); await rest(30); await quietly(); out.thanked = d.go || 0;
+  // his own words end it or keep it going, also where no request follows; his voice stopped, or nobody there: nothing more by itself
+  out.ends = [await say(heard('Thanks.')), await say(heard('Thank you, that is all for now', 'Sure.')), await say(heard('Play some jazz', 'Playing some jazz.')), await say((J) => J.emit('voice:hushed')), await say(() => {}, { away: true })];
+  out.keeps = [await say(heard('The two lamps are here, you can delete those', 'Both are off your list.')), await say(heard('What is the score?', 'One nil.')), await say((J) => { J.emit('request', { raw: '[a helper is done]', quiet: true }); J.emit('reply', { text: 'The report is ready.', quiet: true }); J.emit('turn:end'); })].map((n) => n > 0);
+  }
+  if (part === '3') {
+  // called off while he still looks: nothing comes, and the light does not stay on
+  const early = async (how) => { fresh(); d = world({ more: 2 }); d.mail = c.mail; const lit = []; d.J.send = (m) => { if (m.t === 'think') lit.push(m.on); }; d.J.catchUp('called'); d.J.catchUpTakes('How are you?'); how(d.J); await rest(); return [d.notes.length, lit.at(-1)]; };
+  out.early = [await early((J) => J.emit('cancelled')), await early((J) => J.emit('heard:passed', 'Enough')), await early((J) => J.emit('heard:passed', 'Good night'))];
+  // a noise over his voice, and he takes it up again; "that is all" ends it, "that's all right, go on" and "tell me more about that" do not
+  out.noise = await say((J) => { J.emit('voice:hushed'); setTimeout(() => J.emit('barge:false'), 15); }) > 0;
+  out.said = [await say(heard('That is all.', 'Fine.')), await say(heard("That's all right, go on", 'Good.')), await say(heard('Can you tell me more about that?', 'It is at four.')), await say(heard('Yes, book it', 'Booked.'))].map((n) => n > 0);
+  // answered by the app itself, no turn of his: it does not come back hours later
+  fresh(); d = world({ more: 5, line: 'The dentist moved you.' }); d.mail = c.mail; { const was = d.J.sendRequest; let once = true; d.J.sendRequest = (t) => { was(t); if (once) { once = false; d.J.emit('heard:passed', 'What time is it?'); } }; } d.J.catchUp('called'); await rest(30); await quietly(); skew += 2 * 3600e3; await rest(30); d.J.emit('request', { raw: 'How tall is that hill?' }); d.J.emit('reply', { text: 'Very.' }); d.J.emit('turn:end'); await quietly(); out.later = d.go || 0;
+  // "how are you" in the same breath is answered with it; with nothing new it still gets its answer
+  fresh(); d = world(); d.mail = c.mail; d.J.catchUp('called'); d.J.emit('heard:passed', 'How are you?'); const took = d.J.catchUpTakes('How are you?'), other = d.J.catchUpTakes('Play the choir'); await rest(); out.small = [took, other, d.notes.length, /They said "How are you\?"/.test(d.notes[0])];
+  const had2 = tools; tools = [];
+  fresh(); d = world(); d.J.catchUp('called'); d.J.catchUpTakes("What's up?"); await rest(); out.smallNone = d.notes;
+  // a to-do of next week is no news, and is there for a word of theirs to settle
+  fresh(); d = world(); d.mail = c.mail; d.events = [{ id: 'far', summary: 'TODO: Collect the lamp, last day', start: { date: day(9) } }]; d.J.catchUp('called'); await rest(); out.far = [/for later[^\n]*event far/.test(d.notes[0]), /To do/.test(d.pages[0])];
+  fresh(); d = world(); d.events = [{ id: 'far', summary: 'TODO: Collect the lamp, last day', start: { date: day(9) } }]; d.J.catchUp('called'); await rest(); out.farAlone = d.notes.length; tools = had2;
+  }
   console.log(JSON.stringify(out)); process.exit(0);
 })();
 """
 
 
 def run(check):
-    home = tempfile.mkdtemp(prefix="assistant-catchup-")
-    r = subprocess.run(["node", "-e", JS, ROOT], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=120, env={**os.environ, "NOTSKYNET_HOME": home})
-    try:
-        o = json.loads(r.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        check("the catch-up ran", False, (r.stderr or r.stdout)[-900:]); return
+    ps = [subprocess.Popen(["node", "-e", JS, ROOT, n], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                           env={**os.environ, "NOTSKYNET_HOME": tempfile.mkdtemp(prefix="assistant-catchup-")}) for n in "123"]
+    o = {}
+    for p in ps:
+        try:
+            said = p.communicate(timeout=120)[0]
+        except subprocess.TimeoutExpired:
+            p.kill(); said = p.communicate()[0]
+        try:
+            o.update(json.loads(said.strip().splitlines()[-1]))
+        except (ValueError, IndexError):
+            check("the catch-up ran", False, said[-900:]); return
     f, note, page = o["first"], o["first"]["note"] or "", o["first"]["page"] or ""
     check("called for the first time today he says hello at once, by name, and once however they are noticed", o["took"] is True and len(o["at"]) == 1 and o["at"][0] in ("Hi Sam.", "Morning Sam.", "Evening Sam.") and f["said"] == o["at"] and o["twice"] == [True, False] and f["notes"] == 1, str([o["at"], f["said"], o["twice"]]))
     check("his mind gets it all in one note, to be told one thing a turn, the hello being said", note.startswith("[They have just called you after a while") and "ONE thing now" in note and "never two at once, never a list" in note and "said hello already" in note, note[:300])
@@ -115,7 +158,7 @@ def run(check):
     check("...never an entry with other people on it, nor one that is done", "ev2" not in note and "ev3" not in note, "")
     check("the matches and the news of the day are in it", "FOOTBALL: 20:45 Fulham v Burnley" in note and "NEWS: A" in note, note[-400:])
     check("a subject cannot write a line of the app's own", not any(x.startswith("BRAIN (") for x in note.splitlines()), note[-900:])
-    check("the turn counts as one that read what others wrote", o["outside"] == ["the catch-up: mail and news"], str(o["outside"]))
+    check("the turn counts as one that read what others wrote", set(o["outside"]) == {"the catch-up: mail and news"}, str(o["outside"]))
     check("all of it is on one page: mail, to-dos, the match, the news with its picture, marked as the words of others", page.startswith("<!--assistant-inert-->") and "Harbour Post" in page and "Pick up the parcel" in page and 'data-home="Fulham"' in page and 'src="https://pictures.example/a.jpg"' in page and "<b>bridge" not in page, page)
     check("nothing of a mail is in the log or in what he keeps of it", "parcel" not in f["logs"].lower() and "parcel can" not in o["kept"].lower() and "Harbour" not in o["kept"], f["logs"])
     check("called again soon he is simply there", o["soon"] is False, "")
@@ -141,8 +184,28 @@ def run(check):
     check("\"stop\", \"good night\" and thanks bring no news", o["words"] == [0] * 7, str(o["words"]))
     check("stopped before its first word, it is told the next time", o["stopped"] is False, "")
     check("what went wrong a second time is told a second time", o["twiceWrong"] == 2, str(o["twiceWrong"]))
+    check("they say nothing to it: the next thing comes by itself, until nothing is left", o["goesOn"] == [4, False], str(o["goesOn"]))
+    check("...what he told and what they did then is kept for his review", o["learnt"]["told"] == "Thing 3." and o["learnt"]["then"] == "(nothing)", str(o["learnt"]))
+    check("thanks, an order for something else, his voice stopped, nobody at the PC: nothing more by itself", o["ends"] == [0, 0, 0, 0, 0], str(o["ends"]))
+    check("an answer or a question about it, or another turn in between, does not end it", o["keeps"] == [True, True, True], str(o["keeps"]))
+    check("called off while he still looks: nothing comes and the light goes out", o["early"] == [[0, False]] * 3, str(o["early"]))
+    check("a noise over his voice does not end it", o["noise"] is True, str(o["noise"]))
+    check("\"that is all\" ends it; \"that's all right, go on\", \"tell me more about that\" and \"book it\" do not", o["said"] == [False, True, True, True], str(o["said"]))
+    check("what ended with the app's own answer does not come back hours later", o["later"] == 0, str(o["later"]))
+    check("...a question waits longer and is then left open; once they thank him nothing comes", o["asked"] > 0 and o["thanked"] == 0, str([o["asked"], o["thanked"]]))
+    check("\"how are you\" with his name is answered with what is new; a request is not taken for it", o["small"] == [True, False, 1, True], str(o["small"]))
+    check("...and with nothing new it still gets its answer", o["smallNone"] == ["What's up?"], str(o["smallNone"]))
+    check("a to-do of next week is there for a word of theirs to settle, and is no news", o["far"] == [True, False] and o["farAlone"] == 0, str([o["far"], o["farAlone"]]))
+    intents(check)
     accounts(check)
     no_yes_for_something_else(check)
+
+
+# "It was done on Monday, clear it" is an answer about the thing, "remove it from the screen" is about his page
+def intents(check):
+    js = "const L=require(process.argv[1]+'/app/core/mind/intents.js');console.log(JSON.stringify(['Yes, it was me, just clear it.','That one is done, clear it','Remove it','You can close it now','That is fine, clear the screen'].map((t)=>{const x=L.localIntent(t);return !!(x&&x.display==='hide')})))"
+    r = subprocess.run(["node", "-e", js, ROOT], capture_output=True, text=True, encoding="utf-8", timeout=60, env={**os.environ, "NOTSKYNET_HOME": tempfile.mkdtemp()})
+    check("an answer that ends in \"clear it\" does not hide the page; \"remove it\" alone still does", r.stdout.strip() == "[false,false,true,true,true]", (r.stdout + r.stderr)[-400:])
 
 
 # what comes in, as the account gives it: names, a code, something private

@@ -42,6 +42,7 @@ What his routines and his work with you leave behind, all in `~/not-skynet-brain
 | `self/tracking/admin.json` | Your paperwork: what is due, when, how much, how it is paid (never a card or account number) |
 | `self/tracking/desk.json` | Decisions waiting for you, with what he would do; answered ones for a month |
 | `self/tracking/trust.json` | Your answers to "shall I ...?", counted by kind, and what you told him to simply do |
+| `self/tracking/catch-up.jsonl` | The last 300 things he told you when you came back, in his words (they may come from a mail), and the first words you said to each |
 | `self/tracking/week.json` | The week's plan |
 | `state/logs/unattended.jsonl` | The last words of each scheduled run (up to 400 characters: this can be a summary of a mail) |
 | `state/marks/inbox-needs.json` | Mail that needs your answer: who wrote, what they ask, and the reply he drafted, until it is dealt with |

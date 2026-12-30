@@ -129,6 +129,8 @@ function closeIntent(t) {
   if (/\b(?:first|second|third|last|other|previous|next|[a-z0-9-]+\.[a-z]{2,6}|amazon|google|gmail|wikipedia)\s+(?:\w+\s+)?tabs?\b/.test(t)) return false;
   // Out of a cart, a list, a calendar: something of theirs, not his page. ("Remove it from the screen" is the page.)
   if (/\b(?:remove|clear|take|get rid of)\b/.test(t) && /\b(?:from|out of)\b(?!\s+(?:(?:the|your|my|this|that)\s+)?(?:(?:\w+\s+)?(?:screens?|display|monitor|stage|view|window|way|sight)|left|right|here|there|before|earlier)\b)/.test(t)) return false;
+  // An answer first, and then "remove it": the thing that was asked about. (An answer like that hid the page.)
+  if (/\b(?:was|is|'s|were) (?:me|mine|done|fine|sorted|nothing)\b[^.!?;,]*[.!?;,]\W*.*\b(?:remove|clear|dismiss|get rid of|take away)\b/.test(t) && !/\b(?:screen|page|display|window|orb)\b/.test(t)) return false;
   if (/\band (?:then )?(?:do|give|read|go|start|continue|carry on|get|bring)\b/.test(t)) return false;
   return CLOSE_TARGET.test(t) || /^(?:close|hide)(?: (?:it|that|this))?(?: now| please| for me)*$/.test(t)
     || /\b(?:go|get|come) back to (?:the |just the |your )?orb\b|^back to (?:the )?orb\b/.test(t);

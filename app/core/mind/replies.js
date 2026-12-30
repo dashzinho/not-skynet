@@ -60,7 +60,7 @@ module.exports = function replies(J) {
   J.on('request', (r) => {
     const t = String((r && (r.raw || r.text)) || '');
     if (!(J.s.turnOpen && unasked)) carry = [];               // (a report still being written keeps its list)
-    catching = /^\[They have just (?:come back|called you)/.test(t) || (catching && Date.now() - catchAt < 5 * 60e3 && L.wordsOf(t) <= 6 && BACK.test(t) && !/\?|\b(?:in full|in detail|read|show|open|play|find|compare)\b/i.test(t));
+    catching = /^\[They (?:have just (?:come back|called you)|said nothing to that)/.test(t) || (catching && Date.now() - catchAt < 5 * 60e3 && L.wordsOf(t) <= 6 && BACK.test(t) && !/\?|\b(?:in full|in detail|read|show|open|play|find|compare)\b/i.test(t));
     if (catching) catchAt = Date.now();
   });
   // The words said so far in this reply, whatever block they came in: they count against the length its answer may

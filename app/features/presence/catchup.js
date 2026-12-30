@@ -35,19 +35,21 @@ function keyOf(line, now = new Date()) {
   return s.replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
-// the to-dos of their calendar that are open and theirs alone, today or before: { id, text, day }
+// the to-dos of their calendar that are open and theirs alone: { id, text, day, later }. later: its day is still to come, so it is no news,
+// but a mail or a word of theirs may settle it ("the lamp is here": its to-do stands on its last day)
 function todos(events, now = new Date()) {
-  const end = today(new Date(now.getTime() + 5 * 3600e3)), from = today(new Date(now.getTime() + 5 * 3600e3 - 14 * 864e5));
+  const end = today(new Date(now.getTime() + 5 * 3600e3)), from = today(new Date(now.getTime() + 5 * 3600e3 - 14 * 864e5)), ahead = today(new Date(now.getTime() + 5 * 3600e3 + 21 * 864e5));
   return (events || []).filter((e) => e && e.id && e.status !== 'cancelled' && /^\s*TODO:/i.test(e.summary || '') && !(e.attendees || []).length)
     .map((e) => ({ id: String(e.id).replace(/[^\w@.-]/g, ''), text: clean(String(e.summary).replace(/^\s*TODO:\s*/i, ''), 120), day: String((e.start || {}).date || (e.start || {}).dateTime || '').slice(0, 10) }))
-    .filter((e) => e.text && e.day && e.day <= end && e.day >= from).slice(0, 12);
+    .filter((e) => e.text && e.day && e.day <= ahead && e.day >= from).sort((a, b) => (a.day < b.day ? -1 : 1))
+    .filter((e, i, all) => e.day <= end || all.findIndex((x) => x.text === e.text) === i).slice(0, 25).map((e) => ({ ...e, later: e.day > end }));      // (of one that repeats, the nearest)
 }
 
 module.exports = function catchup(J) {
   const L = J.L, FILE = J.P.data('caught-up.json'), HC = path.join(J.P.PRESENCE, 'homecoming.py');
   const state = () => { const v = J.P.readObject(FILE); return v && typeof v === 'object' ? v : {}; };
   // spokeAt: their last words; before: the ones before those ("wake up" is itself a word of theirs, and no reason to think they were there)
-  let going = false, spokeAt = lastWords(), before = 0, sent = null, out = null, answered = false, stopped = false, wants = 0, owed = 0, ready = '', up = null;
+  let how0 = '', going = false, spokeAt = lastWords(), before = 0, sent = null, out = null, answered = false, stopped = false, wants = 0, owed = 0, small = '', smallAt = 0, halted = 0, live = null, ready = '', up = null;
   // (over a restart: from the record of what was said)
   function lastWords() {
     for (const d of [0, 1]) {
@@ -72,6 +74,66 @@ module.exports = function catchup(J) {
   }
   const NO_REQUEST = /^\W*(?:(?:ok|okay|alright|right|no|yes|cool|great|perfect|thanks|thank you|never ?mind|not now|later|stop|wait|enough|be quiet)\b[\s,.!]*)+(?:(?:that'?s|that is|it'?s) (?:all|it|fine|ok|okay|enough)\W*)?$/i;
   const { GOODBYE } = require('../ears/ear');
+  // ---- it goes on by itself ----
+  // (He told one thing, they had nothing to say to it, and that was all they ever heard.)
+  // live: he is going through it with them. After a line that asked nothing and that they left standing, the next one comes.
+  const GO = '[They said nothing to that, and are still there: the catch-up goes on. The next thing worth hearing from the facts you were given, in passing, THEIR RULES about it first, in at most two short sentences and nothing under them; the one news story most worth knowing comes last. If the last thing they said was a request for something else, or nothing is left: write only a dash.]';
+  const GO_Q = '[They said nothing to that: your question is left open. Change nothing for it and do not ask it again; the catch-up goes on with the next thing worth hearing from the facts you were given, THEIR RULES about it first, in at most two short sentences and nothing under them. Nothing left: write only a dash.]';
+  const MOST_TURNS = 6, ENDS = /\b(?:thanks|thank you|that(?:'?s| is| will be|'ll be) (?:all|it|enough)(?! right)|enough|stop|not now|later|shut up|be quiet)\b/i;
+  // What he told and what they did with it, for his nightly review (the self-improve skill): it learns from it what they want to hear
+  const LEARNT = J.P.data('tracking', 'catch-up.jsonl');
+  function learnt(then) {
+    if (!live || !live.told) return;
+    const line = JSON.stringify({ at: new Date().toISOString(), told: live.told.slice(0, 200), then: then.slice(0, 120) }); live.told = '';
+    try {
+      let was = []; try { was = fs.readFileSync(LEARNT, 'utf8').trim().split('\n').filter(Boolean); } catch {}
+      fs.mkdirSync(path.dirname(LEARNT), { recursive: true }); fs.writeFileSync(LEARNT, [...was.slice(-299), line].join('\n') + '\n');
+    } catch (e) { J.log(`catch-up: what they made of it could not be kept (${e.code || e.message})`); }
+  }
+  const pause = setInterval(() => {
+    if (live && !live.line && !J.s.turnOpen && !J.s.thinking && Date.now() - live.at > 3 * MIN) live = null;       // (answered by the app itself: over, not waiting for hours)
+    if (!live || !live.line) return;
+    if (Date.now() - live.at > 3 * MIN || busy() || (J.present && !J.present())) { learnt('(nothing)'); live = null; return; }
+    const asked = /\?["')\]]*\s*$/.test(live.line);
+    if (spokeAt > live.at || live.n >= MOST_TURNS || !free()) return;
+    if (Date.now() - Math.max(live.at, J.speechEndedAt ? J.speechEndedAt() : 0) < (asked ? 15e3 : 3500) || !noted(J.P, 'the catch-up: mail and news')) return;
+    learnt('(nothing)'); live.n++; live.line = ''; live.at = Date.now(); live.mine = true;
+    J.log(`catch-up: it goes on (${live.n})`);
+    J.s.lastSubmit = Date.now();
+    J.sendRequest(asked ? GO_Q : GO, { noWait: true });
+  }, TRY);
+  if (pause.unref) pause.unref();
+  // Their own words, as they said them (a cut-in reaches his mind wrapped in a note of the app's, and a bare "thanks" not at all).
+  // An answer to what he told keeps it going; thanks, or an order for something else, ends it: the page has the rest
+  const ORDER = /^\W*(?:(?:hey|ok|okay|yeah|yes|no|and|so|now|please|by the way)\b\W*)*(?:(?:can|could|would|will) you|i want you to|let'?s|play|open|show|put|turn|set|start|search|look|find|call|send|write|text|remind|dock|launch|switch|mute|pause|book|buy|order|read)\b/i;
+  const ITS = /\b(?:remove|tick|delete|cancel|mark|clear|keep|leave|tell|read|show|open|send|book|order)\b.{0,12}\b(?:it|that|them|those|both|this|more)\b/i;
+  const dropSmall = () => { if (small) { small = ''; if (J.send) J.send({ t: 'think', on: false }); } };
+  function words(said) {
+    const t = String(said || '');
+    // (while he still looks: "enough" or "good night" calls it off, and any other word takes the place of the "how are you" he holds)
+    if (going && t && !SMALL.test(t)) { dropSmall(); if (ENDS.test(t) || GOODBYE.test(t)) halted = Date.now(); }
+    if (!live || !t) return;
+    learnt(t);
+    if (ENDS.test(t) || GOODBYE.test(t) || (ORDER.test(t) && !ITS.test(t))) { live = null; return; }
+    Object.assign(live, { mine: true, hushed: false, line: '', last: '', heard: false });
+  }
+  J.on('heard:passed', words);
+  J.on('request', (r) => { const t = String((r && r.raw) || ''); if (r && !r.quiet && t && !/^\s*\[/.test(t)) { words(t); small = ''; } });
+  J.on('cancelled', () => { learnt('(stopped him)'); live = null; dropSmall(); halted = Date.now(); });
+  // (it was only a noise: he takes his sentence up again, and the catch-up with it)
+  J.on('barge:false', () => { if (live && live.hushed) { live.hushed = false; live.line = live.told || ''; } });
+  // ("enough", "wait": only his voice is stopped, and no request follows; then nothing more comes by itself)
+  J.on('voice:hushed', () => { if (live) { live.line = ''; live.hushed = true; } });
+  // "How are you?" in the same breath as his name: the answer is what he has to tell, not small talk now and the news later
+  const SMALL = /^\W*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|yo)\b[\s,.!]*)?(?:(?:how are you|how(?:'s| is) it going|what'?s (?:up|new|going on)|how(?:'s| is) everything|(?:is there |do you have )?(?:anything|something) new|any(?:thing| news)|what did i miss|did i miss (?:anything|something)|i'?m (?:back|home|here))(?: (?:doing|today|for me|then))*)?\W*$/i;
+  J.catchUpTakes = (text) => {
+    if (!(going && how0 === 'called') || !SMALL.test(text)) return false;
+    if (small) return true;                                       // (asked again while he looks: one answer)
+    small = String(text).slice(0, 120); smallAt = Date.now(); if (J.send) J.send({ t: 'think', on: true }); J.log('catch-up: their first words are answered with it'); return true;
+  };
+  J.catchUpLive = () => !!live && Date.now() - live.at < 3 * MIN;
+  // how long he listens after his voice when he asked nothing: short, while there is more to tell
+  J.listenFor = () => (going || J.catchUpLive() ? 4 : 0);
   J.on('request', (r) => {
     const t = String((r && r.raw) || '');
     if (!r || r.quiet || /^\s*\[/.test(t) || !wants) return;
@@ -145,7 +207,7 @@ module.exports = function catchup(J) {
   }
   // is there anything to say? The news of the world is told with the first of the day, or beside something else. (Whether a mail was
   // read says nothing: a routine of theirs marks it so. All 14 of three days stood as read.)
-  const worth = (f) => !!(f.facts.length || f.mail.length || f.extra.some((e) => !e.minor || f.first) || (f.first && f.todos.some((t) => !t.told)));
+  const worth = (f) => !!(f.facts.length || f.mail.length || f.extra.some((e) => !e.minor || f.first) || (f.first && f.todos.some((t) => !t.told && !t.later)));
 
   // ---- the page: everything, once; he talks about one thing of it ----
   function page(f) {
@@ -154,7 +216,7 @@ module.exports = function catchup(J) {
     const said = f.facts.filter((l) => !/^(?:BRAIN|HEALTH)\b/.test(l)).map((l) => l.replace(/^\s*[A-Z][A-Z ]+(?:\s*\([^)]*\))?:\s*/, ''));
     box('For you', said.length ? `<ul>${said.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '');
     box('New mail', f.mail.length ? `<table>${f.mail.map((m) => `<tr><td><b>${esc(m.from)}</b><br>${esc(m.subject || 'A private one')}</td><td class="num muted">${esc(day(m.at))}</td></tr>`).join('')}</table>` : '');
-    const open = f.todos.filter((t) => !t.told);
+    const open = f.todos.filter((t) => !t.told && !t.later);
     box('To do', open.length ? `<ul>${open.map((t) => `<li>${esc(t.text)}</li>`).join('')}</ul>` : '');
     const games = f.extra.filter((e) => e.home && e.away), news = f.extra.filter((e) => e.minor && !games.includes(e)), rest = f.extra.filter((e) => !games.includes(e) && !news.includes(e));
     box('Today', rest.length ? `<ul>${rest.map((e) => `<li>${esc(e.text)}</li>`).join('')}</ul>` : '');
@@ -168,7 +230,7 @@ module.exports = function catchup(J) {
     const out = [...f.facts];
     for (const m of f.mail.slice(0, 8)) out.push(`MAIL (${new Date(m.at).toString().slice(0, 21)}) from ${m.from}: ${m.subject ? `${m.subject}. ${m.snippet}` : 'a private one, say only that it is there'}`);
     if (f.mail.length > 8) out.push(`MAIL: and ${f.mail.length - 8} more.`);
-    for (const t of f.todos) out.push(`OPEN TO-DO (${t.told ? 'told already, here only in case a mail settles it; ' : ''}event ${t.id}, ${t.day}): ${t.text}`);
+    for (const t of f.todos) out.push(`OPEN TO-DO (${t.later ? 'for later, here only in case a mail or their words settle it; ' : t.told ? 'told already, here only in case a mail or their words settle it; ' : ''}event ${t.id}, ${t.day}): ${t.text}`);
     for (const e of f.extra.slice(0, 10)) out.push(`${e.kind || 'ALSO TODAY'}: ${e.text}`);
     return [...out, ...f.stands].join('\n');
   }
@@ -178,8 +240,9 @@ module.exports = function catchup(J) {
   const free = () => J.sessionUp() && (!J.sessionReady || J.sessionReady()) && !J.s.thinking && !J.s.turnOpen && !J.isSpeaking() && J.s.earState === 'standby' && !asking() && !busy() && !(J.idleMode && J.idleMode.told && J.idleMode.told());
   const wait = (tries = TRIES) => new Promise((res) => {
     const look = (n) => {
-      if (free() && Date.now() - spokeAt > 12e3) { res(true); return; }
-      if (n <= 0) { res(false); return; }
+      if (halted >= going) { res(false); return; }
+      if (free() && (small || Date.now() - spokeAt > 5e3)) { res(true); return; }
+      if (n <= 0 || (small && Date.now() - smallAt > 20e3)) { res(false); return; }
       const t = setTimeout(() => look(n - 1), TRY); if (t.unref) t.unref();
     };
     look(tries);
@@ -192,14 +255,14 @@ module.exports = function catchup(J) {
   // (told is what his mind has really worked through: a note that was dropped, or that it failed on, is told the next time)
   // (one they stopped or talked over before its first word reached nobody either)
   J.on('request', (r) => {
-    if (sent && r && r.raw === sent.note) { out = sent.f; sent = null; answered = stopped = false; } else if (out && !answered && r && !r.quiet) { out = null; ready = ''; }
+    if (sent && r && r.raw === sent.note) { out = sent.f; sent = null; answered = stopped = false; live = { n: 0, at: Date.now(), last: '', line: '', heard: false, mine: true }; } else if (out && !answered && r && !r.quiet) { out = null; ready = ''; }
   });
-  const failed = () => { sent = out = null; ready = ''; };
+  const failed = () => { sent = out = live = null; ready = ''; };
   J.on('harness', (ev) => {
     if (ev.k === 'text' && ev.final && (ev.err || /^\s*API Error/i.test(String(ev.text || '')))) failed();
     // a to-do he has closed goes from the page too
     if (ev.k === 'tool' && up && /update_event$/.test(ev.name || '') && Date.now() - up.at < 15 * MIN) {
-      const said = JSON.stringify(ev.input || {}), left = up.f.todos.filter((t) => t.told || !(/DONE:/.test(said) && said.includes(t.id)));
+      const said = JSON.stringify(ev.input || {}), left = up.f.todos.filter((t) => t.told || t.later || !(/DONE:/.test(said) && said.includes(t.id)));
       if (left.length < up.f.todos.length) { up.f = { ...up.f, todos: left }; J.showNow('catch-up.html', page(up.f)); }
     }
   });
@@ -207,8 +270,12 @@ module.exports = function catchup(J) {
 
   // the page comes up as he begins to speak; when he finds nothing worth a word, neither comes
   // (a moment later: when the reply is the app's own line that his mind failed, ready is gone by then)
-  J.on('reply', () => { if (out) answered = true; if (ready) setImmediate(() => { if (ready) { show(ready); ready = ''; } }); });
+  J.on('reply', (r) => { if (live && live.mine && r) { live.heard = true; live.last = `${live.last || ''} ${r.text || ''}`.slice(-400); } if (out) answered = true; if (ready) setImmediate(() => { if (ready) { show(ready); ready = ''; } }); });
   J.on('turn:end', () => {
+    // (a turn with nothing said had nothing left)
+    // (another turn in between, a helper's report or a routine's, leaves it where it was)
+    if (live && !live.mine) live.at = Date.now();
+    else if (live && live.heard) { const line = live.last.trim(); Object.assign(live, { line: live.hushed ? '' : line, told: line, last: '', heard: false, mine: false, at: Date.now() }); } else live = null;
     if (out && !answered && stopped) { out = null; J.log('catch-up: stopped before a word of it, it waits for the next time'); }
     if (out) { const f = out; out = null; mark(f); if (J.keptTold) J.keptTold(f.facts.join('\n')); }
     setImmediate(() => { ready = ''; });
@@ -223,7 +290,7 @@ module.exports = function catchup(J) {
   function catchUp(how, awayMin = 0, firstToday = false) {
     if (going) return how === 'back';                              // (he is at it: called again, he answers as ever)
     if (!due(how, awayMin) || asking() || busy()) return false;     // (a game, a film, a call: it stays due, for the next time)
-    going = true; owed = wants = 0;
+    going = Date.now(); owed = wants = 0; how0 = how; live = null;
     const from = Date.now(), first = state().day !== today();
     if (how === 'called') { J.say(greeted() ? L.pickFresh(['Yes?', "I'm here."]) : hello(first), { now: true, part: true }); J.s.helloAt = from; }
     if (J.nudger) J.nudger.lastNudge = from;
@@ -241,7 +308,8 @@ module.exports = function catchup(J) {
       if (!await wait()) { J.log('catch-up: no free moment, it waits for the next time'); return; }
       if (!noted(J.P, 'the catch-up: mail and news')) { J.log('catch-up: it could not be marked as read from outside, so it was not sent'); return; }
       const said = how === 'called' ? 'said' : spokeAt > from || how === 'after' ? 'late' : '';
-      const note = J.homecoming.note(awayMin, facts(f), said, seen());
+      const note = J.homecoming.note(awayMin, facts(f), said, seen(), small);
+      small = '';
       sent = { note, f }; ready = seen() ? f : '';
       if (!said) J.s.helloAt = Date.now();
       if (J.nudger) J.nudger.lastNudge = Date.now();
@@ -249,7 +317,13 @@ module.exports = function catchup(J) {
       if (/^(?:STILL )?WAITING \([^(]*on their desk|^ALSO: desk /m.test(note)) require('child_process').execFile(J.P.PY, [path.join(J.P.MIND, 'desk.py'), 'later'], { windowsHide: true, timeout: 10000 }, () => {});
       if (how !== 'back') J.s.lastSubmit = Date.now();              // (they talk with him: he listens on for their answer)
       J.sendRequest(note, { noWait: true });
-    })().catch((e) => J.log(`catch-up: ${String(e && e.message).slice(0, 160)}`)).finally(() => { going = false; });
+    })().catch((e) => J.log(`catch-up: ${String(e && e.message).slice(0, 160)}`)).finally(() => {
+      going = false;
+      if (small) {
+        const t = small, fresh = Date.now() - smallAt < 25e3 && !busy() && !(J.idleMode && J.idleMode.told && J.idleMode.told()); small = '';
+        if (fresh) J.sendRequest(t); else if (J.send) J.send({ t: 'think', on: false });
+      }          // (nothing new, or no moment for it: their words still get their answer)
+    });
     return true;
   }
   J.catchUp = catchUp;
