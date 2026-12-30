@@ -2,7 +2,8 @@
 said aloud while the same line was being typed to the phone; and the watch was checked for a day after the match had
 ended, to end with "it did not happen". Now the newest state takes the place of the older one, a line on its way to the
 phone is not said as well (and not lost when it does not get there), and a repeating watch ends when its command says
-so (--done), or without a word. All made up."""
+so (--done), or without a word. Results that piled up are not all read out either: the newest two are said, all of them are
+shown, and the others are still there when they ask. All made up."""
 import json, os, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -34,6 +35,22 @@ const line = (name, say, more) => ({ name, say, kind: 'command', repeat: true, .
   // away, and it changes every half a minute: the phone still hears of it
   w = world(); w.here = false; for (let i = 0; i < 20; i++) { w.tick(line('the price', `Price ${i}.`)); mock.timers.tick(30e3); w.sent.forEach((s) => s.ok(true)); await soon(); }
   out.fast = w.sent.length;
+  // six results of four watches at once: two said and a count, all on one page, the four not said still theirs to ask for
+  const six = (over) => { const w = world(); w.pages = []; w.J.showNow = (n, h) => w.pages.push([n, h]); w.J.screenSeen = () => true; Object.assign(w.J, over); w.muted = true;
+    w.tick(line('Reds v Blues', 'Reds one nil.'), line('Oslo v Bergen', 'Oslo two nil.'), line('scans', 'a.pdf is there.', { kind: 'file-appears' }), line('scans', 'b <b>.pdf is there.', { kind: 'file-appears' }));
+    w.tick(line('the bell', 'Somebody rang.', { repeat: undefined }), line('the oven', 'The oven is warm', { repeat: undefined })); return w; };
+  w = six(); w.J.announce('Drink water', 'reminder', { phone: true }); w.tick(line('the door', 'Shall I open the door?')); w.muted = false; w.tick(); w.tick();
+  out.pile = [w.said, w.pages.length, (w.pages[0][1].match(/<li>/g) || []).length, /^<!--assistant-inert-->/.test(w.pages[0][1]) && w.pages[0][1].includes('b &lt;b&gt;.pdf'), w.J.watch.pending(), w.J.watch.left(), w.J.watch.left(true).length];
+  mock.timers.tick(20 * 60e3);
+  { const J = { ...w.J }; require(path.join(root, 'app/features/presence/watch.js'))(J); out.restarted = [J.watch.left(), J.watch.left(true).length]; }     // (a restart does not bring them up either)
+  out.asked = [w.J.watch.take(true), w.J.watch.left(true).length];
+  w = six(); w.muted = false; w.tick(); mock.timers.tick(25 * 3600e3); out.nextDay = w.J.watch.left(true).length;
+  // a word in passing does not make them news again; a plain question does
+  { const w = six(), on = {}; w.J.on = (e, f) => { (on[e] = on[e] || []).push(f); }; w.J.route = () => {}; w.J.L = { ...require(path.join(root, 'app/core/engine/run/local.js')), ...w.J.L }; require(path.join(root, 'app/core/mind/tray.js'))(w.J); w.muted = false; w.tick();
+    const ask = (text) => { (on['request:compose'] || []).forEach((f) => f({ text, prefix: [] })); return [w.J.tray.list().length, w.J.watch.left(true).length]; };
+    out.passing = [ask('Is the parcel still waiting at the post office?'), ask('What else is there?')]; }
+  w = six({ screenSeen: () => false }); w.muted = false; w.tick(); out.unseen = [w.said.length, w.pages.length];
+  w = six(); w.J.watch.take(true); w.said.length = 0; w.tick(line('Reds v Blues', 'Two nil.'), line('the bell', 'Somebody rang.'), line('the oven', 'The oven is warm.')); w.muted = false; w.tick(); out.three = [w.said.length, w.pages.length];
   console.log(JSON.stringify(out)); process.exit(0);
 })().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack || e).slice(0, 700) })); process.exit(0); });
 """
@@ -56,6 +73,13 @@ def run(check):
         check("...and is said after all when the note did not go through, or broke", all("One nil." in o[k][3] and "One nil." not in o[k][1] for k in ("refused", "breaks")), str((o["refused"], o["breaks"])))
 
         check("a state that changes every half a minute reaches the phone of somebody who is away", o["fast"] >= 5, str(o["fast"]))
+
+        check("six results at once: the newest two are said with a count, all six are on one page, and what is no watch's, or asks something, is said as ever",
+              o["pile"][0] == ["Somebody rang. The oven is warm. And 4 more, on your screen.", "Drink water", "Shall I open the door?"] and o["pile"][1:4] == [1, 6, True], str(o["pile"]))
+        check("...the four not said do not come up again by themselves, after a restart either, and are told, with their time, when they ask",
+              o["pile"][4:] == [[], [], 4] and o["restarted"] == [[], 4] and len(o["asked"][0]) == 4 and o["asked"][0][0].startswith("At 14:") and o["asked"][1] == 0 and o["nextDay"] == 0, str((o["pile"][4:], o["restarted"], o["asked"], o["nextDay"])))
+        check("...a request that only holds the word waiting does not bring them back, one that asks what else there is does", o["passing"] == [[0, 4], [1, 0]], str(o["passing"]))
+        check("...with no screen to see, or three of them, each is said", o["unseen"] == [6, 0] and o["three"] == [3, 0], str((o["unseen"], o["three"])))
 
         tool = os.path.join(ROOT, "app", "features", "presence", "watch.py")
         py = lambda *a: subprocess.run([sys.executable, tool, *a], capture_output=True, text=True, env=env, encoding="utf-8", timeout=60)

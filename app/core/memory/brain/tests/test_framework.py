@@ -1421,6 +1421,31 @@ class Second(Framework):
         self.assertIn("She buys the cabin in Norway from her sister", store.pages()["cabin"].body)
         self.assertEqual(len(checks.load()), 2)
 
+    def test_the_news_of_a_day_corrects_a_page_and_how_an_ai_is_to_work(self):
+        self.page("topics/shows.md", "topic", "Series they watch", "Shows", "- Is at episode 3 of the series Harbour Lights. (2026-01-04)")
+        long = "- Asks every Sunday which episode of the series Harbour Lights is next, but not when Robin is there, not after ten, never twice on one day, and always with the title of the episode first. (2026-01-04)"
+        self.page("systems/helper.md", "system", "How the helper works", "Helper", f"- Says each Sunday that episode 3 of the series Harbour Lights is next. (2026-01-04)\n{long}")
+        words, asked = "I have seen episode 5 of the series Harbour Lights now.", []
+        def ask(system, text):
+            if system != feed.ELSEWHERE:
+                return {"log": [{"line": "Has seen episode 5 of the series Harbour Lights.", "quote": words}]}
+            asked.append(text)
+            at = {line.partition("] ")[2]: int(line[1:line.index("]")]) for line in text.partition("STANDS")[2].splitlines() if line.startswith("[")}
+            return {"untrue": [{"line": n, "by": 1, "now": "Is at episode 5 of the series Harbour Lights." if "Is at" in t else "Says each Sunday what comes after episode 5 of the series Harbour Lights."} for t, n in at.items() if "episode 3" in t]}
+        feed.learn("my-ai", [{"who": "person", "text": "Go on.", "at": time.time()}, {"who": "ai", "text": words, "at": time.time()}], ask=ask)
+        self.assertEqual(asked, [])             # (an AI said it: nothing is even asked)
+        self.assertIn("Is at episode 3", store.pages()["shows"].body)
+        self.second = lambda system, text: {n: "beside" if "Says each Sunday" in what else "says" for n, what in re.findall(r"(?m)^(\d+)\. (.*)", text.partition("THE STATEMENTS")[2])}
+        feed.learn("my-ai", [{"who": "person", "text": words, "at": time.time()}], ask=ask)
+        self.assertNotIn("not after ten", asked[0])
+        self.assertIn("Is at episode 5", store.pages()["shows"].body)
+        self.assertIn(long, store.pages()["helper"].body)
+        self.assertIn("episode 3", store.pages()["helper"].body)        # (the second reading: both can hold)
+        self.second = agrees
+        feed.learn("my-ai", [{"who": "person", "text": words, "at": time.time() + 1}], ask=ask)
+        self.assertIn("- Says each Sunday what comes after episode 5 of the series Harbour Lights.", store.pages()["helper"].body)
+        self.assertIn(long, store.pages()["helper"].body)
+
     def test_a_question_goes_only_with_the_line_it_was_about(self):
         asked = [{"q": "What is the dog called?", "expect": ["Rex"]}, {"q": "Who is the vet?", "expect": "Rex"}, {"q": "Which town?", "expect": ["Bergen", "the town of Oslo"]}]
         self.assertEqual(checks.after(asked, "The dog is called Rex.", "The dog is called Max."), asked[1:])

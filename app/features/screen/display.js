@@ -849,6 +849,8 @@ module.exports = function display(J) {
     pageTitle: (id) => { const p = pages.find((x) => x.id === id) || history.find((x) => x.id === id); return p ? p.title : ''; },
     pageNarrated: (id) => narrated(id),
     pageUp,
+    // a page put up now would be seen: they are at the PC, nothing covers the screen, and there is a place for it
+    screenSeen: () => (J.present ? J.present() : true) && !J.L.busyNow() && (J.hasMain() || popupsOn()),
     takeHeldAlone: () => { if (!heldAlone || !held.length) return []; const h = held; held = []; heldAlone = false; return h; },
     holdPages: (ids) => { const add = (ids || []).filter((id) => pages.find((p) => p.id === id)); if (!add.length) return []; early = null; /* (the page an earlier answer showed early is not this report's: its own page was "kept back") */ if (heldAlone && held.length && J.tray) { const h = held.filter((x) => !add.includes(x)); held = []; if (h.length) J.tray.addPages(h); /* (a page waiting for somebody to explain it is not this one's: it is queued) */ } held = held.filter((x) => !add.includes(x)).concat(add); heldAt = Date.now(); heldAlone = false; return add; },
     presentPage: (id, opts) => { if (!pages.find((p) => p.id === id)) return showInWindow(id); present(id, false, opts || {}); J.send({ t: 'display', pages, history, show: J.hasMain() || !card ? id : null }); return true; },

@@ -459,16 +459,16 @@ def find_words(ask):
 
 
 def due(pages, state, today=None):
-    """The pages to look at: what changed since the last time, the longest first, then those on which a line has grown old
-    since, and last those that did not work. (The first pages of a new brain say nothing yet, so there is nothing to look
-    for in them.)"""
+    """The pages to look at: what changed since the last time, those with the most to put in order first (what an AI looked up
+    is not touched, so it does not count), then those on which a line has grown old since, and last those that did not work.
+    (The first pages of a new brain say nothing yet, so there is nothing to look for in them.)"""
     today, fits = today or date.today(), []
     for p in pages.values():
         # (a page that only holds a list the program keeps has nothing to put in order)
         if p.type not in ("document", "log") and p.id != "what-to-keep" and p.front.get("from") != ["the start"] and (p.id not in store.LISTS or points(p)):
             day = was_seen(p, state)
             if day is None or day < today.isoformat() and ripe(p, day, today):
-                fits.append((state["failed"].get(p.id, 0), day is not None, -len(p.body), p))
+                fits.append((state["failed"].get(p.id, 0), day is not None, -sum(len(q.text) for q in points(p)), p))
     return [p for *_, p in sorted(fits, key=lambda x: x[:3])]
 
 

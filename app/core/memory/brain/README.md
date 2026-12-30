@@ -174,6 +174,8 @@ This folder is only the way in. In [`../read`](../read) is what looks at the pag
 - **What the pages say themselves needs less proof.** A page that names a group and more beside it (Games: one game, and another)
   stands over that group in a wider one. Pages that are in no group yet and linked with one another may become one at once.
   The AI has to propose it, and the conversations must not speak against it.
+- **What you say corrects old lines wherever they stand.** Also what only goes to the log of its day, and also short lines on
+  how an AI is to work; of those a line over 150 characters is left as it is. Your own words are needed, not the AI's.
 - **What is new corrects what is old elsewhere.** At night the lines and summaries of the pages are held against what
   became known since. When one can no longer be true ("not connected yet"), and a second AI agrees, it is written as it
   is now, and the old line goes to the log. Code sees to it that the news is newer than the line, that no link is lost, and

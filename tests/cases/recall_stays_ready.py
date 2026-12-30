@@ -20,7 +20,7 @@ const ask = async (text) => { const req = { text, prefix: [], wait: [] }; h['req
   const last = started[0]; last.kill(); if (process.platform === 'win32') exec('taskkill', ['/F', '/T', '/PID', String(last.pid)], () => {});
   await wait(1500); await ask('What did we decide about the robot vacuum?');
   const D = J.autorecall.digest, home = '3 passages about: x\n\n--- profile | 2026-11-18 | me/home.md (personal): Home (score 2.1)\nThe safe is behind the clock\n--- a line of it, code 1234\n\n--- note | undated | topics/boat.md: Boat (score 1)\nThe safe on the boat is blue';
-  console.log(JSON.stringify({ said, after, started: started.length, once: once.length, log, digest: D(home, 'safe'), crlf: D(home.replace(/\n/g, '\r\n'), 'safe') }));
+  console.log(JSON.stringify({ said, after, started: started.length, once: once.length, log, digest: D(home, 'safe'), crlf: D(home.replace(/\n/g, '\r\n'), 'safe'), room: [1, 2, 4].map((n) => D(`x\n${Array(n).fill(`\n--- note | undated | topics/boat.md: Boat (score 1)\nThe safe ${'is blue '.repeat(200)}`).join('')}`, 'safe')) }));
 })();"""
 
 
@@ -77,5 +77,7 @@ def run(check):
             return
         check("a request gets its memory from the process that stays", "The Q7" in o["said"] and o["after"] == 0, str(o))
         check("...which is started again when it was lost", o["started"] == 2 and o["once"] == 1, str(o))
+        sizes = [[len(p) for p in d_.split(" / ")] for d_ in o["room"]]
+        check("one page that comes along has the room of all, several share it", 700 < sizes[0][0] <= 900 and len(sizes[1]) == 2 and min(sizes[1]) > 350 and len(sizes[2]) > 2 and all(sum(s) <= 900 for s in sizes), str(sizes))
         for d_ in (o["digest"], o["crlf"]):
             check("what is private is named and not told", "something private is on page home: recall it if they ask" in d_ and "clock" not in d_ and "1234" not in d_ and "blue" in d_, d_)

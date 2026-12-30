@@ -184,12 +184,25 @@ def run(check):
         # (30 Dec 2026: what was over the cap was cut without a word of which pages it was, and they are in no other list)
         long = {"me/bikes.md": ("", "Every bike they had"), "me/teeth.md": ("personal: true\n", "The dentist in spring"), "me/tools.md": ("", "What is in the shed")}
         for rel, (more, summary) in long.items():
-            write(brain, rel, f"---\ntype: me\nsummary: {summary}.\n{more}---\n# Page\n" + "- A line about it. (2026-01-04)\n" * (900 if "bikes" in rel else 3))
+            write(brain, rel, f"---\ntype: me\nsummary: {summary}.\n{more}---\n# Page\n" + "- A line about it. (2026-01-04)\n" * (1300 if "bikes" in rel else 3))
         cut = re.search(r"(?m)^\[The last \d+ characters of it are not here: .*\]$", app().get("prompt", ""))
         check("a profile over its cap names the pages that are not whole there, a personal one by name only",
               cut and cut[0].endswith("Not whole here: me/bikes.md: Every bike they had.; me/home.md (personal); me/teeth.md (personal); me/tools.md: What is in the shed.]"), cut[0] if cut else "no line")
         for rel in long:
             os.remove(os.path.join(brain, *rel.split("/")))
+        # (its page about the assistant grows: only its first sections stand before the pages about them)
+        was = open(os.path.join(brain, "systems", "assistant.md"), encoding="utf-8").read()
+        write(brain, "systems/assistant.md", "---\ntype: system\nsummary: How the assistant works.\n---\n# Assistant\n" + "".join(f"## {h}\n" + f"- {h} line of it. (2026-01-04)\n" * 110 for h in ("Manner", "Voice", "Screen", "Games")) + "- Never reads a mail aloud while Robin is in the room. (2026-01-09)\n")
+        for n in range(1, 6):
+            write(brain, f"me/page{n}.md", f"---\ntype: me\nsummary: Side {n}.\n---\n# Side {n}\n" + "- What they like about it. (2026-01-04)\n" * 110 + f"- The end of side {n}.\n")
+        prompt = app().get("prompt", "")
+        cut = re.search(r"(?m)^\[The last \d+ characters of it are not here: .*\]$", prompt)
+        check("a long page about the assistant leaves room for every page about them: its first sections and its newest line stand before them, the rest comes last and is named",
+              cut and cut[0].endswith("Not whole here: systems/assistant.md: How the assistant works.]") and all(f"The end of side {n}." in prompt for n in range(1, 6))
+              and -1 < prompt.find("- Manner line") < prompt.find("while Robin is in the room") < prompt.find("# Side 1") < prompt.find("# Assistant (the rest of it)\n## Voice"), (cut[0] if cut else "no line") + str([prompt.find(x) for x in ("- Manner line", "while Robin", "# Side 1", "# Assistant (the rest")]))
+        for n in range(1, 6):
+            os.remove(os.path.join(brain, "me", f"page{n}.md"))
+        write(brain, "systems/assistant.md", was)
         scrubbed = tool("", code_="import notskynet_paths, scrub; print(bool(scrub.findings('mail from Ingrid')), bool(scrub.findings('she said yes')))")
         check("the names of the people there are known to the scrub, and only the names", scrubbed.split() == ["True", "False"], scrubbed)
         write(brain, "people/friends.md", "# Friends\n\n- Went sailing with Solveig, Tormod and the others. (2026-01-04)\n- Kjell plays chess. (2026-01-04)\n")

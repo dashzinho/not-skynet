@@ -97,6 +97,18 @@ function factHeavy(text) {
 const PAGE_WORDS = 50;
 const limitFor = (userText, page, unasked) => (unasked ? 30 : WANTS_LONG.test(userText || '') ? Infinity : ROUTINE.test(asKnown(userText || '')) ? 30 : page ? PAGE_WORDS : 75);
 const wordsOf = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
+// A text in lines (a list, a report without full stops) as sentences: a line that starts anew is one, whatever it ends on
+function lineSentences(text) {
+  return String(text || '').split(/\s*\n+(?!\s*[a-z])/).flatMap((x) => sentences(x.replace(/^\s*(?:[-*#>\u2022]+|\d+[.)])\s+/, '').replace(/\s+/g, ' ').replace(/([^.!?:;,"')\]])\s*$/, '$1.'))).filter((x) => /[\p{L}\p{N}]/u.test(x));
+}
+// Words that wait for something from them, with or without a question mark: what holds one is never left unsaid (mind/tray.js,
+// mind/workers.js). Wide on purpose: a harmless report said whole costs less than a request nobody heard.
+const ASKS_THEM = new RegExp(["\\?",
+  "\\b(?:unless|if|until|once|when|before|as soon as) you(?:['\u2019](?:re|ve|d)| are| have| would)? (?:say|said|tell|told|want|agree|approve|like|prefer|confirm|happy|ok|okay|fine|ready|decide|choose|rather|object|give|answer)(?:d|ed)?\\b",
+  "\\b(?:let me know|tell me|just say|your call|up to you|approv(?:e|al)|permission|otherwise I|(?:unless|until) I hear)\\b",
+  "\\byour (?:yes|no|ok|okay|go-ahead|word|decision|choice|answer|reply)\\b", "\\b(?:ok|okay|yes|go-ahead|word|answer|decision) from you\\b",
+  "\\byou(?:['\u2019]ll| will| still)? (?:have to|need to|must|should|can) (?:decide|choose|pick|confirm|say|sign)\\b",
+  "\\b(?:say|give me|need|wait(?:ing|s)? for) (?:yes|no|the word|your|a yes|you)\\b"].join('|'), 'i');
 // The limit is the reply's, not each text block's (15 Dec 2026, a week of 333 spoken replies: what he said before
 // his answer, "let me look at ..." between tools, was never counted, and 28 replies went past 75 words although the
 // answer itself was within the limit in 14 of them). opts.used: the words already said in this reply; they are taken
@@ -192,4 +204,4 @@ function dateWords(d) {
   return `${day}, the ${n}${suf} of ${mon}.`;
 }
 
-module.exports = { RUNNING_SAY, AWAKE, ack, pickFresh, stockPhrases, pace, sentences, factHeavy, shorten, fits, wordsOf, timeWords, dateWords };
+module.exports = { BAD_NEWS, CAUTION, ASKS_THEM, RUNNING_SAY, AWAKE, ack, pickFresh, stockPhrases, pace, sentences, lineSentences, factHeavy, shorten, fits, wordsOf, timeWords, dateWords };

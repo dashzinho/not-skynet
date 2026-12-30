@@ -43,7 +43,8 @@ const JOURNAL_DAYS = 2;            // journal entries carried into a new session
 const JOURNAL_CHARS = 1200;        // the end of each
 // 23 Dec 2026: 9,000 was both what the tidy keeps the profile under (memory/record/health.py) and where it was cut. It went over
 // on eight days of December, 10,465 at most, and what was cut was its end, the newest standing rules, until the next tidy.
-const PROFILE_MAX = require('../../engine/settings/paths').SHARED ? 24000 : 14000;         // characters of profile carried (about 3,500 tokens)
+const PROFILE_MAX = require('../../engine/settings/paths').SHARED ? 36000 : 14000;         // characters of profile carried (about 9,000 tokens, or 3,500)
+const SELF_FIRST = 5000, SELF_LAST = 2000;        // of a long page about the assistant itself, its start and its newest lines: before the pages about them
 const NOT_NOTES = new Set(['raw', 'skills', 'abilities', 'proposals', 'journal', 'days', '.git']);
 const NOT_NOTE_FILES = new Set(['instructions.md', 'BRAIN.md', 'profile.md', 'rework-plan.md', noteindex.FILE]);
 // 14 Dec 2026: of the 18 "notes" a session was told it keeps, 6 were bookkeeping, and the nightly self-review's file
@@ -166,8 +167,9 @@ module.exports = function brain(J) {
   const slash = P.fwd;
   // The brain's map. A brain of its own writes its own
   const writeIndex = () => { if (!P.SHARED) noteindex.write(P.BRAIN, notes()); };
-  // The profile, whole: a file, or the pages about him in a brain of its own (first how he wants to be worked with and
-  // what he wants of this assistant, then the rest), each without its front matter
+  // The profile, whole: a file, or the pages about him in a brain of its own (first how he wants to be worked with and the
+  // first sections and the newest lines of what he wants of this assistant, then all pages about him, and the middle of
+  // that one last: it grows, and pushed what is known about him past the cut), each without its front matter
   function profilePages() {
     if (!P.SHARED) return [{ f: P.PROFILE, text: read(P.PROFILE) }];
     let names = []; try { names = fs.readdirSync(P.PROFILE).filter((f) => f.endsWith('.md')).sort(); } catch {}
@@ -176,16 +178,26 @@ module.exports = function brain(J) {
       const personal = /^personal:\s*true/m.test(front);
       return { f, personal, text: personal ? body.trim().replace(/^# .*/, (h) => `${h.trim()} (personal: only when asked)`) : body.trim() };
     };
-    return [...first.filter((f) => names.includes(f)).map((f) => path.join(P.PROFILE, f)), ...P.selfPages(), ...names.filter((f) => !first.includes(f)).map((f) => path.join(P.PROFILE, f))]
-      .map(page).filter((p) => p.text);
+    const mine = (some) => some.map((f) => page(path.join(P.PROFILE, f))), self = P.selfPages().map(page), rest = [];
+    for (const p of self) {
+      if (p.text.length <= SELF_FIRST + SELF_LAST) continue;
+      let at = p.text.lastIndexOf('\n## ', SELF_FIRST);
+      if (at < SELF_FIRST / 2) at = p.text.lastIndexOf('\n', SELF_FIRST);       // (one long section: by its lines)
+      if (at <= 0) continue;
+      // (a new wish is written at the end of the page: at the very end here, it was the first thing cut)
+      const last = p.text.length - SELF_LAST, to = last + Math.max(0, p.text.slice(last).search(/\n(?=[-*#])/));
+      rest.push({ ...p, text: `${p.text.split('\n')[0]} (the rest of it)\n${p.text.slice(at, to).trim()}` });
+      p.text = `${p.text.slice(0, at).trim()}\n\n## The newest of it\n${p.text.slice(to).trim()}`;
+    }
+    return [...mine(first.filter((f) => names.includes(f))), ...self, ...mine(names.filter((f) => !first.includes(f))), ...rest].filter((p) => p.text);
   }
   // The pages that end past the cut, by name: they are in no other list he has, so he could not know they are there.
   function cutPages(pages, at) {
     let end = -2;
-    return pages.filter((p) => (end += 2 + p.text.length) > at).map(({ f, personal }) => {
+    return [...new Set(pages.filter((p) => (end += 2 + p.text.length) > at).map(({ f, personal }) => {
       const { summary } = noteindex.parse(read(f));
       return `${slash(path.relative(P.KNOWLEDGE, f))}${personal ? ' (personal)' : summary ? `: ${summary}` : ''}`;
-    }).join('; ');
+    }))].join('; ');
   }
   // The journal, as a session carries it: the same words wherever it stands (his instructions, or the first thing a
   // session is handed, openingBlock below).

@@ -3,6 +3,8 @@
 //   a request for the mind, once a day, when Assistant is idle and he is not in a game or a call (it waits up to two
 //   hours for that), sent like a spoken request, marked as scheduled:
 //     {"name": "Cart check", "at": "18:40", "days": "daily", "prompt": "Run your cart-watch skill. Only speak if something is cheaper."}
+//   "within": minutes it may wait instead of the two hours. The review of himself waits 18 hours unless it says so: a
+//   night the PC was off or a game stood open is caught up the same day, once they have left the PC alone, never twice.
 //
 //   an action at an exact time, run by Assistant himself with no model, whatever else is going on (idle, busy, a game,
 //   no session), within "within" minutes of its time (default 30) and never after:
@@ -44,7 +46,10 @@ function read(file) {
 }
 const valid = (e) => !!(e && e.name && /^\d{1,2}:\d{2}$/.test(e.at || ''));
 const isExact = (e) => Array.isArray(e.run) && e.run.length > 0;
-const withinOf = (e) => (isExact(e) ? Math.max(1, Math.min(720, Number(e.within) || 30)) : 120);
+const WAIT = 120, REVIEW_WAIT = 18 * 60;      // minutes a request for the mind may wait; the review: until the evening, before the brain's own reading
+const withinOf = (e) => (isExact(e) ? Math.max(1, Math.min(720, Number(e.within) || 30))
+  : Math.max(1, Math.min(REVIEW_WAIT, Number(e.within) || (SIDE.isReview(e.name, e.prompt) ? REVIEW_WAIT : WAIT))));
+const QUIET_MS = 10 * 60e3;                   // a review caught up by day: no key, no mouse and no word to him for this long
 // is the entry due on this calendar day (a Date at any time of that day)
 function onDay(e, day) {
   // (an entry with an end: "until": "2026-12-14" runs on that day for the last time. 11 Dec 2026: the date was
@@ -211,6 +216,18 @@ module.exports = function schedule(J) {
       next();
     });
   }
+  // A review caught up by day: only when the PC was left alone for a while, nothing is full screen (a film in a
+  // browser too, which busyNow lets pass) and nobody has spoken to him. idle.txt (presence/activity.py) is written
+  // anew every few seconds: an old one is from before the PC slept, and says nothing about who just woke it.
+  const leftAlone = () => {
+    if (J.idleMode && J.idleMode.lastActive && Date.now() - J.idleMode.lastActive() < QUIET_MS) return false;
+    try {
+      const f = J.P.data('idle.txt');
+      if (Date.now() - fs.statSync(f).mtimeMs > 60e3 || !(parseFloat(fs.readFileSync(f, 'utf8')) * 1000 >= QUIET_MS)) return false;
+    } catch { return false; }
+    const a = J.L.recentActivity ? J.L.recentActivity(1)[0] : null;
+    return !a || !!(!a.mic && (!a.fs || /^explorer$/i.test(a.app || '')));
+  };
   function tick() {
     const [list, bad] = read(FILE);
     if (bad) {
@@ -270,6 +287,11 @@ module.exports = function schedule(J) {
         if (e.prompt && limited()) {                             // the mind's usage limit is reached: put off, not marked as run
           if (!put) { const kept = defer(state, k, e.name, o.start); changed = true; J.log(`schedule: "${e.name}" at ${e.at} ${kept ? 'put off: the usage limit is reached' : 'left out: the usage limit is reached and a later run of it already waits'}`); }
           continue;
+        }
+        if (e.prompt && !e.on && SIDE.isReview(e.name, e.prompt)) {
+          // (once a day, also when its time was changed after it ran)
+          if (!put && state['#last'] && localDay(new Date(state['#last'][e.name] || 0)) === localDay(now)) { state[k] = 'run'; changed = true; J.log(`schedule: "${e.name}" at ${e.at} left out: it ran today already`); continue; }
+          if (t >= o.start + WAIT * 60e3 && !leftAlone()) continue;
         }
         // (a focus block holds what can wait; what they were told would happen at this hour does not wait for it)
         const busy = J.L.busyNow();
