@@ -82,16 +82,31 @@ module.exports = function prompt(J) {
         + (next ? `; the next that needs them: ${next.what}${next.amount ? ` (${next.amount})` : ''}${next.due ? ` on ${next.due}` : ''}.` : ', all paid by themselves.');
     } catch { return ''; }
   }
-  // His standing with them (brain/tracking/trust.json, kept by engine/guard/trust.py): the kinds of thing they said no to, or
-  // want to be asked about. With none, his instructions already say what is asked.
-  function standing() {
-    try {
-      const d = JSON.parse(fs.readFileSync(J.P.data('tracking', 'trust.json'), 'utf8').replace(/^\uFEFF/, ''));
-      const asks = Object.values((d && d.kinds) || {}).filter((v) => v && v.level === 'ask' && (v.set_at || v.no_at) && v.kind && v.area).map((v) => `${v.kind} (${v.area})`);
-      if (!asks.length) return '';
-      return `\n\nYOUR STANDING WITH THEM (trust.py)\nThey want to be asked before these: ${asks.slice(0, 20).join('; ')}. Beside them, and what SAFETY names, you ask nothing.`;
-    } catch { return ''; }
+  // What they want to be asked about first (tracking/trust.json: engine/guard/trust.py, and Settings, What it may do). With
+  // nothing on ask, his instructions already say what is asked.
+  const ROWS = { calendar: 'you change their calendar', mail: 'you sort their mail or write a draft in it', play: 'you put something on (music, a film, a match)' };
+  function asksFirst() {
+    const all = Object.values(ROWS).join('; '), f = J.P.data('tracking', 'trust.json');
+    try {                                     // (read as the guard reads it: missing is nothing, unreadable is all three)
+      if (!fs.existsSync(f)) return '';
+      const d = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return all;
+      const r = d.rows && typeof d.rows === 'object' && !Array.isArray(d.rows) ? d.rows : {};
+      return Object.keys(ROWS).filter((k) => k in r && r[k] !== 'act').map((k) => ROWS[k]).join('; ');
+    } catch { return all; }
   }
+  function standing() {
+    const asks = asksFirst();
+    return asks ? `\n\nASK FIRST (their list: trust.py)\nUnless they have just told you to, one short question before ${asks}. Beside that, and what SAFETY names, you ask nothing.` : '';
+  }
+  // (changed while a conversation runs, by voice or in Settings: said once with the next request, for the instructions are read at its start)
+  let told = asksFirst();
+  if (J.on) J.on('request:compose', (req) => {
+    const now = asksFirst();
+    if (now === told) return;
+    told = now;
+    req.prefix.push(`[Their list of what you ask first has changed (Settings, What it may do). ${now ? `From now on, unless they have just told you to, one short question before ${now}.` : 'Nothing stands on it any more: you do it, and say so after.'} It is no request: do not answer it.]`);
+  });
   // (15 Dec 2026: without the journal, which changes at every refresh of the session and made its instructions
   // miss the prompt cache each time: the session gets it with the first thing it is handed, memory/record/index.js
   // openingBlock, engine/plugs/harness.js. What is left changes when they change it: a goal, a paper, the profile, a note.)
@@ -101,6 +116,7 @@ module.exports = function prompt(J) {
     return city ? `\n\nWHERE THEY LIVE\n${city}. "Here", "near me" and a place to look in mean there, unless they say they are elsewhere.` : '';
   }
   function composePrompt(id, addendum = '') {
+    told = asksFirst();
     return base() + persona() + rules() + home() + goals() + paperwork() + standing() + (J.brain ? J.brain.promptBlock({ journal: false }) : '') + (addendum || '');
   }
   // A routine run beside the conversation (mind/side.js) gets the same instructions without what only matters
@@ -126,7 +142,7 @@ module.exports = function prompt(J) {
       + 'You are the helper your skills speak of: where a skill says to start a helper for this work, that helper is you. Do the work here and start no other for it; the PLACES above are yours.\n'
       + `- Nothing you write is spoken or shown. Your last message is the result: begin it with TELL: (then one or two sentences, said to ${w.him} as you would say them) only when it is worth ${w.his} attention now. `
       + `Begin it with NOTE: (then one sentence) when it can wait for a pause but must not be lost: a fact to keep, never a question and never something to do `
-      + `(something you were tracking has come to its end, or someone asked something of ${w.him}: say who, and what about). `
+      + `(something you were tracking has come to its end, something you put into their calendar or moved there, or someone asked something of ${w.him}: say who, and what about). `
       + 'If something the routine must read cannot be reached (a connector or tool is missing, not loaded, signed out or failing), never report that nothing is new: begin it with UNREACHABLE: and what could not be read. '
       + 'Otherwise end with one plain line of what you found and did: it is kept for "what did you do while I was out".\n'
       + '- You cannot ask and cannot be given a yes: nothing is sent, answered, paid, ordered, booked, cancelled or deleted in this run. Take it as far as that (a draft, the exact words on the desk with desk.py), so that their part is one yes later.\n'

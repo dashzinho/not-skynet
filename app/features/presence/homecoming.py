@@ -521,7 +521,7 @@ def close(n=None):
             continue
         if a.get("status") == "done" and a.get("closed", 0) >= start:
             r["plan_done"].append(one(a.get("what"), 100) + (f" ({one(a.get('result'), 80)})" if a.get("result") else ""))
-        elif a.get("status") in ("planned", "intended"):
+        elif a.get("status") == "planned":
             r["plan_open"].append(one(a.get("what"), 100))
     t = n.timestamp()
     for x in read(P.data("tracking", "threads.json"), []):
@@ -536,7 +536,9 @@ def close(n=None):
 
 
 # (a step of a job that asked for a yes: over with the job, and nothing to come back to hours later)
-GUARDS = re.compile(r"\W*Run a step that\b", re.I)
+GUARDS = re.compile(r"""\W*(?:Run\ a\ step\ that\b|Run\ a\ (?:script\ I\ can't|program\ that\ was\ downloaded)|Run\ .{1,60}(?:,\ just\ downloaded\ from|\ from\ (?:your\ Downloads|a\ temporary\ folder))\b
+    |Send\ [\w .+-]{1,60}\ to\ (?:a\ place\ I\ can't\ name|[\w-]+(?:\.[\w-]+)+(?:\ and\ others)?)(?:\?|,|\ and\ )|Open\ .{1,60}\ with\ something\ of\ yours\ in|Let\ other\ devices\ on\ your\ network|Push\ your\ work\ |Switch\ off\ (?:or\ change|a\ protection)|Add\ a\ user\ account,
+    |(?:Publish|Unpublish)\ (?:or\ change\ something|on\ GitHub:|.{1,50}\ online\ with)|Press\ something\ (?:on|in)\ |Type\ something\ and\ send|Wipe\ (?:drive|a\ disk|files)\b|Empty\ .{1,60}\ for\ good|Install,\ wipe)""", re.I | re.X)
 
 
 def close_text(r):

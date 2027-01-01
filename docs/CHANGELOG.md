@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.61.0
+
+- **What it may do: one list, in Settings.** Your calendar, sorting mail and drafts, and putting things on: each is "just does it" or "asks first". Change it there, or say "ask me first for that" and "stop asking me for that". The guard keeps to it where your calendar and mail are reached through a connector, and your routines do too. What writes to people, costs money, goes online, installs or deletes for good has no switch: it is asked once, unless you ordered exactly that. This takes the place of a hidden list in free words that only he looked at, and of "unless you say no".
+- What you chose yourself is decided. He does it at its time and says so, and does not tell you he will ask again.
+- The questions say what will happen, and to what: `Send report.pdf to example.org?` instead of "Run a step that would send data out?".
+- Closed on the way: a change to an entry with other people on it is asked about, for they are told of it; so are a public entry, and a mail rule a mail may have asked for. A draft is sent written out, so that you hear who gets what, and it cannot be changed after your yes.
+- Writing a program that mentions pressing a button is no longer taken for pressing one.
+
 ## 0.60.1
 
 - Connecting a service, after many talks with him about made-up ones. He first says what he would open and what your part is, and nothing opens before your yes; that yes opens exactly what he named. Looks at web sites take about half the time, those at every site he has learnt included.

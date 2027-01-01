@@ -6,7 +6,7 @@ The yes can be given now for later: he is asked once, in words, what goes out, t
 this keeps exactly that call (the tool and its input, to the letter) with its time. At that time the mind is asked to
 make that one call, and the lock lets through that call and nothing else, once, within three hours of its time.
 
-  mailtimer.py add --at "2026-12-05 15:30" --tool TOOL --input '{"draftId": "..."}' --what "the mail to Maria about the parcel"
+  mailtimer.py add --at "2026-12-05 15:30" --tool TOOL --input '{"to": ["..."], "subject": "...", "body": "..."}' --what "the mail to Maria about the parcel"
       only after their yes to the question just asked (it must name who it goes to); says NOT ADDED otherwise
   mailtimer.py list
   mailtimer.py cancel ID
@@ -98,6 +98,8 @@ def add(at, tool, inp, what, now=None, raw_dir=None):
     name = guard_io.tool_name(tool)
     if not re.search(r"(?:^|_)(?:send|reply|forward|respond|rsvp)(?:_|$)", name) or re.search(r"order|delete|trash", name):
         return False, "NOT ADDED: only something that is sent (a mail, an answer) can be timed."
+    if act._draft(name, inp):                # (it could be changed between their yes and its time)
+        return False, "NOT ADDED: a draft's number tells them neither who gets it nor what it says. Give the receiver, the subject and the whole text, and no draft's number."
     # (6 Dec 2026: "Shall I schedule it?", "Schedule it." was refused and he was asked a second time "in one go")
     ok, asked, words = consent.asked_then_yes("later", raw_dir=raw_dir, now=now, names=recipients(inp), also=consent.SCHEDULE_IT, mine=lambda key: "mailtimer" in key) if not act.hidden(name, inp) else (False, "", "")
     said_time, hour12 = when.strftime("%H:%M"), when.strftime("%I").lstrip("0")

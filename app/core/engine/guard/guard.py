@@ -711,11 +711,9 @@ try:
     # (1 Dec 2026: only app/ was trusted, so his own screenshot tool, which clears its old pictures, was "deleting
     # files outside his folders" and needed a yes each time he wanted to look.)
     # (only its code: tests/, venv/ and the rest of the folder are not behind the change gate the same way)
-    what = guard_code.risky(cmd, own=[*OWN, STATE], trusted=[os.path.join(P.ROOT, "app"), os.path.join(P.ROOT, "app", "features", "abilities")])
+    WHY += guard_code.reasons(cmd, own=[*OWN, STATE], trusted=[os.path.join(P.ROOT, "app"), os.path.join(P.ROOT, "app", "features", "abilities")])
 except Exception as e:
     unchecked("code", e)
-if what:
-    WHY.append(what)
 # their keys, and a script of his own that opens what is locked (Windows opens it for any program of theirs)
 if guard_code.opens_locked(cmd, trusted=[os.path.join(P.ROOT, "app")]):
     log(tool + "?", "LOCKED: " + cmd)
@@ -756,7 +754,7 @@ if WHY:
         cwd = str(d.get("cwd") or os.getcwd())
         acts = act.of([w for w in WHY if not w.startswith("screen: ")], cmd, cwd, tool == "PowerShell") + act.pressed(*FOUND)
         if not FOUND[0]:                # (a press that could not be read)
-            acts += [{"kind": "run", "target": "", "what": w[8:]} for w in WHY if w.startswith("screen: ")]
+            acts += [act.unread(w[8:], FOUND[1]) for w in WHY if w.startswith("screen: ")]
         how, words = consent.decide(consent.step_key(tool, cwd, cmd), acts, shown=shown(cmd), helper=HELPER, what=WHY[0].removeprefix("screen: ")[:80])
     except Exception as e:
         unchecked("yes", e)

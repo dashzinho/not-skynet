@@ -33,7 +33,8 @@ module.exports = function asks(J) {
     const acts = (Array.isArray(d.acts) ? d.acts : []).filter((a) => a && a.target), text = String(d.text), have = ` ${plain(text)} `;
     return [...new Set(acts.map((a) => a.kind))].every((kind) => {
       const of = [...new Set(acts.filter((a) => a.kind === kind).map((a) => String(a.target)))], more = Number((/\band (\d+) more\b/.exec(text) || [])[1] || 0);
-      const said = (t) => { const w = plain(nameOf(t)).split(' ').filter(Boolean); return !w.length || w.some((x) => have.includes(` ${x} `)) || have.includes(plain(nameOf(t)).slice(0, 20)) || have.includes(plain(t).slice(0, 20)); };
+      const tool = (t) => (kind === 'publish' && /^(?:gh|npm|docker|twine|vsce|cargo|vercel|netlify|firebase|wrangler)(?= )/.exec(t) || [''])[0].replace(/^gh$/, 'github');      // (a command line is said by its tool: act.py, _publishes)
+      const said = (t) => { if (tool(t) && have.includes(` ${tool(t)} `)) return true; const w = plain(nameOf(t)).split(' ').filter(Boolean); return !w.length || w.some((x) => have.includes(` ${x} `)) || have.includes(plain(nameOf(t)).slice(0, 20)) || have.includes(plain(t).slice(0, 20)); };
       if (VERB[kind] && kind !== 'send' && !of.every((t) => t.startsWith('screen:')) && !VERB[kind].test(text)) return false;
       return of.some((t, i) => new RegExp(`\\b${of.length - i} things, listed on my screen`).test(text)) || of.filter((t) => !said(t)).length <= more;
     });

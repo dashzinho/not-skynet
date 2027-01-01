@@ -460,7 +460,7 @@ function beyondIntent(t) {
   if (/^(?:what(?:'s| is) (?:my|the) plan for (?:the|this) week|(?:show me |show )?(?:my|the) week(?:'s)? plan|what(?:'s| is) my week plan|(?:show me |show )?(?:my|the) weekly plan|what did we plan(?: for (?:the|this) week)?)$/.test(t))
     return { run: [path.join(P.PRESENCE, 'weekplan.py'), 'show'], cat: 'done', speakOut: true, lines: 1, page: 'week.html' };
   if (/^(?:what do you do without asking(?: me)?|what are you allowed to do(?: on your own| without asking)?|(?:show me )?what you do without asking|what(?:'s| is) your standing(?: with me)?)$/.test(t))
-    return { run: [path.join(P.GUARD, 'trust.py'), 'list'], cat: 'done', speakOut: true, lines: 1, page: 'trust.html' };
+    return { run: [path.join(P.GUARD, 'trust.py'), 'list'], cat: 'done', speakOut: true, lines: 1 };
   if (/^(?:how much time (?:did|do|have) you (?:save|saved)(?: me)?(?: this week| today| so far)?|what (?:time )?did you save me(?: this week)?|where does my time go|(?:show me )?(?:the|my) time ledger|how much (?:free )?time (?:did|have) you (?:give|given) me(?: back)?(?: this week)?)$/.test(t))
     return { run: [path.join(P.PRESENCE, 'timeledger.py')], cat: 'done', speakOut: true, lines: 2, page: 'time.html' };
   if (/^(?:how fast (?:are you|do you answer|are your answers)|how (?:quick|quickly|slow) (?:are you|do you answer)|(?:what(?:'s| is) )?your (?:response|reaction|answer) time|how long do you take to answer)$/.test(t))

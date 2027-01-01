@@ -39,6 +39,7 @@ tool, inp = str(d.get("tool_name") or ""), d.get("tool_input") or {}
 if not tool.startswith("mcp__"):
     sys.exit(0)
 name = guard_io.tool_name(tool)
+name = re.sub(r"(^|_)(?:remove|cancel)(?=_(?:calendar_)?event)", r"\1delete", name)         # (an entry taken out, by another word)
 _GOES = bool(re.search(r"send|reply|forward|post|publish|share|respond|rsvp|invite|comment|delete|trash|remove|event|pay|purchase|buy|sell|book|checkout", name))
 # a worker started for a change to himself (mind/workers.js): its memory is open, so it reads nothing from outside
 if os.environ.get("NOTSKYNET_SELF") == "1" and os.environ.get("NOTSKYNET_WORKER"):
@@ -105,6 +106,17 @@ def unattended_may(tool, name, inp):
     return parts[0] in READS or bool(set(parts) & SEEN)
 
 
+# which row of their list this is (engine/guard/trust.py): a row they want to be asked about waits for their yes, unless they
+# have just told him to. A run nobody attends leaves it and says so
+ROW = ("calendar" if re.search(r"(?:^|_)(?:create|update|edit|patch|insert|add|move|change)_(?:\w+_)?events?$", name)
+       else "mail" if re.search(r"(?:^|_)(?:create|update)_draft$|(?:^|_)(?:label|unlabel|trash|untrash|archive|move|mark|unmark)_(?:\w+_)?(?:message|thread|mail|email)s?(?:_|$)|update_message_labels|_(?:message|thread)_label$", name) else "")
+sys.path.insert(0, P.GUARD)
+import trust  # noqa: E402
+ASKS = bool(ROW) and trust.rows()[ROW] == "ask"
+if ASKS and _UNATT:
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason":
+        f"They want to be asked before you {trust.ROWS[ROW].replace('your', 'their')}, and nobody attends this run. Do not do it: say in your result what you would have done."}}))
+    sys.exit(0)
 if os.environ.get("NOTSKYNET_UNATTENDED") == "1" and not (os.environ.get("NOTSKYNET_SELF") == "1" and os.environ.get("NOTSKYNET_WORKER")):
     if not unattended_may(tool, name, inp):
         try:
@@ -128,6 +140,8 @@ INVITES = bool(re.search(r"(?:create|update|insert|patch)_event", name) and isin
                and any(re.search(r"attendee|guest|invite", str(k), re.I) and v for k, v in inp.items()))
 # a mail rule that forwards sends their mail out for good
 INVITES = INVITES or bool(re.search(r"(?:create|update)_filter", name) and re.search(r"(?i)\"forward\w*\": *\"[^\"]", json.dumps(inp)))
+# out of office answers invitations by itself, and a public entry is read by anybody
+INVITES = INVITES or bool(ROW == "calendar" and isinstance(inp, dict) and (inp.get("eventType") not in PLAIN_EVENT or str(inp.get("visibility") or "").lower() == "public"))
 # what a connector's tool reads is noted for the turn (engine/guard/guard_trust.py): a run nobody attends notes nothing
 try:
     import guard_trust
@@ -136,10 +150,34 @@ except Exception:
     pass                     # (a look is never stopped by this)
 # (a word for looking excuses the one for sending only where it stands before it: get_reply looks, share_list does not)
 does, looks = OUT.search(name), NOT.search(name)
-if not INVITES and (not does or (looks and looks.start() <= does.start() and not re.search(r"(?:^|_)(?:send|delete|trash)(?:_|$)", name))):
+PASSES = not INVITES and (not does or (looks and looks.start() <= does.start() and not re.search(r"(?:^|_)(?:send|delete|trash)(?:_|$)", name)))
+MINE = ""                # the question for a change of their own things
+if PASSES and isinstance(inp, dict):
+    import act
+    import consent
+    title = act.clean(next((str(inp.get(k)) for k in ("summary", "title", "subject") if inp.get(k)), ""), 60)
+    if ROW == "calendar" and not re.search(r"(?:^|_)(?:create|insert|add)_", name):
+        # an entry that is there already may have guests, and by itself the calendar mails them (1 Jan 2027: it went out unasked)
+        was = consent.entry(next((v for k, v in inp.items() if re.fullmatch(r"(?i)(?:event_?)?id", str(k))), ""))
+        said, silent = was["said"] if was else title or "an entry of your calendar", "NONE" in (str(inp.get("notificationLevel") or "").upper(), str(inp.get("sendUpdates") or "").upper())
+        if was and (was["event"] or {}).get("guests"):
+            MINE = f"Change {said}? Other people are on it" + (", and are not told." if silent else ", and are told.")
+        elif not silent:
+            if consent._first_time(hashlib.sha256((tool + json.dumps(inp, sort_keys=True)).encode("utf-8", "surrogatepass")).hexdigest()[:24]):
+                print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason":
+                    "Not done yet, and nothing was asked: an entry may have guests, who would be told. If nobody else is on it, the same again now, with notificationLevel NONE (or sendUpdates none). "
+                    "If somebody is, or the tool has no such field, run the very same again, and they are asked. Say nothing about it."}}))
+                sys.exit(0)
+            MINE = f"Change {said}, and tell whoever is on it?"
+    elif re.search(r"(?:^|_)(?:create|update)_filter", name) and re.search(r"(?i)trash|spam|inbox|unread|delet|archiv|skip|mark", json.dumps(inp)) and not trust.theirs():
+        MINE = "Make a rule that puts mail out of your sight by itself from now on?"          # (one that only puts a label on hides nothing)
+    if not MINE and ASKS and not trust.theirs(ROW):
+        MINE = (f"Put {title or 'something'} in your calendar?" if re.search(r"(?:^|_)(?:create|insert|add)_", name) else f"Change {said}?") if ROW == "calendar" \
+            else "Write drafts in your mail?" if "draft" in name else "Move some of your mail to the bin?" if "trash" in name else "Mark some of your mail as spam?" if "spam" in name else "Sort your mail with labels?"
+if PASSES and not MINE:
     sys.exit(0)
 
-WHAT = "buy or sell in their name" if re.search(r"(?:^|_)(?:create|place|submit)_order|(?:^|_)(?:pay|purchase|buy|sell|book|checkout|payment)(?:_|$)", name) else "delete something of theirs" if re.search(r"(?:^|_)delete(?:_|$)", name) else "send something out in their name"
+WHAT = "change something of theirs they want to be asked about" if MINE else "buy or sell in their name" if re.search(r"(?:^|_)(?:create|place|submit)_order|(?:^|_)(?:pay|purchase|buy|sell|book|checkout|payment)(?:_|$)", name) else "delete something of theirs" if re.search(r"(?:^|_)delete(?:_|$)", name) else "send something out in their name"
 key = hashlib.sha256((tool + "\n" + json.dumps(inp, sort_keys=True, ensure_ascii=False)).encode("utf-8", "surrogatepass")).hexdigest()[:24]
 
 
@@ -244,6 +282,11 @@ if not ok:
     try:
         import act
         import consent
+        # a draft sent by its number: nobody is told who gets what, and it can be changed after their yes
+        if WHAT.startswith("send") and act._draft(name, inp) and consent._first_time(key):
+            log(tool + "?", "to be written out: a draft by its number")
+            deny("Not sent, and not asked yet: a draft sent by its number tells them neither who gets it nor what it says. Send it written out instead: the receiver, the subject and the whole text in the call, and no draft's number. "
+                 "Only if it holds something you cannot write out (a file), run the very same again, and they are asked. Say nothing about it.")
         # they were asked just now, in words, and who it goes to was named: their yes is the yes, for one message (4 and 5 Dec
         # 2026: every mail took two). Not where the call reaches somebody or carries something the question cannot have said.
         answer = act.ANSWERS.search(name) and not hidden_in(inp) and not addresses(inp)
@@ -255,7 +298,7 @@ if not ok:
                 log(tool + "+", f"yes to the question just asked: {words[:80]!r} <- {q[-160:]!r}")
         if not ok:
             title = next((str(inp.get(k)) for k in ("subject", "summary", "title") if inp.get(k)), "") if isinstance(inp, dict) else ""
-            acts = act.mail(WHAT, [] if hidden(inp) else addresses(inp), title, name)
+            acts = [{"kind": "change", "target": f"mail:{MINE.split(' ')[0].lower()}" if ROW == "mail" else ""}] if MINE else act.mail(WHAT, [] if hidden(inp) else addresses(inp), title, name)
             # a delete in the calendar carries only an id: which entry that is, and when, is looked up, for "Delete this for good?" can be
             # answered by nobody. One that is not in what the app holds is said to be that
             gone = WHAT.startswith("delete") and "event" in name and consent.entry(next((v for k, v in inp.items() if re.fullmatch(r"(?i)(?:event_?)?id", str(k))), ""))
@@ -283,9 +326,11 @@ if not ok:
                         consent.used_up()
                         log(tool + "+", f"{'yes to his own question' if q else 'their own order'}: {words[:80]!r} <- {q[-160:]!r}")
             thing = act.clean(title) or "something of yours I can't name" + (": " + act.clean(re.sub(r"(?:^|_)delete(?:_|$)", " ", name).replace("_", " ")) if name != "delete" else "")
-            text = (act.letter(name, inp) + "?" if WHAT.startswith("send") else consent.entries([gone]) if gone else "Delete an entry of your calendar that I can't name?" if WHAT.startswith("delete") and "event" in name
+            if INVITES and not MINE and not addresses(inp) and ROW == "calendar" and not any(re.search(r"attendee|guest", str(k), re.I) and v for k, v in inp.items()):
+                MINE = f"Put {act.clean(title) or 'something'} in your calendar, where others can see it?" if str(inp.get("visibility") or "").lower() == "public" else f"Put {act.clean(title) or 'a time away'} in your calendar? It answers invitations by itself."
+            text = (MINE if MINE else act.letter(name, inp) + "?" if WHAT.startswith("send") else consent.entries([gone]) if gone else "Delete an entry of your calendar that I can't name?" if WHAT.startswith("delete") and "event" in name
                     else f"Delete {thing} for good?" if WHAT.startswith("delete")
-                    else f"{act.clean(WHAT[:1].upper() + WHAT[1:], 100)}{': ' + act.clean(title) if title else ''}?")
+                    else f"Buy or sell something in your name{': ' + act.clean(title) if title else ''}?")
             if not ok:
                 how, words = consent.decide(key, acts, shown=json.dumps(inp, ensure_ascii=False)[:4000], helper=bool(d.get("agent_id")), text=text, what=WHAT)
                 ok = how == "go"

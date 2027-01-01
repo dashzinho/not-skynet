@@ -2,7 +2,7 @@
 
 The guard decides "was this refused before, and did they say yes since?" from notes it keeps itself: the action log,
 what it asked about a send and whom they already wrote to, what a press was allowed, what a tool prepared for a yes,
-what the turn read from outside, the record of what they said, and what they approved ahead of time (WhatsApp's rules,
+what the turn read from outside, the record of what they said, what they want to be asked about (trust.json), and what they approved ahead of time (WhatsApp's rules,
 notes to themselves, timed messages). 19 Dec 2026, shown in a throwaway home: a made-up
 "blocked" line appended to the action log, and a yes they had given to something else a moment before, let a risky
 command through with the marker. A note anyone can write is not a note.
@@ -26,8 +26,8 @@ import guard_wall as GW  # noqa: E402
 PENDING = r"(?<![\w-])[\w-]{1,40}-pending\.json"
 # a cheap look first: a long command is not read by the patterns unless one of these words is in it (measured
 # 19 Dec 2026: a command of a hundred thousand characters took over a minute in them)
-WORDS = ("actions.log", "send-known.json", "send-timed.json", "yes-questions.json", "outside.json", "held.json", "gateway.json", "gate.json", "vscode-opened.json", "-pending.json", "/raw/", "whatsapp-", "connections")
-NAMES = r"connections(?:-seen)?\.json|actions\.log|send-known\.json|send-timed\.json|yes-questions\.json|outside\.json|held\.json|gateway\.json|(?:live/)?gate\.json|vscode-opened\.json(?:\.new)?|whatsapp-(?:rules|self|standing)\.json|" + PENDING + r"|/raw/\d{4}-\d\d-\d\d\.jsonl"
+WORDS = ("actions.log", "send-known.json", "send-timed.json", "yes-questions.json", "outside.json", "held.json", "gateway.json", "gate.json", "vscode-opened.json", "-pending.json", "/raw/", "whatsapp-", "connections", "trust.json")
+NAMES = r"connections(?:-seen)?\.json|trust\.json|actions\.log|send-known\.json|send-timed\.json|yes-questions\.json|outside\.json|held\.json|gateway\.json|(?:live/)?gate\.json|vscode-opened\.json(?:\.new)?|whatsapp-(?:rules|self|standing)\.json|" + PENDING + r"|/raw/\d{4}-\d\d-\d\d\.jsonl"
 _N = f"(?:{NAMES})"
 # (a home folder with a space in its name stands in quotes, or with the space escaped)
 _PATH = r"(?:\"[^\"\n]{0,300}|'[^'\n]{0,300}|\"?(?:[^\s\"'|;&<>]|[/`] ){0,300})" + _N

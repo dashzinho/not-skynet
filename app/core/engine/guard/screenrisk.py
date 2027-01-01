@@ -519,6 +519,7 @@ def command_reason(cmd):
     A press by a number tells nothing here: the tool, which knows what the number stands for, refuses that one and
     asks for it by name. When the command cannot be read for certain (a variable, code handed to Python), the words
     anywhere in it decide: asked once too often, never once too few."""
+    cmd = _run(cmd)
     found, _, unsure = _scan(cmd)
     if found:
         return _say(found)
@@ -535,7 +536,29 @@ def command_reason(cmd):
 def presses(cmd):
     """(what in this command needs his yes, the window it names), for the question (engine/guard/act.py)"""
     m = re.search(r"--window[\"']?\s+(?:\"([^\"]*)\"|'([^']*)'|(\S+))", str(cmd or ""))
-    return _scan(cmd)[0], next(filter(None, m.groups()), "") if m else ""
+    return _scan(_run(cmd))[0], next(filter(None, m.groups()), "") if m else ""
+
+
+_INTO = re.compile(r"""^\s*(?:cat|tee)\s+(?:>{1,2}\s*)?(?P<file>"[^"$`]+"|'[^']+'|[^\s"'<>|&;$`]+)\s*$""")
+
+
+def _run(cmd):
+    """The command without the text it only writes into a file ("cat > notes.py <<'E' ... E"): an edit of a program that
+    names this tool presses nothing. One whose file is named again beside it, to be run, is read whole."""
+    import guard_io
+    lines, found = guard_io.heredocs(str(cmd or ""))
+    gone = []
+    for first, last, _tag, col in found:
+        m = _INTO.match(re.split(r"&&|[;|&]", lines[first][:col])[-1])
+        if not m or re.search(r"[|&]\s*\w", lines[first][col:]):
+            continue
+        if not re.match(r"<<-?\s*[\"'\\]", lines[first][col:]) and re.search(r"\$\(|`", "\n".join(lines[first + 1:last])):
+            continue                                          # (without quotes round its tag, the shell runs what stands in $( ))
+        name = re.split(r"[\\/]", m["file"].strip("\"'"))[-1]
+        beside = "\n".join(l for i, l in enumerate(lines) if not first < i <= last)
+        if name and len(re.findall(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", beside)) == 1 and not re.search(r"(?<![\w.])[\w./-]*\*|(?<!\S)(?:\.|source|eval|xargs)(?!\S)", beside):
+            gone += range(first + 1, last + 1)
+    return "\n".join(l for i, l in enumerate(lines) if i not in gone)
 
 
 def _plain(cmd):

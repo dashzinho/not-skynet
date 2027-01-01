@@ -79,8 +79,9 @@ click into it.
 - Drag the desktop orb to another monitor and the screen follows it.
 - Right-click the tray icon for Settings, mute and quit.
 - **Settings** is one window on the brain itself: say **"open your settings"**, press the word **Settings** on the
-  screen, or type "settings" on the brain's line. It has five parts: your brain, your assistant, apps, safety and
-  this PC. A light is pressed there and saved at the press. What only your own hand changes (what the brain reads,
+  screen, or type "settings" on the brain's line. Its pages stand on the left. A light is pressed there and saved at
+  the press. Under **What it may do** you choose whether he just does it or asks first: your calendar, sorting mail and
+  drafts, playing things. What always asks stands below it, and nothing switches that off. What only your own hand changes (what the brain reads,
   what he thinks with, every safety setting) has no light and says where it is changed.
 
 Without the assistant the screen is a page in your browser:

@@ -76,9 +76,7 @@ const OWN = [{ run: [require('path').join(P.RECORD, 'learned.py'), '--nudge'], n
   // every four days. (repeat: only a guard against the same sentence twice in three days)
   { run: [require('path').join(P.MIND, 'admin.py'), '--nudge'], name: 'Bills and renewals', every: 180, hours: [9, 21], repeat: 72 },
   // Working together (each tool prints its sentence and, on a second line "OFFER: ...", what a plain yes then asks for):
-  // a kind of thing they always say yes to, proposed to be done unasked (engine/guard/trust.py). (26 Dec 2026: the desk, the
-  // week and a takeover are no longer offered out of nothing: the homecoming and the briefing name what waits.)
-  { run: [require('path').join(P.GUARD, 'trust.py'), '--nudge'], name: 'Things you always say yes to', every: 240, hours: [10, 21], repeat: 24 * 14, whenSensible: true, offers: true },
+  // (26 Dec 2026: the desk, the week and a takeover are not offered out of nothing: the homecoming and the briefing name what waits.)
   // a day or two before they travel: what falls into the time away (features/presence/away.py), offered to be sorted out
   { run: [require('path').join(P.PRESENCE, 'away.py'), '--nudge'], name: 'Before you travel', every: 120, hours: [9, 21], repeat: 48, whenSensible: true, offers: true }];
 // what a check is called where it is switched off or erased (settings: "runs"; runs.js)

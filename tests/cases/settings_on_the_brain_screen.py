@@ -1,5 +1,5 @@
 """25 Dec 2026: "the settings tab need an entirely full rework". Settings is one window on the brain screen
-(app/features/screen/os/web/settings.js): eight pages, each one column of rows (30 Dec 2026: two columns with tabs above them were hard
+(app/features/screen/os/web/settings.js): nine pages, each one column of rows (30 Dec 2026: two columns with tabs above them were hard
 to read). A light, a slider or a word is pressed there and sends one key of the app's fixed list (engine/settings/settingsdesk.js). A
 fact is a sentence. What only their own hand changes (what the brain reads, who
 reads for it, what it thinks with, every safety setting) has no light: a word, and a door to where it is changed.
@@ -93,6 +93,10 @@ await push({}, made({}, { signin: { can: false, needs: '', yes: false } })); out
 await push(); out.signin.signed = [text(sg()), has(sg(), 'bad'), !button('Sign in', part().all()), text(part()).includes('Its own window')];
 await click('By itself'); out.itself = { ticks: ticks().map((t) => t[0] + ':' + t[2]), text: text(part()) }; await click('Battery'); await click('Offers help'); await click('30 min'); await more('Unasked work'); await click('Looks for new messages');
 await push({}, made({}, { apps: apps.filter((a) => !a.manifest.watch) })); out.itself.unwatched = text(part()).includes('Looks for new messages'); await push();
+const mayWord = () => text(all().find((e) => has(e, 'word') && text(e).startsWith('What it may do'))), mayRow = (t) => lineOf(t, 'pick'), asks = (t) => click('Asks first', mayRow(t).all());
+await click('What it may do'); out.may = { word: mayWord(), text: text(part()), ticks: ticks(), buttons: part().all().filter((e) => e.tagName === 'BUTTON').length }; for (const t of ['Your calendar', 'Sorting mail', 'Playing things']) await asks(t);
+await push({ key: 'mayMail', ok: true, why: '' }, made({}, { rows: { mail: 'ask' } })); out.may.one = [mayWord(), text(mayRow('Sorting mail')), text(mayRow('Your calendar'))]; await click('Just does it', mayRow('Sorting mail').all());
+await push({ key: 'mayPlay', ok: false, why: 'Mend it first.' }, made({}, { rows: { mail: 'ask', play: 'ask' } })); out.may.two = [mayWord(), has(mayRow('Playing things'), 'bad'), text(mayRow('Playing things')).includes('Mend it first.')]; await push();
 await click('Apps'); out.apps = { ticks: ticks(), railtime: [text(lineOf('Railtime', 'plain')), lineOf('Railtime', 'plain').all().some((e) => e.tagName === 'BUTTON')] }; await click('Weather'); await click('Chatline'); await click('Teach it an app');
 await click('Safety'); out.safety = { folded: text(part()) }; const shut = part().all().filter((e) => e.tagName === 'BUTTON').map(text); await click('Show them all'); out.safety = { ...out.safety, shut, ticks: ticks().map((t) => t[0]), bad: part().all().filter((e) => has(e, 'plain') && has(e, 'bad')).map(text), plain: part().all().filter((e) => has(e, 'plain')).map(text), buttons: part().all().filter((e) => e.tagName === 'BUTTON').map(text) };
 out.wants = text(all().find((e) => has(e, 'now'))); await click('This PC'); out.pc = { dim: has(lineOf('Pop-ups', 'tick'), 'dimmed'), ticks: ticks().map((t) => t[0] + ':' + t[2]), text: text(part()) };
@@ -151,7 +155,7 @@ def run(check):
         check("the Settings window opens on the brain screen", False, err); return
     check("nothing about settings is said or fetched before the window is opened", o["quietBefore"] == [0, 0], str(o["quietBefore"]))
     check("opened, it asks the app once how things stand", o["asked"] == 1, str(o["asked"]))
-    check("it is called Settings, and its eight pages stand side by side: none is behind a tab", o["title"] == ["Settings", ["Talking", "Thinking", "By itself", "Routines", "Apps", "Your brain", "Safety", "This PC"]], str(o["title"]))
+    check("it is called Settings, and its nine pages stand side by side: none is behind a tab", o["title"] == ["Settings", ["Talking", "Thinking", "By itself", "What it may do", "Routines", "Apps", "Your brain", "Safety", "This PC"]], str(o["title"]))
 
     b = o["brain"]
     check("your brain: what it reads, who reads, what is plugged in, as the brain itself says", all(t in b["text"] for t in ("Running.", "Documents", "every night", "42 facts kept", "Get to know me",
@@ -188,6 +192,7 @@ def run(check):
     want = [["wake", False], ["talk", "open"], ["silence", 3.2], ["startTimeout", 7], ["sensitivity", 0.3], ["voice", "wren"], ["hush", None], ["dictation", "model"], ["volume", 0.5], ["sensitivity", 0.1], ["you", "Robin"], ["city", ""],
             ["effort", "high"], ["restart", None], ["account", "claude_ai_Postbox"], ["signin", None],
             ["noticeOff", ["disk", "battery"]], ["offers", False], ["quiet", "30"], ["dailyBudget", 1], ["messageWatch", False],
+            ["mayCalendar", "ask"], ["mayMail", "ask"], ["mayPlay", "ask"], ["mayMail", "act"],
             ["app", {"name": "weather", "on": False}], ["app", {"name": "chatline", "on": True}], ["teach", None], ["idleAfter", 20], ["pcmode", "low"], ["stage", False]]
     got = [[k, v] for k, v in o["told"]]
     check("a press sends one key and its new value, and nothing else", got == want, str(got))
@@ -217,6 +222,14 @@ def run(check):
           "Off:true", "30 min:false", "Until I say:false", "Downloads:true", "Disk:false", "Battery:true", "Looks for new messages:true"))
           and all(x in it["text"] for x in ("May bring upYour own reminders are never counted3 things a day", "Unasked workPast this, what can wait is done tomorrowworked out by itself", "Looks every40 min")), str(it))
     check("looking for new messages is shown only while an app that watches for them is on", it["unwatched"] is False, str(it["unwatched"]))
+    m = o["may"]
+    check("what it may do: three rows, each just does it or asks first, and nothing else to press", m["ticks"] == [["Just does it", "radio", "true"], ["Asks first", "radio", "false"]] * 3 and m["buttons"] == 6, str(m))
+    check("...each says what its choice means", all(x in m["text"] for x in ("Your calendarAdds and moves your own entries, and tells you.", "Sorting mail and draftsLabels, bins and writes drafts. It sends none by itself.",
+          "Playing thingsPuts on what you chose, at its time, and says so.")) and "Asks before it sorts or drafts unasked. Its routines then only report." in m["one"][1] and "Adds and moves" in m["one"][2], str(m))
+    check("...then what asks once whatever they chose, with no light, and how to say it by voice", all(x in m["text"] for x in ("Asks once, unless you ordered exactly that", "Writing to people", "Money", "Putting something online", "Deleting for good",
+          "Programs, and what could harm this PC", "Nothing switches these off, and nothing it reads can change this page.", "\u201cstop asking me for that\u201d")), m["text"])
+    check("...the word on the left says how many ask first, and a refusal says why in its row", m["word"] == "What it may doAsks before what cannot be undone." and m["one"][0] == "What it may doYou made 1 thing ask first."
+          and m["two"] == ["What it may doYou made 2 things ask first.", True, True], str(m))
     a = o["apps"]
     check("apps: one light each, on or off by a press both ways; one that cannot work here has no light and says why",
           a["ticks"][:2] == [["WeatherThe weather", "checkbox", "true"], ["ChatlineMessages", "checkbox", "false"]] and len(a["ticks"]) == 3 and a["ticks"][2][0].startswith("LedgerTheir own ledger \u00b7 watches for messages \u00b7 learnt 2 December") and a["ticks"][2][2] == "true"
@@ -226,6 +239,7 @@ def run(check):
     check("safety: each protection is a word, red when it is weaker than it should be", s["bad"] == ["Moving the mouse takes control backoff", "Developer modeFor who works on the program: a safety file changed by hand is noted, not said.on"]
           and all(x in s["plain"] for x in ("Knows your voiceon", "Escape twice stops iton", "Shows where it will clickon", "Looks before screen workon", "Checks long results againon", "Settings of your other AI program usedno", "Extra start orders1", "Words it need not hide when it shares something4")), str(s))
     check("safety: the only words to press are the two lights, the one that shows the rest, and \"How to change\"", s["shut"] == s["ticks"] + ["Show them all", "How to change"] and s["buttons"] == s["ticks"] + ["Show less", "How to change"], str(s["buttons"]))
+    check("safety: the guard and the passwords stay, how it asks has its own page", "The guard checks every action. It has no off switch." in s["folded"] and "Passwords and keys are never shown" in s["folded"] and "ask once" not in s["folded"], s["folded"])
     check("safety: what is weaker than it should be is never folded away", all(x in s["folded"] for x in ("Moving the mouse takes control backoff", "Developer modeFor who works on the program: a safety file changed by hand is noted, not said.on", "5 of 6 protections are on.")) and "Knows your voice" not in s["folded"], s["folded"])
     check("what is wrong is a word in the top sentence that goes to its part", o["wants"] == o["sentence"] and o["jump"] == "Safety", str((o["wants"], o["jump"])))
     p = o["pc"]

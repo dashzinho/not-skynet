@@ -13,9 +13,10 @@
 // itself is read once, at the start: a change made in it by hand shows at the next start.
 // What has a handler already goes to it ("as": the message it takes today); the rest is a plain write here.
 // Two rows are typed words (the name it calls them, their city): letters only, into their profile and nowhere else.
-// (26 Dec 2026, review) Nothing here moves to the wider side, with one exception that is said: the spend on unasked work
-// may be raised, inside its limits and never to "no limit". What it may see goes off here and never on. An app that
-// cannot work on this PC, or is not for their country, is not switched on. And the words the privacy scrub hides
+// (26 Dec 2026, review) Nothing here moves to the wider side, with two exceptions that are said: the spend on unasked work
+// may be raised, inside its limits and never to "no limit"; and the three rows of "What it may do" (their calendar, sorting
+// mail, playing) go both ways, in their own file (tracking/trust.json). What always asks has no key here. What it may see
+// goes off here and never on. An app that cannot work on this PC, or is not for their country, is not switched on. And the words the privacy scrub hides
 // (engine/guard/scrub.py: their name, their city) never get fewer: one that is changed here stays hidden ("scrubAlso").
 'use strict';
 const fs = require('fs');
@@ -32,23 +33,36 @@ const set = (key) => ({ ...on, as: (value) => ({ t: 'set', key, value }) });
 // a number of the tuning table (engine/settings/settings.js): its limits are the table's
 const tuned = (key) => ({ kind: 'measure', lim: TUNING[key].slice(1), unset: TUNING[key][0], as: (value) => ({ t: 'tune', key, value }) });
 
-// one line of their profile (config/profile.json), the rest of it kept. '' takes the line out. A file that cannot be
-// read as it is (half written, a wrong comma) is never written over: only a missing one starts anew. The words that
+// a file of theirs that is changed here and written back whole. One that cannot be read as it is (half written, a wrong
+// comma) is null and never written over: only a missing one starts anew
+function whole(file) {
+  if (!fs.existsSync(file)) return {};
+  try { const all = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); return all && typeof all === 'object' && !Array.isArray(all) ? all : null; } catch { return null; }
+}
+// one line of their profile (config/profile.json), the rest of it kept. '' takes the line out. The words that
 // leave the line are kept in "scrubAlso", which the privacy scrub reads beside the name and the city, and which only
 // their own hand shortens
 function profile(J, key, value) {
   const file = J.P.data('profile.json'), words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean);
-  let all = {};
-  if (fs.existsSync(file)) {
-    try { all = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch { all = null; }
-    if (!all || typeof all !== 'object' || Array.isArray(all)) return 'Your profile file cannot be read as it is: mend it first.';
-  }
+  const all = whole(file);
+  if (!all) return 'Your profile file cannot be read as it is: mend it first.';
   const gone = words(all[key]).filter((w) => !words(value).includes(w));
   if (gone.length) all.scrubAlso = [...new Set([...[].concat(all.scrubAlso || []), ...gone])];
   if (value) all[key] = value; else delete all[key];
   if (!J.P.writeJson(file, all, 2)) return 'It could not be written.';
   J.log(`profile: ${key} changed (Settings)`);
 }
+// "What it may do": one row each, 'act' (just does it, and no line in the file) or 'ask' (asks first). The voice writes the same
+// file, and it is read as the guard reads it (engine/guard/trust.py): anything but 'act' asks, and so does a file that cannot be read (rows: null)
+const trustFile = (P) => P.data('tracking', 'trust.json');
+const rowsOf = (all) => (!all ? null : all.rows && typeof all.rows === 'object' && !Array.isArray(all.rows) ? all.rows : {});
+const may = (row) => ({ kind: 'choice', of: ['act', 'ask'], now: (S, c) => (c.rows === null || !['act', undefined].includes((c.rows || {})[row]) ? 'ask' : 'act'),
+  put: (J, v) => {
+    const all = whole(trustFile(J.P)); if (!all) return 'The file this is kept in (\u201ctrust.json\u201d) cannot be read as it is: mend it first.';
+    const rows = { ...rowsOf(all) }; if (v === 'ask') rows[row] = v; else delete rows[row];
+    if (!J.P.writeJson(trustFile(J.P), { ...all, rows }, 1)) return 'It could not be written.';
+    J.log(`may: ${row} ${v} (Settings)`);
+  } });
 const TEACH = 'I want to teach you an app. Ask me which one, and learn it with me.';
 
 // what it may see: off narrows and is a press, on is for their own hand
@@ -101,6 +115,8 @@ const KEYS = {
   run: { kind: 'run', put: (J, v) => J.runs.change(v.id, v.to) },
   // "Teach it an app": one sentence in the conversation, as a tap and never as their spoken word (as screen/display.js takes a tap)
   teach: { kind: 'act', put: (J) => { J.s.viaTap = Date.now(); J.submit(TEACH); J.log('teach an app (Settings)'); } },
+  // what it may do without asking
+  mayCalendar: may('calendar'), mayMail: may('mail'), mayPlay: may('play'),
   // what it may see
   lookAtScreen: narrows, pointing: narrows,
   // this PC
@@ -174,7 +190,7 @@ function outside(value, part) {
   return CAT.outside(value, part) && !(kind === 'local' || (kind === 'server' && LS.here(String(value).slice(7).split('#')[0])));
 }
 
-// What the window is shown. c: { settings, name, you, city, version, voices, labels, voice, muted, quiet, apps (engine/plugs/abilities.js
+// What the window is shown. c: { settings, rows (of trust.json: { calendar | mail | play: 'ask' }, null when it cannot be read), name, you, city, version, voices, labels, voice, muted, quiet, apps (engine/plugs/abilities.js
 // list, each with "learnt"), thinks, signin: { can, needs, yes }, voiceprint, leftOut, keys: { part: true | false | null }, accounts: [{ name, label, on, fixed }],
 // pc: { idle, game, short, busy } | null, effort (is how hard it thinks read by what it thinks with), health: healthOf() | null, runs: J.runs.list() (engine/run/runs.js), update: 'ready' | 'none' | '' }
 function view(c) {
@@ -233,7 +249,7 @@ module.exports = function settingsdesk(J) {
   const pcNow = () => { const p = J.pcmode ? J.pcmode.state() : {}, r = p.res; return r || p.idle ? { idle: !!p.idle, game: !!(r && r.game), short: !!(r && r.ram_short), busy: !!(r && r.level >= 1) } : null; };
   function state() {
     const anyOut = Object.entries(CAT.parts).some(([part, p]) => S[p.setting] && outside(S[p.setting], part));
-    return view({ settings: S, name: J.P.assistant(), you: J.P.firstName(), city: String(J.P.profile().city || ''), version, voices: J.voiceChoices(), mics: mics(), hears: (J.ear && J.ear.mic) || '', labels: J.voiceLabels(), voice: J.chosenVoice(),
+    return view({ settings: S, rows: rowsOf(whole(trustFile(J.P))), name: J.P.assistant(), you: J.P.firstName(), city: String(J.P.profile().city || ''), version, voices: J.voiceChoices(), mics: mics(), hears: (J.ear && J.ear.mic) || '', labels: J.voiceLabels(), voice: J.chosenVoice(),
       muted: J.isMuted(), quiet: quiet(), apps: J.abilities.list().map((a) => ({ ...a, learnt: a.own ? learnt(a) : '' })), thinks: J.harnessDescribe(),
       voiceprint: fs.existsSync(J.P.data('voiceprint.npy')), leftOut: [].concat(J.P.personal().not_personal || []).length, accounts: accounts(), pc: pcNow(), effort: J.harnessChosen() === 'claude-code', health, runs: J.runs ? J.runs.list() : [], runsOff: !!J.runs && J.runs.allOff(), update: J.newversion && J.newversion.state ? J.newversion.state() : '', signin: J.signin ? J.signin.state() : { can: false, needs: '', yes: null },
       keys: anyOut ? Object.fromEntries(J.models.state().map((p) => [p.part, p.key])) : {} });      // (found or not: never the key)
@@ -267,9 +283,9 @@ module.exports = function settingsdesk(J) {
   J.onSave(changed);
   for (const e of ['voice:changed', 'mic:changed', 'harness:switched', 'models:changed', 'signin:changed', 'pc:resources', 'idle']) J.on(e, changed);
   J.on('window:closed', () => { if (!J.hasRole('stage')) open = false; });
-  // by the tray or by their own hand it is a file, nothing more: their profile, muted, quiet. (Not the settings file: the app
+  // by the tray or by their own hand it is a file, nothing more: their profile, muted, quiet; by voice, what it may do. (Not the settings file: the app
   // holds the settings it read at its start, so a hand edit could not be shown before the next one)
-  const files = [J.P.data('profile.json'), MUTED, QUIET];
+  const files = [J.P.data('profile.json'), trustFile(J.P), MUTED, QUIET];
   for (const dir of new Set(files.map((f) => path.dirname(f)))) {
     const names = files.filter((f) => path.dirname(f) === dir).map((f) => path.basename(f));
     try { fs.mkdirSync(dir, { recursive: true }); fs.watch(dir, (e, name) => { if (names.includes(name)) changed(); }).unref(); } catch (e) { J.log(`settings: ${names.join(', ')} not watched (${e.code || e.message})`); }

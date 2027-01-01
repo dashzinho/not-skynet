@@ -78,7 +78,8 @@ def run(check):
             check(f"...however it is written: {c[:12]}", app.guard(c) != "", c); app.do("press", yes=False)
         for c in ("curl -s -o data.json https://kestrel.example/d.json && python parse.py data.json", "curl -sLo menu.pdf https://kestrel.example/menu.pdf && start menu.pdf"):
             check(f"...and a paper or its own script is no program: {c[-20:]}", app.guard(c) == "", c)
-        mail("mcp__mail__send_message", {"draftId": "d-1", "to": ["robin@gmail.example.com"], "subject": "Lunch"})
+        for _ in range(2):                                             # (the first time it goes back, to be written out)
+            mail("mcp__mail__send_message", {"draftId": "d-1", "to": ["robin@gmail.example.com"], "subject": "Lunch"})
         check("a draft is asked about as a draft: the call does not say who it is to", app.asked["said"] == ["Send this draft?"], str(app.asked)); app.do("press", yes=False)
         mail("mcp__drive__share_file", {"fileId": "f", "permissionId": "anyoneWithLink", "role": "reader"})
         check("...and a file made public as that", app.asked["said"] == ["Make a file open to anyone with the link?"], str(app.asked)); app.do("press", yes=False)

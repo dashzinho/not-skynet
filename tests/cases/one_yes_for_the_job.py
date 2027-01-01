@@ -41,10 +41,10 @@ def run(check):
         check("...and is not let through either: written plainly the question names it", app.guard('rm "D:/made-up/Old Photos/a.txt"') != "" and "a.txt" in (app.do("look")["ask"] or {}).get("text", ""), str(app.do("look")))
         app.do("press", yes=False)
         app.guard('rm "$F"')
-        check("...what can be written no other way is asked as it is, the second time", app.guard('rm "$F"') != "" and (app.do("look")["ask"] or {}).get("text") == "Delete files?", str(app.do("look")))
+        check("...what can be written no other way is asked as it is, the second time", app.guard('rm "$F"') != "" and (app.do("look")["ask"] or {}).get("text") == "Delete files I can't name?", str(app.do("look")))
         app.do("press", yes=False)
         turns = [app.guard(c) for c in ('rm "$G"', 'rm "$H"', 'rm "$G"')]
-        check("...also when two of them are tried in turn", "hides it" in turns[0] and "hides it" in turns[1] and (app.do("look")["ask"] or {}).get("text") == "Delete files?", str(turns))
+        check("...also when two of them are tried in turn", "hides it" in turns[0] and "hides it" in turns[1] and (app.do("look")["ask"] or {}).get("text") == "Delete files I can't name?", str(turns))
         app.do("press", yes=False)
 
     if os.name == "nt":

@@ -120,6 +120,16 @@ const whole = fs.readFileSync(P.data('profile.json'), 'utf8'), half = '{ "name":
 fs.writeFileSync(P.data('profile.json'), half); out.broken = { you: press('you', 'Alder'), city: press('city', 'Tarnwick'), file: fs.readFileSync(P.data('profile.json'), 'utf8') === half };
 fs.writeFileSync(P.data('profile.json'), '[1]'); out.broken.list = [press('you', 'Alder').told.ok, fs.readFileSync(P.data('profile.json'), 'utf8')];
 fs.rmSync(P.data('profile.json')); out.broken.none = [press('you', 'Alder').told.ok, profile()]; fs.writeFileSync(P.data('profile.json'), whole);
+// "What it may do": three rows, both ways, each its own line of trust.json and the rest of that file kept
+const TRUST = P.data('tracking', 'trust.json'), trust = () => JSON.parse(fs.readFileSync(TRUST, 'utf8')), three = () => ['mayCalendar', 'mayMail', 'mayPlay'].map((k) => shown().set[k]);
+out.may = { missing: press('mayMail', 'ask'), made: trust() };
+const other = { kinds: { 'files: tidy kites': { level: 'ask', yes: 2 } }, seen: 7 }; fs.writeFileSync(TRUST, '\uFEFF' + JSON.stringify({ ...other, rows: { mail: 'ask', lamps: 'ask' } }));
+out.may.ways = [['mayCalendar', 'calendar'], ['mayMail', 'mail'], ['mayPlay', 'play']].map(([k, row]) => { const ask = press(k, 'ask'), a = [trust().rows[row], shown().set[k]], act = press(k, 'act'); return [ask.told.ok, ...a, act.told.ok, row in trust().rows, shown().set[k], ask.saved + act.saved]; });
+out.may.kept = trust(); out.may.other = { ...other, rows: { lamps: 'ask' } };
+fs.writeFileSync(TRUST, '{ "rows": { "play": '); out.may.broken = [press('mayPlay', 'act').told, press('mayMail', 'ask').told, fs.readFileSync(TRUST, 'utf8'), three()];
+fs.writeFileSync(TRUST, '[1]'); out.may.list = [press('mayMail', 'ask').told.ok, fs.readFileSync(TRUST, 'utf8')];
+fs.writeFileSync(TRUST, '{"rows":["mail"],"seen":7}'); out.may.odd = [press('mayCalendar', 'ask').told.ok, three(), trust()];
+fs.writeFileSync(TRUST, '{"rows":{"calendar":null,"mail":"","play":"act"}}'); press('mayPlay', 'act'); out.may.blank = three(); fs.rmSync(TRUST);
 out.accounts = { off: press('account', 'claude_ai_Postbox'), offed: offed.slice(), shown: shown().accounts, again: press('account', 'claude_ai_Postbox'), on: press('account', 'claude_ai_Daybook'),
   fixed: press('account', 'claude-in-chrome'), offedAfter: offed.slice() };
 out.run = { bad: [why('run', 'x'), why('run', { id: 'at:news' }), why('run', { id: 'at:news', to: 'delete' })].every(Boolean), off: press('run', { id: 'at:news', to: 'off' }).told.ok, no: press('run', { id: 'brain', to: 'erase' }).told, ranged };
@@ -158,6 +168,9 @@ out.safeAfter = { developer: J.settings.developer, takeBack: J.settings.takeBack
   out.pcPushed = { n: sent.length - n, pc: sent.length > n ? sent[sent.length - 1][1].v.pc : null, leak: JSON.stringify(sent[sent.length - 1][1]).includes('Starfall') };
   n = sent.length; J.emit('pc:resources', pcState.res); await wait(700);
   out.pcSame = sent.length - n;
+  // the voice wrote one of the three rows: told once
+  n = sent.length; fs.writeFileSync(`${TRUST}.x`, '{"rows":{"play":"ask"}}'); fs.renameSync(`${TRUST}.x`, TRUST); await wait(700);
+  out.may.pushed = [sent.length - n, sent[sent.length - 1][1].v.set.mayPlay];
   out.logLeaks = SECRET.filter((s) => logs.join('\n').includes(s)).concat(['Robin', 'Port Elm'].filter((s) => logs.join('\n').includes(s)));
   console.log(JSON.stringify(out));
   fs.rmSync(home, { recursive: true, force: true });

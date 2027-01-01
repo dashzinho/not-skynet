@@ -103,19 +103,8 @@ def run(check):
     home2 = tempfile.mkdtemp(prefix="assistant-agenda-")
     env2 = dict(os.environ, NOTSKYNET_HOME=home2)
     at = (dt.datetime.now() + dt.timedelta(hours=3)).strftime("%Y-%m-%d %H:%M")
-    soon = (dt.datetime.now() + dt.timedelta(minutes=2)).strftime("%Y-%m-%d %H:%M")
     c, a1, _ = py(env2, A, "add", "Compare the two map apps before the trial ends", "--why", "Walk twice a week")
-    c, a2, _ = py(env2, A, "intend", "block Thursday six to seven for a walk", "--at", at, "--why", "Walk twice a week", "--prompt", "Create the calendar event Walk, Thursday 18:00 to 19:00.")
-    c3, a3, _ = py(env2, A, "intend", "something far too soon", "--at", soon, "--prompt", "do the thing")
-    sched = json.load(open(os.path.join(home2, "config", "schedule.json"), encoding="utf-8"))
+    c3, a3, _ = py(env2, A, "intend", "block Thursday six to seven for a walk", "--at", at)
     c, lst, _ = py(env2, A, "list")
-    check("he has a plan of his own: something he is on, and something he will do at a set time unless told no (a one-time entry in his schedule)",
-          "On my plan" in a1 and "unless they say no" in a2 and len(sched) == 1 and sched[0]["on"] == at[:10] and sched[0]["at"] == at[11:] and "nobody said no" in sched[0]["prompt"]
-          and "Unless you say no:" in lst, lst[:300])
-    check("an intention gives them time to refuse: ten minutes from now is refused, he must ask instead", c3 == 1 and "too soon" in a3, a3)
-    py(env2, A, "cancel", "2", "he said no")
-    check("a no takes it off the plan and out of the schedule: it is not done", json.load(open(os.path.join(home2, "config", "schedule.json"), encoding="utf-8")) == [], "")
-    mj = open(os.path.join(ROOT, "app", "core", "mind", "missions.js"), encoding="utf-8").read()
-    ins = open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read()
-    check("what he intends is in front of his mind when they speak (a no is taken as one), and never for sending, spending or deleting",
-          "[Your plan: you told them you will do these unless they say no" in mj and "Never an intention for sending to other people, spending, deleting" in ins, "")
+    check("he has a plan of his own; what he would do \"unless you say no\" is gone from it: a thing is done and said, or asked first (engine/guard/trust.py)",
+          "On my plan" in a1 and c3 == 1 and "Compare the two map apps" in lst and "say no" not in lst, f"{a3[:200]} {lst[:300]}")

@@ -9,7 +9,8 @@ again or be followed by the rest of the same job, and nothing else goes on it (c
     covers(asked, act)       is this act within what was asked?
     words(acts)              the question, in one short sentence
 
-An act is {"kind", "target"}: target '' when it could not be read for certain; then only the very same step goes on the yes."""
+An act is {"kind", "target"}: target '' when it could not be read for certain; then only the very same step goes on the yes.
+"say", "does": words for the question, and nothing else looks at them."""
 import json
 import os
 import re
@@ -213,7 +214,7 @@ def _git(cmd, cwd):
     cmd = _SAID.sub(r"\1x", _QUIET.sub("", cmd))
     all_ = list(_GITS.finditer(cmd))
     push = any(m[1] == "push" for m in all_)
-    unread = {"kind": "publish" if push else "delete", "target": "", "what": "push work of yours to somewhere I can't name" if push else "throw away work with git"}
+    unread = {"kind": "publish" if push else "delete", "target": "", "what": "push work" if push else "throw away work with git"}
     if len(all_) != 1 or _ELSEWHERE.search(cmd):
         return unread
     m = all_[0]
@@ -254,12 +255,266 @@ def _software(part):
     return [{"kind": "install" if m[2].lower() in ("install", "i", "upgrade") else "uninstall", "target": f"{tool}:{n.lower()}"} for n in names]
 
 
+# ---- the words for a step that names nothing of its own ----
+# Read from the command for the QUESTION alone ("say"), never for what a yes covers ("target"). The command may be written to fool
+# the ear: only a line that is read whole names anything, and a name only as plain words. Anything else gets the general words.
+_TURNS = set("and or but not no yes nothing nobody never none only to from for of is if say ok okay all others please cancel just instead oui non sim nein ja".split())
+_SHOWS = re.compile(r"(?i)\.(?:exe|msi|bat|cmd|ps1|sh|vbs|com|scr|jar|appx|msix|py|js)$")
+_STARTS = {"start", "start-process", "cmd", "/c", "msiexec", "/i", "bash", "sh", "java"}
+_LOCAL = re.compile(r"(?:127\.0\.0\.1|localhost)$")
+
+
+def _plainly(name):
+    """a file, program or package as it may be said, or '' where its name could be heard as something else"""
+    name = re.split(r"[\\/]", str(name or ""))[-1]
+    return name if len(name) <= 40 and name == clean(name) and re.fullmatch(r"\w[\w+-]*(?:[ .][\w+-]+){0,5}", name) and not set(re.findall(r"[^\W\d_]+", name.lower())) & _TURNS else ""
+
+
+def _calm(s):
+    """a button or a window as it stands on the screen, with nothing in it that ends a sentence"""
+    return re.sub(r"\s+", " ", re.sub(r"[?!;:]|\.(?=\s|$)", " ", clean(s, 80))).strip()
+
+
+def _all(names):
+    """they as a list, '' when one cannot be said, two sound the same, or they are too many to follow"""
+    said = [_plainly(n) for n in names]
+    return _list(said) if said and all(said) and len(set(said)) == len(said) <= MOST else ""
+
+
+def _line(cmd, ps):
+    """the words of each command in a line that is plain from end to end, without what only looks or goes to a folder; [] of any other"""
+    cmd = cmd if ps else re.sub(r"(?<=\s)@[\w./:~-]+(?=\s|$)", r"'\g<0>'", re.sub(r"(?<!\\)\\\r?\n", " ", cmd))       # (-d @a.json: a plain word in this shell)
+    got = _pieces(_places(cmd, ps), ps) or []
+    return [w for w in ([x for x, _ in words] for _, words, _ in got) if not _LOOKS.match(w[0]) and not _MOVES.fullmatch(w[0])]
+
+
+_ASKED = {**dict.fromkeys("silent show-error location fail insecure include compressed get verbose fail-with-body remote-name quiet no-verbose no-check-certificate usebasicparsing".split(), ""),
+          **dict.fromkeys("header user-agent output max-time connect-timeout retry request user write-out referer method outfile contenttype timeoutsec".split(), "skip"),
+          **dict.fromkeys("data data-ascii data-binary json".split(), "data"), **dict.fromkeys("data-raw data-urlencode form-string cookie body post-data body-data".split(), "text"),
+          **dict.fromkeys("upload-file infile post-file body-file".split(), "file"), "form": "form", "url": "url", "uri": "url"}
+_SHORT = {**dict.fromkeys("XHAomweu", "skip"), "d": "data", "F": "form", "T": "file", "b": "text"}
+
+
+def _goes(words):
+    """([(host, path)] a curl, wget, web request or scp goes to, [the files it takes along, '' for anything else]); None when a word of it is not known"""
+    tool, to, held, i = re.sub(r"\.exe$", "", re.split(r"[\\/]", words[0].lower())[-1]), [], [], 1
+    web = tool in ("iwr", "irm", "invoke-webrequest", "invoke-restmethod")
+    if tool in ("scp", "rsync"):
+        rest = [w for w in words[1:] if not re.fullmatch(r"-[rqpCvaz]+", w)]
+        m = re.fullmatch(r"(?:[\w.-]+@)?([\w.-]{2,40}):[^:]*", rest[-1]) if len(rest) > 1 else None
+        return ([(m[1].lower(), "")], rest[:-1]) if m and not any(w[0] == "-" or ":" in re.sub(r"^[A-Za-z]:[\\/]", "", w) for w in rest[:-1]) else None
+    if tool not in ("curl", "wget") and not web:
+        return None
+    while i < len(words):
+        w, kind, value = words[i], "url", None
+        i += 1
+        if w.startswith("--") and not web:
+            name, eq, value = w[2:].partition("=")
+            kind, value = _ASKED.get(name), value if eq else None
+        elif w.startswith("-") and web:
+            kind = _ASKED.get(w[1:].lower())
+        elif w.startswith("-"):
+            m = re.fullmatch(r"-([sSLfkivgGNOJ]*)(?:([XHAomweudFTb])(.*))?", w, re.S) if tool == "curl" else re.fullmatch(r"-(nv|q)?(?:(O)(.*))?", w)
+            kind, value = (_SHORT.get(m[2].replace("O", "o"), "skip") if m[2] else "") if m and len(w) > 1 else None, (m[3] or None) if m and m[2] else None
+        else:
+            value = w
+        if kind is None:
+            return None
+        if kind and value is None:
+            if i >= len(words):
+                return None
+            value, i = words[i], i + 1
+        if kind == "url":
+            m = re.fullmatch(r"(?:(?:https?|ftp)://)?((?:[a-z0-9-]+\.)*[a-z0-9-]+)(?::\d+)?((?:[/?#].*)?)", value, re.I | re.S)
+            if not m or len(m[1]) > 40 or "xn--" in m[1].lower() or not ("://" in value or "." in m[1]):
+                return None
+            to.append((m[1].lower(), re.split(r"[?#]", m[2])[0]))
+        elif kind in ("data", "form"):                        # (an "@" further on is only text: "lunch robin@example.org")
+            m = re.match(r"@(.+)" if kind == "data" else r"[^=]*=[@<]([^;]+)", value, re.S)
+            held.append(m[1] if m else "")
+        elif kind in ("file", "text"):
+            held.append(value if kind == "file" else "")
+    return to, held
+
+
+def _hosts(to):
+    there = list(dict.fromkeys(h for h, _ in to if not _LOCAL.match(h)))
+    return there[0] + (" and others" if len(there) > 1 else "") if there else ""
+
+
+def _code(cmd):
+    """the code of a command that is one interpreter and the code it is handed there, and nothing else"""
+    import guard_code
+    found = guard_code.bodies(cmd)
+    if len(found) != 1 or found[0][0] not in ("inline", "heredoc") or re.search(r"[$`]|\b(?:exec|eval|getattr|setattr|globals|compile|__import__)\b", found[0][1]) or guard_code.RUNS_SHELL.search(found[0][1]):
+        return ""
+    rest = cmd.replace(found[0][1], "", 1)
+    return found[0][1] if re.fullmatch(r"\s*" + guard_code.INTERP + r"(?:\s+-[\w:.-]*(?:\s+(?:utf8|bypass))?)*\s*(?:\"\"|''|<<-?\s*(['\"]?)(\w+)\1\s*\2)\s*", rest, re.I) else ""
+
+
+_GONE = re.compile(r"(?:\bshutil\.rmtree|\bos\.(?:remove|unlink|rmdir|removedirs))\(\s*r?(['\"])([^'\"\n]+)\1\s*[,)]|\bPath\(\s*r?(['\"])([^'\"\n]+)\3\s*\)\.(?:unlink|rmdir)\(")
+_POSTS = re.compile(r"\b(?:requests|httpx)\.(?:post|put|patch|delete)\(\s*(['\"])(https?://[^'\"\s]+)\1\s*[,)]")
+_PROTECTS = [(r"firewall|NetFirewall|mpssvc", "the firewall"), (r"MpPreference|Defender|WinDefend|SecurityHealth|wscsvc|\bSense\b", "the virus scanner"), (r"Set-ExecutionPolicy", "the rule for which scripts may run"),
+             (r"BitLocker|manage-bde", "the disk encryption"), (r"EnableLUA", "the question Windows asks before big changes"), (r"SmartScreen", "the warning about unknown programs"), (r"\bbcdedit\b", "the way it starts"),
+             (r"ComputerRestore", "the restore points"), (r"WindowsOptionalFeature|Policies\\+Microsoft(?!\\+Windows Defender)", "a protection")]
+
+
+def _protects(text):
+    which = [name for rx, name in _PROTECTS if re.search(rf"(?i){rx}", text)]
+    user = re.search(r"(?i)\bNew-LocalUser\b|\bnet\s+(?:user|localgroup)\b|\bAdd-LocalGroupMember\b", text)
+    return " and ".join(([f"switch off or change {_list(which)} on this PC"] if which else []) + (["add a user account, or rights for one, to this PC"] if user else []))
+
+
+def _wipes(words):
+    tool, rest = re.sub(r"\.(?:exe|com)$", "", words[0].lower()), words[1:]
+    drive = next((w for w in rest if re.fullmatch(r"[A-Za-z]:", w)), "") if tool == "format" else rest[1] if tool == "format-volume" and len(rest) > 1 and "," not in rest and rest[0].lower() == "-driveletter" else ""
+    if re.fullmatch(r"[A-Za-z]:?", drive):
+        return f"wipe drive {drive[0].upper()}"
+    if tool == "clear-recyclebin":
+        return "empty the recycle bin for good"
+    if tool == "robocopy":
+        return "make one folder a copy of another, and delete what else is in it"
+    if tool == "vssadmin":
+        return "delete the restore points of this PC"
+    line = " ".join(f'"{w}"' if " " in w else w for w in rest)
+    m = re.fullmatch({"truncate": r"(?:-s ?0|--size[= ]0) (.+)", "shred": r"(?:(?:-[uvzf]+|-n ?\d+) )*(.+)", "clear-content": r"(?i)(?:-(?:literal)?path )?(.+)"}.get(tool, r"(?!)"), line)
+    names = m and _all([a or b for a, b in re.findall(r'"([^"]*)"|(\S+)', m[1])])
+    return f"{'wipe' if tool == 'shred' else 'empty'} {names} for good" if names and " -" not in " " + m[1] else ""
+
+
+_THINGS = {"pr": "pull request", "issue": "issue", "release": "release", "repo": "repository", "gist": "gist"}
+_DOES = {"merge": "merge", "close": "close", "comment": "comment on", "review": "review", "edit": "change", "reopen": "reopen", "delete": "delete", "rename": "rename", "archive": "archive", "upload": "add files to"}
+
+
+def _publishes(words):
+    """a line of a tool that publishes; the tool is always named (asks.js looks for it)"""
+    tool, words = words[0].lower(), words[1:]
+    if tool != "gh":
+        verb = next((w for w in words if w in ("publish", "unpublish", "push", "upload", "deploy")), "")
+        rest = words[words.index(verb) + 1:] if verb else []
+        name = _plainly(re.sub(r":[\w.-]+$", "", rest[0])) if len(rest) == 1 and tool != "vsce" else ""      # (there it is "minor", or a number)
+        return f"{'unpublish' if verb == 'unpublish' else 'publish'} {name or 'something'} online with {tool}"
+    words = words[2:] if words[:1] in (["-R"], ["--repo"]) else words
+    thing, verb = _THINGS.get(words[0] if words else ""), words[1] if len(words) > 1 else ""
+    does = ("open" if verb == "create" and thing in ("pull request", "issue") else "create" if verb == "create" else _DOES.get(verb)) if thing else ""
+    if not does:
+        return "publish or change something on GitHub"
+    name = _plainly(words[2]) if len(words) > 2 and words[2][:1] != "-" and verb != "rename" else ""      # (that is the new name)
+    does = "change who can see" if any(w.startswith("--visibility") for w in words) else does
+    return f"publish on GitHub: {does} " + (f"{thing} {name}" if name.isdigit() else f"the {thing} {name}" if name else f"{'an' if thing[0] == 'i' else 'a'} {thing}") + (" for good" if verb == "delete" else "")
+
+
+def _fetched(line, cmd):
+    """a script or program that is fetched and run in one line"""
+    import guard_more
+    got = _goes(line[0]) if len(line) == 2 else None
+    if not got or len(got[0]) != 1 or not _hosts(got[0]):
+        return ""
+    at, run = got[0][0][1], line[1]
+    if re.fullmatch(r"(?i)(?:ba|da|z)?sh|python\d?|node|iex|invoke-expression", run[0]) and all(w in ("-", "-s", "-x", "-e") for w in run[1:]):
+        name = _plainly(at) if _SHOWS.search(at) else ""
+    else:
+        name = _plainly(guard_more.fetched_and_run(cmd)) if not any(" " in w for w in run) else ""      # (sh -c "this; and that")
+        if not name:
+            return ""
+    return f"run {name or 'something'}, just downloaded from {_hosts(got[0])}"
+
+
+def _downloaded(line, cmd):
+    """a program from the Downloads or a temporary folder"""
+    words = line[0] if len(line) == 1 and ".." not in cmd else []
+    progs = [i for i, w in enumerate(words) if _SHOWS.search(w)]
+    name = _plainly(words[progs[0]]) if len(progs) == 1 and (not progs[0] or " " not in words[progs[0]]) and all(w.lower() in _STARTS or not w or re.fullmatch(r"-[\w-]+", w) for w in words[:progs[0]]) else ""
+    return f"run {name} from " + ("your Downloads" if re.search(r"(?i)[\\/]Downloads(?![\w.-])", cmd) else "a temporary folder") if name else ""
+
+
+def _address(cmd):
+    """an address that carries something along"""
+    import guard_trust as GT
+    found = GT.URL.findall(cmd)
+    # (a second address that is not written as one, or anything that leads elsewhere: not named)
+    if any(rest[:1] not in ("", "/", "?", "#") for _, rest in found) or len(GT.NET.findall(cmd)) > len(found) or re.search(r"(?:^|\s)[\"']?(?:[$`]|(?:[\w-]+\.)+[a-z\d]{2,}(?=[\"'/:\s]|$))|\s(?:-x|-K|--(?:proxy|config|url|next|resolve|connect-to))\b", cmd):
+        return ""
+    there = [h.lower() for h, _ in found]
+    return f"open {_hosts([(h, '') for h in there])} with something of yours in the address" if _hosts([(h, "") for h in there]) and all(re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z0-9-]+", h) and len(h) <= 40 and "xn--" not in h for h in there) else ""
+
+
+def _shells(cmd):
+    """what the shell commands written in some code do, each of them"""
+    import guard_code
+    out = []
+    for _, code in guard_code.bodies(cmd):
+        for m in guard_code.SHELL_IN_CODE.finditer(code):
+            t = m[0].lower()
+            out.append("wipe a disk" if re.search("format-volume|diskpart", t) else "push your work online" if re.search(r"git\s+push", t) else "throw away unsaved work" if "git" in t else "publish a package online" if "publish" in t
+                       else "install or remove software" if re.search("winget|choco|install", t) else _protects(t) or "switch off a protection of this PC")
+    return " and ".join(dict.fromkeys(out))
+
+
+def _say(what, cmd, ps):
+    """what a held step does, as the question says it, or '' for the general words (_ANY)"""
+    if len(cmd) > 8000:                                        # (a hook that takes too long stops nothing)
+        return ""
+    try:
+        line = _line(cmd, ps)
+        if what.startswith("install something, wipe"):
+            return _shells(cmd)
+        if what == "send data out":
+            got = [_goes(w) for w in line]
+            if not got or None in got or not _hosts([t for to, _ in got for t in to]):
+                return ""
+            held = [_plainly(h) for _, hs in got for h in hs]
+            name = next(filter(None, held), "")
+            return f"send {name + (' and more' if len(held) > 1 else '') if name else 'something'} to {_hosts([t for to, _ in got for t in to])}"
+        if what == "send data out of this PC":
+            import guard_code
+            code = _code(cmd)
+            to = [_goes(["curl", m[1]]) for m in _POSTS.findall(code)]
+            sure = to and None not in to and len(to) == len(guard_code.SEND.findall(code)) and not re.search(r"\bsocket\b|urllib|http\.client|\bprox|\bas\s+(?:requests|httpx)\b|\b(?:requests|httpx)\s*=", code)
+            return f"send something to {_hosts([t for x, _ in to for t in x])}" if sure and _hosts([t for x, _ in to for t in x]) else ""
+        if what.startswith("carry something out"):
+            return _address(cmd)
+        if what == "run code that was fetched or hidden, unseen":
+            return _fetched(line, cmd)
+        if what == "run a program that was downloaded":
+            return _downloaded(line, cmd)
+        if what == "switch off a protection":
+            return _protects(cmd)
+        if what.startswith("wipe") or what == "delete files" and len(line) == 1 and line[0][0].lower().startswith("clear-"):
+            return _wipes(line[0]) if len(line) == 1 else ""
+        if what.startswith("delete"):
+            import guard_code
+            code = _code(cmd)
+            gone = [a or b for _, a, _, b in _GONE.findall(code)]
+            if not gone and re.match(r"\s*Remove-Item\b", code, re.I):
+                gone = _deletes(code, "", True)
+            elif len(gone) != len(guard_code.DELETE.findall(code)):
+                return ""
+            return f"delete {_all(gone)} for good" if _all(gone) else ""
+    except Exception:
+        pass                                                  # (only the words: what is not read is asked about in general ones)
+    return ""
+
+
+_ANY = [("carry something out", "open a web address with something of yours in it"), ("data out", "send something from this PC to a place I can't name"), ("serve their", "let other devices on your network open your files"),
+        ("run code", "run a script I can't read through"), ("run a program", "run a program that was downloaded"), ("install something, wipe", "install, wipe, publish or unprotect something"),
+        ("publish or", "publish or change something online in your name"), ("protection", "switch off a protection of this PC"), ("wipe a disk", "wipe a disk of this PC"), ("wipe files", "wipe files for good"),
+        ("push", "push your work to a place I can't name"), ("throw away", "throw away work in a project I can't name")]
+
+
+def unread(what, window=""):
+    """the act of something on the screen that could not be read for certain. what: as screenrisk.command_reason says it"""
+    where, does = _calm(window)[:40].strip(), re.search(r"that would (.+)$", what)
+    return {"kind": "run", "target": "", "what": what, "say": f"press something {f'in {where}' if where else 'on your screen'} that may {does[1]}" if does else f"type something and send it{f' in {where}' if where else ' from your screen'}"}
+
+
 def of(whats, cmd, cwd="", ps=False):
     acts = []
+    named = lambda what: {"say": s} if (s := _say(what, cmd, ps)) else {}
     for what in dict.fromkeys(whats):
         if what in ("delete files", "delete files outside Assistant's own folders", "delete a whole folder"):
             got = _deletes(cmd, cwd, ps) if what == "delete files" else []
-            acts += [{"kind": "delete", "target": t} for t in got] or [{"kind": "delete", "target": ""}]
+            acts += [{"kind": "delete", "target": t} for t in got] or [{"kind": "delete", "target": "", **named(what)}]
         elif what == "change or publish git history":
             acts.append(_git(cmd, cwd))
         elif what == "install or remove software":
@@ -267,10 +522,12 @@ def of(whats, cmd, cwd="", ps=False):
             acts += got if got and None not in got else [{"kind": "uninstall" if re.search(r"(?i)uninst|remove|unins\w*\.exe", cmd) else "install", "target": ""}]
         elif "publish" in what:
             m = re.fullmatch(r"\s*((?:gh|npm|docker|twine|vsce|cargo|vercel|netlify|firebase|wrangler)\b[^|;&\n$`]{1,300})\s*", cmd)
-            acts.append({"kind": "publish", "target": re.sub(r"\s+", " ", m[1]).strip().lower() if m else "", "what": what})
+            line = _pieces(m[1], ps) if m else None
+            acts.append({"kind": "publish", "target": re.sub(r"\s+", " ", m[1]).strip().lower() if m else "", "what": what,
+                         **({"say": _publishes([w for w, _ in line[0][1]] if line and len(line) == 1 else re.split(r"\s+", m[1].strip())[:1])} if m else named(what))})
         else:
             kind = ("run" if what.startswith("run ") else "protect" if "protection" in what else "out" if re.search(r"\bdata out\b|carry something out|serve their", what) else "delete" if re.search(r"delete|wipe", what) else "run")
-            acts.append({"kind": kind, "target": "", "what": what})
+            acts.append({"kind": kind, "target": "", "what": what, **named(what)})
     return acts
 
 
@@ -280,8 +537,10 @@ _PRESS = {"send": "send", "post": "publish", "publish": "publish", "commit or me
 
 def pressed(found, window=""):
     """`found` as screenrisk reads it: (step, 'press'|'enter', name, what it does)"""
+    import screenrisk
     where = re.sub(r"\s+", " ", str(window or "")).strip().lower()
-    return [{"kind": "send" if how == "enter" else _PRESS.get(what, "delete"), "target": f"screen:{'enter' if how == 'enter' else name.strip().lower()}" + (f" @ {where}" if where else "")} for _, how, name, what in found]
+    does = lambda how, name, what: {} if how == "enter" or screenrisk.consequential(name) else {"does": "send what was typed" if what == screenrisk.ENTER else what}      # (an "OK" says nothing of it itself)
+    return [{"kind": "send" if how == "enter" else _PRESS.get(what, "delete"), "target": f"screen:{'enter' if how == 'enter' else name.strip().lower()}" + (f" @ {where}" if where else ""), **does(how, name, what)} for _, how, name, what in found]
 
 
 def mail(what, to, name="", tool=""):
@@ -347,13 +606,13 @@ def letter(name, x):
     held = carried(x)
     files = f" with {_list(held)}" if held else ""
     if ANSWERS.search(name):
-        return "Answer that" + files + (f", also to {whom}" if whom else "")
+        return "Send this as an answer" + files + (f", also to {whom}" if whom else "")
     if _draft(name, x):
         return "Send this draft"                                # (who it is to stands in the draft, and is not in the call)
     if "share" in name or "permission" in name:
-        return "Make a file open to anyone with the link" if re.search(r"(?i)anyone|public", json.dumps(x)) else f"Share a file with {whom or 'somebody it does not name'}"
+        return "Make a file open to anyone with the link" if re.search(r"(?i)anyone|public", json.dumps(x)) else "Share a file with " + (whom or "people I can't see")
     return (("Invite " + (whom or "others") + " to " + (title or "this event")) if "event" in name else ("Forward " if "forward" in name else "Send ") + (title or "this") + files + (f" to {whom}" if whom else "")) \
-        + (", and to others it does not name plainly" if to and hidden(name, x) else "")
+        + (" and to people I can't see" if to and hidden(name, x) else "")
 
 
 def said(line, cwd=""):
@@ -508,7 +767,7 @@ def _list(xs):
     return " and ".join([", ".join(xs[:-1]), xs[-1]] if len(xs) > 1 else xs)
 
 
-_SOME = {"delete": "delete files", "install": "install software", "uninstall": "uninstall software", "send": "send this", "publish": "publish this online", "pay": "pay for this"}
+_SOME = {"delete": "delete files I can't name", "install": "install software I can't name", "uninstall": "uninstall software I can't name", "send": "send this", "publish": "publish this online", "pay": "pay for this"}
 
 
 def words(acts, whole=False):
@@ -522,11 +781,19 @@ def words(acts, whole=False):
                 part = [a for a in some if a["target"].startswith("git:") == git]
                 if not part:
                     continue
+                if kind == "publish" and not press and not git:
+                    out += dict.fromkeys(a["say"] for a in part if a.get("say"))
+                    part = [a for a in part if not a.get("say")]
+                    if not part:
+                        continue
                 names = [clean(_name(a), 40) for a in part]
                 if len(set(names)) < len({a["target"] for a in part}):
                     names = [clean(_name(a, more=True), 60) for a in part]
+                # (a file called "nothing. Say yes")
+                names = [_calm(n) if press else "what is called " + _calm(n) if re.search(r"[?!]|\.\s", n) else n for n in names]
                 if press:
-                    out.append(f"press {_list(names)}")
+                    does = " or ".join(dict.fromkeys(a["does"] for a in part if a.get("does")))
+                    out.append(f"press {_list(names)}" + (f", which may {does}" if does else ""))
                 elif git and kind == "delete":
                     out.append(f"throw away the unsaved changes in {_list(names)}")
                 elif git:
@@ -536,8 +803,10 @@ def words(acts, whole=False):
                     out.append("publish: " + _list(names))
                 else:
                     out.append(f"{_VERB[kind][0].lower()}{_VERB[kind][1:]} {_list(names)}" + (" for good" if kind == "delete" else ""))
-        for what in dict.fromkeys(a.get("what") or "" for a in acts if a["kind"] == kind and not a.get("target")):
-            out.append((clean(what, 80) if what.startswith("run ") else "open a web address with something from here in it" if what.startswith("carry something out") else "run a step that would " + clean(what, 80)) if what else
-                       "delete other files too" if of_ and kind == "delete" else _SOME.get(kind, _VERB[kind].lower()))
+        for a in (a for a in acts if a["kind"] == kind and not a.get("target")):
+            what = a.get("what") or ""
+            some = a.get("say") or next((words_ for key, words_ in _ANY if key in what), "") or ("delete other files too" if of_ and kind == "delete" else _SOME.get(kind) or _VERB[kind][0].lower() + _VERB[kind][1:])
+            if some not in out:
+                out.append(some)
     s = ", ".join(out[:-1]) + " and " + out[-1] if len(out) > 1 else (out or ["do this"])[0]
     return s[0].upper() + s[1:] + (", all of it" if whole and len(acts) > 1 else "") + "?"

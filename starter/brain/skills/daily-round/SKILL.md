@@ -54,8 +54,7 @@ asking for. Then ask yourself, and answer honestly:
   the decision, the route before the trip)?
 - Which goal has not moved, and what is the smallest thing that would move it this week?
 - What am I doing for them that they no longer use, and should stop?
-At most three answers become items on your own plan (`PY {PRODUCT}/app/core/mind/agenda.py add "what" --why "..."`), and what
-can be put back becomes an intention (`agenda.py intend ...`, your instructions say when). Close what you finished
+At most three answers become items on your own plan (`PY {PRODUCT}/app/core/mind/agenda.py add "what" --why "..."`). Close what you finished
 (`agenda.py done ID "result"`). A round that changes nothing on the plan is fine; a plan that only grows is not.
 
 ## 3. Act yourself, without a yes
@@ -69,8 +68,8 @@ for good does: that goes into the note as "needs your yes".
   is flagged in the team): find it out, and put the answer in the note instead of the question.
 - A task that a mail or a status settled: mark it "DONE:" as the inbox routine says.
 - What this section and the inbox routine name (arming a reminder, marking a settled task "DONE:", making a task from
-  a mail) you do as they say. For any OTHER change of theirs, `PY {PRODUCT}/app/core/engine/guard/trust.py can AREA "kind"`: "act"
-  means do it and say so in the note; "ask" (they said no to it before) means it is a decision. A decision that can wait goes on their desk, with
+  a mail) you do as they say. Any OTHER change of theirs that can be put back: do it and say so in the note, unless it
+  stands under ASK FIRST; then it is a decision. A decision that can wait goes on their desk, with
   what you would do:
   `PY {PRODUCT}/app/core/mind/desk.py add "the question" --mine "what I would do, and why" [--by YYYY-MM-DD] [--then "what happens on yes"]`.
   Only what is due today is told at once.
@@ -79,7 +78,7 @@ for good does: that goes into the note as "needs your yes".
 - Morning round (before 14:00): "Today: ..." with what needs them, each one line with its time, then one line of what
   you are handling. Evening round: "Still open today: ..." with only what is not done yet, and "Tomorrow: ..." for the
   first thing of the next day. What you will do unless they say no goes on its own last line: "Unless you say no: ...".
-  Nothing needs them, nothing is open and nothing is intended: no note at all.
+  Nothing needs them, nothing is open: no note at all.
 - They are at the PC, muted or not: that is for the scheduled answer (TELL:), not a note. Never both.
 - Away: the note goes to their phone if a way exists (your abilities say how;
   with WhatsApp: `whatsapp.py note-to-self <text>`). Refused because they are at the PC: TELL: it. Refused otherwise or none: report NOTE: not allowed.

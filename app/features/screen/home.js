@@ -80,10 +80,9 @@ module.exports = function home(J) {
     }
     for (const h of (J.helpers ? J.helpers.active() : [])) out.push({ text: String(h.what || 'Background work').slice(0, 70), note: String(h.step || (h.state === 'quiet' ? 'quiet for a while' : 'working')).slice(0, 70) });
     if (J.s.thinking && !out.length) out.push({ text: 'Your request', note: 'working on it' });
-    // his own plan for them (mind/agenda.py): what he is on, and what he will do unless told no
+    // his own plan for them (mind/agenda.py): what he is on
     for (const e of (J.missions && J.missions.plan ? J.missions.plan() : [])) {
-      if (e.status === 'intended') { const t = new Date(e.at * 1000); out.push({ text: String(e.what).slice(0, 70), note: `unless you say no, ${t.toDateString() === new Date().toDateString() ? 'today' : t.toLocaleDateString('en-GB', { weekday: 'short' })} at ${hm(t)}` }); }
-      else out.push({ text: String(e.what).slice(0, 70), note: e.why ? `for: ${String(e.why).slice(0, 50)}` : 'on my list' });
+      out.push({ text: String(e.what).slice(0, 70), note: e.why ? `for: ${String(e.why).slice(0, 50)}` : 'on my list' });
     }
     return out.slice(0, 5);
   }

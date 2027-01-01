@@ -173,6 +173,14 @@ def run(check):
     br = o["broken"]
     check("a profile that cannot be read as it is, is not written over: the press is refused and says to mend it; only a missing file starts anew",
           all(x["told"]["ok"] is False and "mend" in x["told"]["why"] for x in (br["you"], br["city"])) and br["file"] is True and br["list"] == [False, "[1]"] and br["none"] == [True, {"name": "Alder"}], str(br))
+    m = o["may"]
+    check("what it may do: each of the three rows goes to \"asks first\" and back by a press, into its own line of trust.json and nowhere else; back, the line is gone",
+          good(m["missing"]) and m["made"] == {"rows": {"mail": "ask"}} and m["ways"] == [[True, "ask", "ask", True, False, "act", 0]] * 3, str(m))
+    check("...what else that file holds is kept", m["kept"] == m["other"], str(m["kept"]))
+    check("...a file that cannot be read as it is, is not written over, the press says so, and all three show as asking, as the guard takes it", all(t["ok"] is False and "mend" in t["why"] for t in m["broken"][:2]) and m["broken"][2:] == ['{ "rows": { "play": ', ["ask"] * 3]
+          and m["list"] == [False, "[1]"] and m["odd"] == [True, ["ask", "act", "act"], {"rows": {"calendar": "ask"}, "seen": 7}], str((m["broken"], m["list"], m["odd"])))
+    check("...an empty value asks, as the guard takes it", m["blank"] == ["ask", "ask", "act"], str(m["blank"]))
+    check("...changed elsewhere, by voice, it is told again, once", m["pushed"] == [1, "ask"], str(m["pushed"]))
     r = scrubbed({"name": "Robin Larkin", "assistant": "Mira", "scrubAlso": ["Sam", "Larkhaven", "Port", "Elm"]}, "Sam lives in Larkhaven.\nA walk to Port Elm.\nRobin said so.\nA plain line.\n")
     check("the privacy scrub still stops the name and the city that were there before the two presses, and the new name", sorted(int(x.split("line ")[1].rstrip(")")) for x in r) == [1, 2, 2, 3] or
           sorted({int(x.split("line ")[1].rstrip(")")) for x in r}) == [1, 2, 3], str(r))

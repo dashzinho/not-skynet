@@ -73,21 +73,7 @@ module.exports = function missions(J) {
     lastNote = Date.now();
     req.prefix.push(`[Missions open: ${o.map(where).join('; ')}. Their page is mission-ID.html (PY ${TOOL} show ID). If what they say now answers a waiting question: PY ${TOOL} answer ID "what they said", then carry the mission on.]`);
   });
-  // His own plan (mind/agenda.py): what he said he would do "unless you say no" is in front of the mind whenever they
-  // speak, so that a no is taken as one (and the thing is cancelled), and so that he does not announce it twice.
-  const AGENDA = path.join(J.P.MIND, 'agenda.py');
-  const plan = () => { try { return JSON.parse(fs.readFileSync(J.P.data('tracking', 'agenda.json'), 'utf8')).filter((e) => e.status === 'planned' || e.status === 'intended'); } catch { return []; } };
-  let planNote = 0;
-  J.on('request:compose', (req) => {
-    if (req.quiet || String(req.text || '').startsWith('[')) return;
-    const will = plan().filter((e) => e.status === 'intended' && e.at * 1000 > Date.now()).sort((a, b) => a.at - b.at);
-    const soon = will.filter((e) => e.at * 1000 - Date.now() < 36 * 3600e3);
-    const asksPlan = /\b(?:plan|unless|don'?t|do not|cancel|no\b|stop|leave it|not that|instead)\b/i.test(String(req.text || ''));
-    if (!soon.length || (!asksPlan && Date.now() - planNote < 30 * 60e3)) return;
-    planNote = Date.now();
-    const at = (t) => new Date(t * 1000).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-    req.prefix.push(`[Your plan: you told them you will do these unless they say no: ${soon.map((e) => `"${e.what}" ${at(e.at)} (id ${e.id})`).join('; ')}. `
-      + `If what they say now is a no to one, or changes it: PY ${AGENDA} cancel ID "why" (and plan it anew if they want it differently). Do not announce them again.]`);
-  });
+  // His own plan (mind/agenda.py), for the screen (screen/home.js)
+  const plan = () => { try { return JSON.parse(fs.readFileSync(J.P.data('tracking', 'agenda.json'), 'utf8')).filter((e) => e.status === 'planned'); } catch { return []; } };
   J.missions = { open, where, plan };
 };

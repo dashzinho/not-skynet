@@ -569,7 +569,7 @@ def unclear(key, acts):
         up = os.path.dirname(os.path.dirname(t))
         return os.name == "nt" and re.match(r"[a-z]:/", t) and not re.search(r"[*?\[]", t) and len(up) > 3 and os.path.isdir(up) and not os.path.lexists(t)
     lost = [a["target"] for a in acts if a.get("target") and gone(a["target"])]
-    why = PLAIN if not any(a.get("target") for a in acts) else f"there is nothing at {lost[0]}. Look for its real name and place first. " if lost else ""
+    why = PLAIN if not any(a.get("target") or a.get("say") for a in acts) else f"there is nothing at {lost[0]}. Look for its real name and place first. " if lost else ""
     if not why:
         return ""
     path, told = os.path.join(os.path.dirname(_ask_file(None)), "unclear-steps.json"), {}

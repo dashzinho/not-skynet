@@ -26,7 +26,7 @@ module.exports = function together(J) {
       req.wait.push(run(path.join(J.P.MIND, 'desk.py'), ['list']).then((out) => {
         if (!out) return;
         req.prefix.push('[Their desk (desk.py), as it stands. Go through it with them now, one decision at a time, what has a day first. For each: the question in one sentence and what you would do in a clause, then stop and wait. '
-          + 'A word is their answer ("yes", "no", "later", "the second"): record it (desk.py answer ID "what they said"), note it for your standing with them (trust.py log AREA "kind" yes|no), and go straight to the next: no recap. '
+          + 'A word is their answer ("yes", "no", "later", "the second"): record it (desk.py answer ID "what they said"), and go straight to the next: no recap. '
           + 'What follows from a yes is done at once. '
           + 'An item marked GOES OUT ON ONE YES carries the exact words and the one person: for it, one yes is enough, because it is a yes to exactly that. So BEFORE you ask, prepare it '
           + "(the app's own two-step command without --confirm, or the connector's send tool called once with exactly those words: it is refused and noted, as it should be), then make your question the person and the words, read out exactly, and stop. "

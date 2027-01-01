@@ -14,7 +14,7 @@ import * as win from './windows.js';
 import { openKnow } from './know.js';
 import { openWeek } from './week.js';
 
-const MINE = 'var(--c1)', PARTS = { talking: ['Talking', MINE], thinking: ['Thinking', MINE], itself: ['By itself', MINE], routines: ['Routines', MINE], apps: ['Apps', '#8ef0c4'], brain: ['Your brain', '#ffd98a'], safety: ['Safety', '#b9a6ff'], pc: ['This PC', '#c9d4ea'] };
+const MINE = 'var(--c1)', PARTS = { talking: ['Talking', MINE], thinking: ['Thinking', MINE], itself: ['By itself', MINE], may: ['What it may do', MINE], routines: ['Routines', MINE], apps: ['Apps', '#8ef0c4'], brain: ['Your brain', '#ffd98a'], safety: ['Safety', '#b9a6ff'], pc: ['This PC', '#c9d4ea'] };
 const WAIT = 'One moment\u2026', GONE = 'The brain is not answering.';
 const FILE = 'It is in your settings file: \u201csettings.json\u201d, in the \u201cconfig\u201d folder of its own folder. Quit it from the tray first: it writes that file itself while it runs.';
 const TALK = { name: 'By name', follow: 'By name, then it listens', open: 'Open conversation' };
@@ -209,6 +209,22 @@ function byItself() {
   ];
 }
 
+// what it does without asking: three rows they choose, both ways by a press. What always asks has no light
+function may() {
+  const row = (key, title, act, ask) => pick(key, title, [['act', 'Just does it', act], ['ask', 'Asks first', ask]]);
+  return [
+    head('Everyday things'), line('It does them without asking, unless you choose otherwise here.'),
+    row('mayCalendar', 'Your calendar', 'Adds and moves your own entries, and tells you.', 'Asks before it adds or changes an entry you did not ask for.'),
+    row('mayMail', 'Sorting mail and drafts', 'Labels, bins and writes drafts. It sends none by itself.', 'Asks before it sorts or drafts unasked. Its routines then only report.'),
+    row('mayPlay', 'Playing things', 'Puts on what you chose, at its time, and says so.', 'Asks before it puts something on by itself.'),
+    fine('Or say \u201cask me first for that\u201d or \u201cstop asking me for that\u201d.'),
+    head('Asks once, unless you ordered exactly that'), plain('Writing to people', '', 'Messages, mails, answers, invitations. The first mail to a new address is always asked.'),
+    plain('Money', '', 'Buying, paying, selling, and a booking that costs.'), plain('Putting something online'), plain('Deleting for good', '', 'What goes to the bin can come back.'),
+    plain('Programs, and what could harm this PC', '', 'Installing, removing, unknown code, your private data leaving.'),
+    fine('Nothing switches these off, and nothing it reads can change this page.'),
+  ];
+}
+
 // what runs by itself (engine/run/runs.js): when, when it last did, a light for on and off, and Erase, which asks once more
 function lastRan(r) {
   if (r.now) return 'running now';
@@ -245,7 +261,7 @@ function safety() {
   const h = v.hand, k = v.kept, word = (x) => (x.on ? 'on' : 'off'), dev = plain('Developer mode', word(h.developer), 'For who works on the program: a safety file changed by hand is noted, not said.', h.developer.weak);
   const guards = Object.entries(GUARDS), row = ([key, title]) => plain(title, word(h[key]), '', h[key].weak), low = guards.filter(([key]) => h[key].weak), rest = guards.filter(([key]) => !h[key].weak);
   return [
-    head('How it asks'), line('Everyday things never ask. Risky things ask once.'), line('The guard checks every action. It has no off switch.'), line(`Passwords and keys are never shown or typed through ${v.name}.`),
+    head('Always on'), line('The guard checks every action. It has no off switch.'), line(`Passwords and keys are never shown or typed through ${v.name}.`),
     head('What it may see'), ...narrows('lookAtScreen', 'Looks at your screen when you ask about it'), ...narrows('pointing', 'Understands \u201cthis\u201d and \u201cthat\u201d when you point'),
     // (what is weaker than it should be is never folded away)
     head('What protects you'), ...low.map(row), ...(h.developer.weak ? [dev] : []), line(low.length ? `${rest.length} of ${guards.length} protections are on.` : `All ${guards.length} protections are on.`),
@@ -273,7 +289,7 @@ function pc() {
     head('About'), line(`Version ${v.version}.${v.update === 'ready' ? ` A new version is ready: tell ${v.name} \u201cupdate yourself\u201d.` : v.update === 'none' ? ' Up to date.' : ''}`), ...how('file', FILE),
   ];
 }
-const SHOW = { talking, thinking, itself: byItself, routines, apps, brain, safety, pc };
+const SHOW = { talking, thinking, itself: byItself, may, routines, apps, brain, safety, pc };
 
 // ---------- the top: what wants them, and the pages with their answers ----------
 function wrong() {
@@ -306,6 +322,7 @@ function answer(id) {
   if (id === 'talking') return `${TALK[v.set.talk]}.${v.set.speaks ? '' : ' It does not speak.'}`;
   if (id === 'thinking') return v.thinks.signed === 'no' ? 'Not signed in.' : `With ${v.thinks.with}.`;
   if (id === 'itself') return v.set.quiet === 'off' ? (v.set.nudgesPerDay ? `Up to ${many(v.set.nudgesPerDay, 'thing')} a day.` : 'Brings up nothing.') : 'Quiet for now.';
+  if (id === 'may') { const n = ['mayCalendar', 'mayMail', 'mayPlay'].filter((k) => v.set[k] === 'ask').length; return n ? `You made ${many(n, 'thing')} ask first.` : 'Asks before what cannot be undone.'; }
   if (id === 'routines') return v.runsOff ? 'All off.' : v.runs.length ? running() : 'Nothing yet.';
   if (id === 'apps') { const on = v.apps.filter((a) => a.on).length; return `${on} on, ${v.apps.length - on} off.`; }
   if (id === 'safety') return weak() ? `${many(weak(), 'setting')} ${they(weak())} should be.` : 'All as it should be.';

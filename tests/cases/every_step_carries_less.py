@@ -58,7 +58,7 @@ def run(check):
     line = lambda first: next((l for l in ins.split("\r\n") if l.startswith(first)), "")
     moved = [
         ("  * voices:", "voice.py with no arguments", ("app", "features", "ears", "voice.py"), "at your own pace"),
-        ("  * You have a plan of your own for them", "agenda.py (with no arguments it says how)", ("app", "core", "mind", "agenda.py"), "real time to refuse (hours, never"),
+        ("  * You have a plan of your own for them", "agenda.py (with no arguments it says how)", ("app", "core", "mind", "agenda.py"), "needs no permission: add it, do it"),
         ("  * Their goals", "your goals skill", ("starter", "brain", "skills", "goals", "SKILL.md"), "goals.py log"),
         ("  * Their paperwork", "your house-admin skill", ("starter", "brain", "skills", "house-admin", "SKILL.md"), "--every year"),
         ("  * Their desk:", "desk.py with no arguments", ("app", "core", "mind", "desk.py"), "ONE yes, to exactly those words"),

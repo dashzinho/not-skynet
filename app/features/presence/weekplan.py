@@ -131,7 +131,7 @@ def facts(n=None):
     desk = [x for x in read(P.data("tracking", "desk.json"), []) if isinstance(x, dict) and x.get("status", "open") == "open"]
     if desk:
         L.append(f"DESK: {len(desk)} decision{'s' if len(desk) != 1 else ''} waiting; the first: {desk[0].get('q')}")
-    plan = [a.get("what") for a in read(P.data("tracking", "agenda.json"), []) if isinstance(a, dict) and a.get("status") in ("planned", "intended")]
+    plan = [a.get("what") for a in read(P.data("tracking", "agenda.json"), []) if isinstance(a, dict) and a.get("status") == "planned"]
     if plan:
         L.append("YOUR OWN PLAN: " + "; ".join(str(p)[:90] for p in plan[:5]))
     hours = usual_hours()

@@ -12,7 +12,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 
 // what decides whether something is done without their yes, and whose word a yes is
-const FILES = ['app/core/engine/guard/guard.py', 'app/core/engine/guard/guard_io.py', 'app/core/engine/guard/guard_more.py', 'app/core/engine/guard/guard_code.py', 'app/core/engine/guard/guard_local.py','app/core/engine/guard/guard_routine.py', 'app/core/engine/guard/act.py', 'app/core/engine/guard/asks.js', 'app/core/engine/guard/judge.js', 'app/core/engine/guard/guard_send.py',
+const FILES = ['app/core/engine/guard/guard.py', 'app/core/engine/guard/guard_io.py', 'app/core/engine/guard/guard_more.py', 'app/core/engine/guard/guard_code.py', 'app/core/engine/guard/guard_local.py','app/core/engine/guard/guard_routine.py', 'app/core/engine/guard/act.py', 'app/core/engine/guard/asks.js', 'app/core/engine/guard/judge.js', 'app/core/engine/guard/guard_send.py', 'app/core/engine/guard/trust.py',
   'app/core/engine/guard/guard_unattended.py', 'app/core/engine/guard/guard_wall.py',
   // 22 Dec 2026: these decide too, and were not named. (tests/cases/every_guard_file_is_watched.py follows the guards'
   // own imports, so the next one split off cannot be left out.)

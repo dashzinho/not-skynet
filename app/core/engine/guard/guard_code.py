@@ -84,7 +84,12 @@ def _norm_path(p, home, temps):
 
 
 def risky(cmd, own, home=None, temps=None, trusted=()):
-    """What is risky in the code this command runs, as a short phrase for the yes-question, or None.
+    """The first of reasons(), or None."""
+    return next(reasons(cmd, own, home, temps, trusted), None)
+
+
+def reasons(cmd, own, home=None, temps=None, trusted=()):
+    """Each thing that is risky in the code this command runs, as a short phrase: code that sends and deletes is asked about as both.
     own: folders where deleting is routine (Assistant's own folder, the instance's state, temp)."""
     home = (home or os.path.expanduser("~")).replace("\\", "/").lower()
     temps = [t.replace("\\", "/").lower() for t in (temps if temps is not None else [os.environ.get("TEMP") or "", "/tmp"]) if t]
@@ -96,21 +101,20 @@ def risky(cmd, own, home=None, temps=None, trusted=()):
         # never heard stood waiting on his screen)
         code = re.sub(r"__import__\(\s*['\"](os|shutil|subprocess|pathlib)['\"]\s*\)", r"\1", code)
         if HIDDEN.search(code):
-            return "run code that hides what it does, or was fetched from the internet"
+            yield "run code that hides what it does, or was fetched from the internet"
         if SEND.search(code):
             urls = URL.findall(code)
             import guard_local                       # (its sends may all go to this PC, whatever web page it reads besides)
             if (not urls or not all(LOCAL_URL.match(u) for u in urls)) and SEND.search(guard_local.without_local_sends(code)):
-                return "send data out of this PC"
+                yield "send data out of this PC"
         if RUNS_SHELL.search(code) and SHELL_IN_CODE.search(code):
-            return "install something, wipe a disk, publish something or switch off a protection"
+            yield "install something, wipe a disk, publish something or switch off a protection"
         if RUNS_SHELL.search(code) and SHELL_DELETE.search(code):
-            return "delete files through a shell command"
+            yield "delete files through a shell command"
         if DELETE.search(code):
             paths = [_norm_path(p, home, temps) for p in PATHLIT.findall(code)]
             outside = [p for p in paths if not any(p.startswith(o + "/") for o in own)]
             if outside:
-                return "delete files outside Assistant's own folders"
-            if RECURSIVE.search(code) and not paths:
-                return "delete a whole folder"
-    return None
+                yield "delete files outside Assistant's own folders"
+            elif RECURSIVE.search(code) and not paths:
+                yield "delete a whole folder"

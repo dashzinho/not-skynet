@@ -182,6 +182,10 @@ def run(check):
         "the steps in a variable": f"s=\"press 'Send'\"; python \"{EL}\" do \"$s\"",
         "the press handed to Python as code": "python -c \"import elements; elements.main(['press', 'Send'])\"",
         "after a harmless call of the same tool": f'python "{EL}" list; python "{EL}" press "Send"',
+        "a script written and run in one command": f"cat > D:/made-up/e.sh <<'E'\npython {EL} press Delete\nE\nbash D:/made-up/e.sh",
+        "a text handed on to a shell": f"cat <<'E' | bash\npython {EL} press Delete\nE",
+        "a written text the shell runs a part of": f"cat > D:/made-up/e.txt <<E\n$(python {EL} press Delete)\nE",
+        "a press beside a written text": f"cat > D:/made-up/e.txt <<'E'\nhello\nE\npython {EL} press Delete",
     }
     for what, cmd in held.items():
         consent.clear_ask()
@@ -190,6 +194,7 @@ def run(check):
     consent.clear_ask()
     free = {
         "a press of something harmless": f'python "{EL}" press "Attach"',
+        "a program edited through a file, whose text names the tool": f"cat > D:/made-up/edit_kites.py <<'E'\npc = '{EL}'  # press play; the erased ones stay out\nE\necho ok; grep -n pc D:/made-up/kites.py",
         "a batch of harmless steps": f"python \"{EL}\" do \"press 'File'; press 'Save as'; type 'notes.txt'; key ctrl+s\"",
         "the list": f'python "{EL}" list --kind button',
         "a field that is only named like it": f'python "{EL}" press "Sender name"',

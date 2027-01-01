@@ -168,48 +168,9 @@ def run(check):
     os.makedirs(st, exist_ok=True); os.makedirs(br, exist_ok=True)
     now = time.time()
 
-    # ---------- 1. his standing with them ----------
-    TR = T("core", "engine", "guard", "trust.py")
-    TFILE = os.path.join(home, "brain", "tracking", "trust.json")
-    for i in range(4):
-        py(env, TR, "log", "calendar", "Tasks from mail", "yes")
-    unasked = [py(env, TR, "can", *k)[1] for k in (("calendar", "tasks from mail"), ("files", "tidy downloads"), ("mail", "send replies"))]
-    json.dump({"kinds": {"mail: file receipts": {"area": "mail", "kind": "file receipts", "level": "ask", "yes": 2, "no": 0, "run": 2},
-                         "files: tidy downloads": {"area": "files", "kind": "tidy downloads", "level": "ask", "yes": 0, "no": 1, "run": 0, "no_at": 5}}}, open(TFILE, "w"))
-    old = [py(env, TR, "can", *k)[1] for k in (("mail", "file receipts"), ("files", "tidy downloads"))]
-    os.remove(TFILE)
-    check("he does a kind of thing unless they said no to it or it always needs their yes; an older file that says \"ask\" of what was only counted holds nothing back",
-          unasked == ["act", "act", "ask"] and old == ["act", "ask"], f"{unasked} {old}")
-    py(env, TR, "set", "calendar", "tasks from mail", "ask")
-    for i in range(4):
-        py(env, TR, "log", "calendar", "Tasks from mail", "yes")
-    d = json.load(open(TFILE)); d["kinds"]["calendar: tasks from mail"]["no_at"] = 5; json.dump(d, open(TFILE, "w"))      # (said long ago)
-    early = py(env, TR, "--nudge")[1]
-    c, fifth, _ = py(env, TR, "log", "calendar", "tasks  from MAIL", "yes")
-    c, nudge, _ = py(env, TR, "--nudge")
-    check("a kind they wanted to be asked about and said yes to five times running is proposed, once, to be done without asking and told after; the sentence that accepts it says exactly what",
-          early == "" and "It is ripe" in fifth and nudge.splitlines()[0] == "You say yes every time I ask about tasks from mail in your calendar. Shall I just do it from now on and tell you after?"
-          and nudge.splitlines()[1].startswith("OFFER: Yes. From now on do this without asking and tell me after: tasks from mail (calendar).") and 'trust.py set calendar "tasks from mail" act' in nudge, nudge)
-    before = py(env, TR, "can", "calendar", "tasks from mail")[1]
-    c, setit, _ = py(env, TR, "set", "calendar", "tasks from mail", "act")
-    after = py(env, TR, "can", "calendar", "tasks from mail")[1]
-    check("only their word moves it: until then he asks; afterwards he does it and tells them", (before, after) == ("ask", "act") and "done without asking, and told after" in setit and py(env, TR, "--nudge")[1] == "", setit)
-    locked = [py(env, TR, "set", "mail", "send replies", "act"), py(env, TR, "set", "money", "small things", "act"), py(env, TR, "set", "files", "delete old downloads", "act"), py(env, TR, "set", "shopping", "order the usual", "act")]
-    for i in range(6):
-        py(env, TR, "log", "messages", "birthday wishes", "yes")
-    more = [("shopping", "reorder the usual groceries"), ("mail", "answer routine mails"), ("mail", "mail the weekly report to the team"), ("mail", "e-mail to the landlord"), ("files", "empty the recycle bin"), ("calendar", "invite people to meetings"), ("calendar", "rsvp yes to team events"),
-            ("pc", "update all apps"), ("shopping", "sell old games"), ("pc", "switch off the firewall"), ("files", "tidy the downloads folder and the desktop every friday evening then delete old files")]
-    refused = [py(env, TR, "set", a, k, "act")[0] for a, k in more]
-    allowed = [py(env, TR, "set", a, k, "act")[0] for a, k in (("mail", "label and mark read"), ("mail", "file receipts"), ("tasks", "add reminders from mail"), ("files", "move old files to the recycle bin"), ("mail", "unsubscribe from newsletters"), ("tasks", "submit the timesheet"))]
-    check("what always needs their yes cannot be set to act, in any form of the word (\"reorder the groceries\", \"answer routine mails\", \"invite people\"), nor a kind too long to read; the bin and the rest can",
-          all(c != 0 for c in refused) and allowed == [0] * 6, str(list(zip([k for _, k in more], refused))) + str(allowed))
-    check("sending, paying, deleting and ordering are asked every time: they cannot be set to act, and no number of yeses proposes them",
-          all(r[0] == 1 and "asked every time" in r[1] for r in locked) and py(env, TR, "--nudge")[1] == "" and py(env, TR, "can", "messages", "birthday wishes")[1] == "ask", str(locked))
-    c, no, _ = py(env, TR, "log", "calendar", "tasks from mail", "no")
-    c, lst, _ = py(env, TR, "list")
-    check("one no to something he did by himself and he asks again; \"what do you do without asking?\" shows it all",
-          py(env, TR, "can", "calendar", "tasks from mail")[1] == "ask" and "- calendar: tasks from mail: ask, 5 yes, 1 no, 0 in a row" in lst and "tasks from mail (calendar)" in lst.splitlines()[0] and "label and mark read" not in lst.splitlines()[0] and os.path.exists(os.path.join(st, "display", "trust.html")), lst)
-    py(env, TR, "set", "calendar", "week plan blocks", "act")
+    # ---------- 1. what he does by himself is one list: tests/cases/what_he_may_do.py ----------
+    os.makedirs(os.path.join(br, "tracking"), exist_ok=True)
+    json.dump({"rows": {"calendar": "ask"}}, open(os.path.join(br, "tracking", "trust.json"), "w"))
 
     # ---------- 2. the desk ----------
     DK = T("core", "mind", "desk.py")
@@ -241,7 +202,7 @@ def run(check):
     os.remove(os.path.join(st, "live", "desk-quiet.txt"))
     os.makedirs(os.path.join(home, "config"), exist_ok=True)
     json.dump({"offers": False}, open(os.path.join(home, "config", "settings.json"), "w"))
-    off = py(env, DK, "--nudge")[1] + py(env, TR, "--nudge")[1]
+    off = py(env, DK, "--nudge")[1]
     os.remove(os.path.join(home, "config", "settings.json"))
     assert before_no.startswith("Your desk for"), before_no
     check("twelve open at most: the oldest without a day makes room", len(json.loads(py(env, DK, "json")[1])) == 12, "")
@@ -407,7 +368,7 @@ def run(check):
           o["nudge"][0] == ["Shall we do the thing now?"] and o["nudge"][1] == ["Do the thing."] and o["nudge"][2] == 1 and o["nudge"][3] == 0 and o["nudge"][4] == 1
           and later == "" and off == "", str(o["nudge"]) + later + off)
     check("what they want to be asked about is in his head from the first word, and that nothing else is asked",
-          "YOUR STANDING WITH THEM" in o["prompt2"] and "tasks from mail (calendar)" in o["prompt2"] and "week plan blocks (calendar)" not in o["prompt2"] and "you ask nothing." in o["prompt2"], "")
+          "ASK FIRST (their list" in o["prompt2"] and "before you change their calendar." in o["prompt2"] and "sort their mail or" not in o["prompt2"] and "you ask nothing." in o["prompt2"], "")
     sc = open(T("core", "engine", "run", "schedule.js"), encoding="utf-8").read()
     check("over the day's budget, scheduled requests that are not essential wait for tomorrow and they are told once; never what they were told would happen at that hour",
           "if (!e.essential && !e.on && ranToday && J.meter && J.meter.over()) {" in sc and "state[k] = 'skipped'" in sc and "further runs of your routines wait until tomorrow" in sc and "overTold === localDay(new Date())" in sc, "")
@@ -420,8 +381,8 @@ def run(check):
     check("the week is planned in five minutes: he proposes, they adjust, evenings stay empty on purpose, and a skipped block is never a failure",
           "At least two evenings a week have nothing" in sk("week-plan") and "weekplan.py set" in sk("week-plan") and "never treat a skipped" in sk("week-plan"), "")
     check("his instructions and routines use the standing and the desk: he notes each answer, puts what can wait on the desk, and nothing changes what is always asked",
-          'trust.py log AREA "kind" yes|no' in ins and "desk.py add" in ins and "timeledger.py log MINUTES" in ins and "needs it whatever the list says" in ins
-          and "desk.py add" in sk("daily-round") and "trust.py can" in sk("daily-round") and "desk.py add" in sk("inbox-watch") and "handwork.py" in sk("self-improve") and "meter.py json" in sk("self-improve")
+          'trust.py set calendar|mail|play ask|act' in ins and "desk.py add" in ins and "timeledger.py log MINUTES" in ins and "and what SAFETY names, is asked" in ins
+          and "desk.py add" in sk("daily-round") and "ASK FIRST" in sk("daily-round") and "desk.py add" in sk("inbox-watch") and "handwork.py" in sk("self-improve") and "meter.py json" in sk("self-improve")
           and "timeledger.py" in sk("goals") and "admin.py review" in sk("house-admin"), "")
     # ---------- what goes out through a connector waits for a yes to exactly that ----------
     gh = tempfile.mkdtemp(prefix="assistant-send-"); os.makedirs(os.path.join(gh, "brain", "raw")); os.makedirs(os.path.join(gh, "state"))

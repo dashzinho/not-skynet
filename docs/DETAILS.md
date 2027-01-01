@@ -250,17 +250,15 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   went, from his own activity record), and proposes one change. Your goals are yours: he never adds, changes or
   drops one without your word.
 - **His own plan.** `app/core/mind/agenda.py` holds what he has decided to do for you, as opposed to what he was told:
-  things he is looking into or preparing, each tied to a goal or a reason, and things he will do at a set time
-  "unless you say no". Those are for what stays inside your own things and can be put back (a block in your
-  calendar, a reminder, a draft); they become a one-time entry in his schedule, a no cancels them, and anything
-  that would need a yes is never done this way. His round thinks before it acts: what is coming that you have not
+  things he is looking into or preparing, each tied to a goal or a reason. His round thinks before it acts: what is coming that you have not
   seen, what to prepare, which goal has not moved, what he should stop doing. "What's your plan?" shows it.
-- **His standing with you.** `app/core/engine/guard/trust.py` (`self/tracking/trust.json`) keeps the kinds of thing
-  you want to be asked about; everything else he does and tells you after. A no to something he did, or "ask me first for
-  that", puts a kind on the list; "just do that", or his one proposal after five yeses running, takes it off. The seven
-  things that always need your yes cannot be taken off. That list is manners, not the lock: the locks are the safety check on commands
-  (`app/core/engine/guard/guard.py`) and the one on connector tools that send, share, order or delete (`app/core/engine/guard/guard_send.py`), which
-  let a call through only when you ordered exactly that or said yes to it.
+- **What he may do.** One list (Settings, What it may do; `self/tracking/trust.json`, `app/core/engine/guard/trust.py`) with
+  three choices: your calendar, sorting mail and drafts, and putting things on. Each is "just does it" or "asks first",
+  changed there or by saying "ask me first for that" and "stop asking me for that" (only your own words do it, and not
+  when a mail or a page was read since). The first two are kept by the guard on connector tools
+  (`app/core/engine/guard/guard_send.py`): on "asks first", what you did not just order waits for your yes, and a routine
+  leaves it and says so. Putting things on is kept by his instructions. What reaches other people, costs money, goes
+  online, installs or deletes for good has no switch: it is asked once, unless you ordered exactly that.
 - **Your desk.** `app/core/mind/desk.py` (`self/tracking/desk.json`): decisions that can wait, each with what he would do, at most
   twelve. Routines put theirs there instead of telling you one at a time; the homecoming says how many wait.
 - **Your week.** `app/features/presence/weekplan.py` (`self/tracking/week.json`): the blocks agreed, the evenings kept free and what
@@ -801,11 +799,15 @@ with a word on how it stands. A page is one column of rows: what it is on the le
   *Fine tuning* holds how long he waits and how much he reads aloud.
 - **Thinking**: signing in, how hard he thinks, a fresh start, and where your words go.
 - **By itself**: quiet for now, what he may say unasked, what this PC tells you, the daily spend on unasked work.
+- **What it may do**: three rows, each "Just does it" or "Asks first": your calendar, sorting mail and drafts, playing things.
+  Below them what asks once unless you ordered exactly that: writing to people, money, putting something online, deleting for
+  good, programs and what could harm the PC. Those have no light. Kept in `self/tracking/trust.json`, which your word to him
+  ("ask me first for that") changes too.
 - **Routines**: what runs by itself, when it last did, on or off, its time, and Erase.
 - **Apps**: each ability on or off, and "Teach it an app".
 - **Your brain**: its last and next reading, what it holds, your accounts, what it may read, who reads for it and the AIs plugged
   in. What the brain reads is changed in the brain's own window ("Get to know me").
-- **Safety**: how he asks, what he may see, and what protects you. A setting weaker than it should be stands there in red.
+- **Safety**: what is always on, what he may see, and what protects you. A setting weaker than it should be stands there in red.
 - **This PC**: the health check with what is wrong and how to put it right, how much of the PC he takes, going idle, show the
   brain, pop-ups, what leaves this PC, the version and whether a new one is ready.
 
