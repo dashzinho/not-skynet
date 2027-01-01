@@ -27,7 +27,7 @@
 // The session is refreshed when its context has grown by settings.brain.refreshGrowth tokens and he is not in the
 // middle of something: Assistant first writes a journal entry (silently), then a new session starts.
 //
-// Offers J.brain: { logTurn(role, text), record(kind, fields), recentTurns(n), promptBlock(), recapBlock(), contextTokens() }.
+// Offers J.brain: { logTurn(role, text), record(kind, fields), recentTurns(n), told({ since, most, news }), promptBlock(), recapBlock(), contextTokens() }.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -76,8 +76,18 @@ module.exports = function brain(J) {
   history.onError(lost('commit to the brain'));
   // (the record keeps all of a long message, for the brain that learns from it; what is handed round here stays short)
   const cut = (text, most) => { const s = Array.from(String(text || '')).slice(0, most).join(''); return s.toWellFormed ? s.toWellFormed() : s; };
-  let convo = raw.recent(2, ['turn']).filter((e) => e.via !== raw.BENCH).map((e) => ({ t: e.t, role: e.role, text: cut(e.text, 700), full: e.text, id: e.id })).slice(-60);
+  const lately = () => raw.recent(2, ['turn']).filter((e) => e.via !== raw.BENCH).map((e) => ({ t: e.t, role: e.role, text: cut(e.text, 700), full: e.text, id: e.id, news: e.news })).slice(-240);
+  let convo = lately();
   let pendingReasons = [];
+  // What they cut off and never heard is a row of its own ('unheard'): it may come before or after the line it belongs to.
+  // The last one waits for words of theirs, or twenty seconds: a noise takes it back, he then says the rest after all.
+  const unheard = () => raw.recent(2, ['unheard']).map((e) => ({ t: e.t, text: e.text }));
+  let never = unheard(), cutOff = null, forgotAt = 0;
+  const lose = () => { if (cutOff) { raw.append('unheard', { text: cut(cutOff.text, 4000) }, new Date(cutOff.t * 1000)); never = [...never, cutOff].slice(-60); cutOff = null; } };
+  J.on('unheard', (rest) => { lose(); if (!String(rest || '').trim()) return; const mine = cutOff = { t: Math.round(Date.now() / 1000), text: String(rest) }; const h = setTimeout(() => { if (cutOff === mine) lose(); }, 20e3); if (h.unref) h.unref(); });
+  // What was just forgotten (memory/record/forget.py) goes from here too, at once: this is what he is handed of the last hours
+  const afresh = () => { let at = 0; try { at = fs.statSync(P.data('forget.flag')).mtimeMs; } catch {} if (!at || at === forgotAt) return; forgotAt = at; convo = lately(); never = unheard(); cutOff = null; };
+  J.on('barge:false', () => { cutOff = null; });
   // 23 Dec 2026: the live benchmarks (tests/live) ask as taps, and 1,268 of 3,383 of "his" turns were theirs. They mark
   // what they ask; it is recorded as the benchmark's, with its answer (until the turn ends, or as long as a benchmark
   // waits for one), and is no part of what he remembers: the recap, a day (day.py), recall (search.py).
@@ -101,16 +111,39 @@ module.exports = function brain(J) {
     // their word. engine/run/server.js: signTurn)
     const when = new Date();
     const sig = role === 'user' && !api && J.signTurn ? J.signTurn(Math.round(when.getTime() / 1000), text) : '';
-    const id = raw.append('turn', bench ? { role, text, via: raw.BENCH } : api ? { role, text, via: tap ? 'tap' : 'api' } : sig ? { role, text, sig } : { role, text }, when);
+    const news = role === 'assistant' && !!(J.catchUpTurn && J.catchUpTurn());        // (part of bringing them up to date: what came of it is looked at)
+    const id = raw.append('turn', bench ? { role, text, via: raw.BENCH } : news ? { role, text, news } : api ? { role, text, via: tap ? 'tap' : 'api' } : sig ? { role, text, sig } : { role, text }, when);
     if (bench) return id;
-    convo.push({ t: Math.round(Date.now() / 1000), role, text: cut(plain, 700), full: plain, id }); convo = convo.slice(-60);
+    if (role === 'user') lose();
+    convo.push({ t: Math.round(Date.now() / 1000), role, text: cut(plain, 700), full: plain, id, news }); convo = convo.slice(-240);
     if (J.emit) J.emit('turn:logged', { t: Math.round(when.getTime() / 1000), role, text: plain });       // (the window where they write: features/writing)
     if (role === 'user' && !text.startsWith('[')) pendingReasons.push(text.slice(0, 70));
     return id;
   }
   const record = (kind, fields) => raw.append(kind, fields);
-  const recentTurns = (n) => convo.filter((c) => Date.now() / 1000 - c.t < 36 * 3600).slice(-n);
+  const recentTurns = (n) => { afresh(); return convo.filter((c) => Date.now() / 1000 - c.t < 36 * 3600).slice(-n); };
   J.on('said', ({ text }) => logTurn('assistant', text));
+  // What he has told them, oldest first, without what they never heard, and what they said to it: { t, text, then }.
+  // The one answer to that question: the catch-up and the look around (features/presence) read it here.
+  const bare = (s) => String(s || '').replace(/\[[a-z ]{2,20}\]\s*/gi, ''), norm = (s) => ` ${bare(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  function told({ since = 36 * 3600, most = 40, news = false } = {}) {
+    afresh();
+    const now = Date.now() / 1000, out = [], lost = new Map(), split = (c) => J.L.sentences(bare(c.text));
+    // (each belongs to the one line it was cut from, the last before it or else the first after: said again later, it was heard)
+    for (const g of cutOff ? [...never, cutOff] : never) {
+      const t = norm(g.text), near = convo.filter((c) => c.role === 'assistant' && Math.abs(g.t - c.t) < 180 && split(c).some((s) => t.includes(norm(s))));
+      const c = near.filter((x) => x.t <= g.t).pop() || near[0];
+      if (c) lost.set(c, [...(lost.get(c) || []), t]);
+    }
+    convo.forEach((c, i) => {
+      if (c.role !== 'assistant' || now - c.t > since || (news && !c.news)) return;
+      const gone = lost.get(c) || [], text = split(c).filter((s) => !gone.some((g) => g.includes(norm(s)))).join(' ');
+      if (!text || (!c.news && text.split(/\s+/).length < 5)) return;        // ("Muted.", the time)
+      const n = convo[i + 1];
+      out.push({ t: c.t, text, then: n && n.role === 'user' && n.t - c.t < 120 && !n.text.startsWith('[') ? n.text : '' });
+    });
+    return out.slice(-most);
+  }
 
   // ---- the brain's history ----
   history.ensure().then((ok) => { if (!ok) J.log('brain: no git, so the brain keeps no history'); });
@@ -124,6 +157,7 @@ module.exports = function brain(J) {
     // is still rewriting the notes that hold it: their old words would be in the one commit that is kept. The flag names
     // them; one that stays as it was, as only citing it may, is waited for an hour)
     const flag = P.data('forget.flag');
+    afresh();
     if (fs.existsSync(flag) && J.idle() && !helping() && !unwritten(flag)) {
       try { fs.unlinkSync(flag); } catch {}
       writeIndex();                                          // (the index quotes the first line of a note)
@@ -278,7 +312,7 @@ module.exports = function brain(J) {
       const days = Math.round((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 864e5);
       return days <= 0 ? hm : days === 1 ? `yesterday ${hm}` : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${hm}`;
     };
-    const rec = recentTurns(12).slice(0, -1).map((c) => `(${stamp(c.t)}) ${c.role === 'user' ? who : 'You'}: ${c.text.slice(0, 260)}`).join(' | ');
+    const rec = recentTurns(24).slice(0, -1).map((c) => `(${stamp(c.t)}) ${c.role === 'user' ? who : 'You'}: ${c.text.slice(0, 260)}`).join(' | ');
     return rec ? `[The conversation just before this session started, for continuity: ${rec}]` : '';
   }
   let needRecap = convo.some((c) => Date.now() / 1000 - c.t < 36 * 3600);
@@ -512,5 +546,5 @@ module.exports = function brain(J) {
     });
   }
 
-  J.brain = { logTurn, record, recentTurns, promptBlock, recapBlock, openingBlock, notes, history, contextTokens: () => tokens, baseTokens: () => base };
+  J.brain = { logTurn, record, recentTurns, told, promptBlock, recapBlock, openingBlock, notes, history, contextTokens: () => tokens, baseTokens: () => base };
 };

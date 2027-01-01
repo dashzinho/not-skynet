@@ -84,11 +84,14 @@ const OWN = [{ run: [require('path').join(P.RECORD, 'learned.py'), '--nudge'], n
 // what a check is called where it is switched off or erased (settings: "runs"; runs.js)
 const checkId = (n) => `check:${n.ability || 'own'}:${[require('path').basename(n.run[0]), ...n.run.slice(1)].join(' ')}`;
 const FAILS_MAX = 3;           // a check that fails this often in a row is stopped: tried once a day from then on, or at once when its file changes
+// (the time first: put behind words of any shape, "be there, then walk down in 15 minutes" told them the wrong thing)
+const span = (mins) => (mins >= 90 ? `about ${Math.round(mins / 60)} hours` : mins <= 1 ? 'a minute' : `${mins} minutes`);
+const ahead = (text, mins) => `In ${span(mins)}: ${String(text).trim().replace(/[.!]+$/, '')}.`;
 class Nudger {
   // hooks: say(text, opts) -> bool, isSpeaking(), isThinking(), isMuted(), log(msg), checks() -> [problems], showPage(name, html),
   // unheard() -> why nothing should be said now or '' (mind/replies.js), asking() -> a question waits for their yes, announce(text)
   constructor(h) {
-    this.h = h; this.lastNudge = 0;
+    this.h = h; this.lastNudge = 0; this.held = new Set();
     this.stateFile = P.data('nudge-state.json');
     this.state = {}; try { this.state = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')); } catch {}
     const kept = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -96,29 +99,45 @@ class Nudger {
     this.fails = kept(this.state.fails);   // -> { n: failures in a row, tool: when its file was last changed }
   }
   since(id) { const ms = Date.now() - (this.ranAt[id] || 0); return ms < 0 ? Infinity : ms; }        // (a time that lies ahead: the clock was wrong once)
+  // somebody else is in the room (core/mind): what has a time is announced without saying what it is, and the rest waits
+  company() { return !!(this.h.company && this.h.company()); }
   asking() { return !!(this.h.asking && this.h.asking()); }
   save() { this.state.ranAt = this.ranAt; this.state.fails = this.fails; try { fs.writeFileSync(this.stateFile, JSON.stringify(this.state)); } catch {} }
   // urgent: something of his own that starts within minutes (a meeting, a deadline he set). A film or a game in
   // full screen does not hold that back (a call still does), nor the pause between two heads-ups.
   // left: the minutes until it begins. In the last five it is said even beside an open question: after that it is no use
-  sensible(urgent, left = Infinity) {
+  // own: what they set themselves has no closing hour, and waits for an answer to be over but not for a lull: the hours, the
+  // lulls and the pauses are for what he brings up himself
+  sensible(urgent, left = Infinity, own = false) { return !this.holds(urgent, left, own); }
+  // why it is not said now, or ''
+  holds(urgent, left = Infinity, own = false) {
     const hr = new Date().getHours(), busy = busyNow();
-    if ((this.asking() && !(urgent && left <= 5)) || (!urgent && this.h.unheard && this.h.unheard())) return false;       // (never over a question that waits for their yes)
-    if (urgent) return !isQuiet() && !this.h.isMuted() && !this.h.isSpeaking() && !/^on a call/.test(busy) && hr >= 7 && hr < 23;
-    return !isQuiet() && !this.h.isMuted() && !this.h.isSpeaking() && !this.h.isThinking() && !busy && hr >= 8 && hr < 22 && Date.now() - this.lastNudge > 5 * 60000;
+    if (this.asking() && !(urgent && left <= 5)) return 'a question waits for their yes';       // (never over it)
+    if (!own && this.company()) return 'somebody else is in the room';
+    if (isQuiet()) return 'quiet mode';
+    if (this.h.isMuted()) return 'muted';
+    if (this.h.isSpeaking()) return 'he is speaking';
+    if (left > 2 && this.h.talking && this.h.talking()) return 'they are speaking';       // (it may be that very thing, done; after that it waits with the voice: speak)
+    if (!own && (hr < (urgent ? 7 : 8) || hr >= (urgent ? 23 : 22))) return 'the hour';
+    if (urgent) return /^on a call/.test(busy) ? busy : '';
+    if (busy) return busy;
+    if (own) return (this.h.midAnswer || this.h.isThinking)() ? 'an answer is open' : '';
+    if (this.h.unheard && this.h.unheard()) return this.h.unheard();
+    return this.h.isThinking() ? 'in the middle of a talk' : Date.now() - this.lastNudge > 5 * 60000 ? '' : 'something was said a moment ago';
   }
   // The most useful single thing to mention right now, or ''
   upcoming() {
+    if (this.company()) return '';
     const now = Date.now() / 1000;
     let list = []; try { list = JSON.parse(fs.readFileSync(P.data('deadlines.json'), 'utf8')); } catch {}
-    const next = (Array.isArray(list) ? list : []).filter((d) => d.due > now && d.due - now < 4 * 3600).sort((a, b) => a.due - b.due)[0];
+    const next = (Array.isArray(list) ? list : []).filter((d) => !d.off && d.due > now && d.due - now < 4 * 3600).sort((a, b) => a.due - b.due)[0];
     if (next) {
       const mins = Math.round((next.due - now) / 60);
-      return `${next.text} is in ${mins >= 90 ? `about ${Math.round(mins / 60)} hours` : `${mins} minutes`}.`;
+      return ahead(next.text, mins);
     }
     let rem = []; try { rem = JSON.parse(fs.readFileSync(P.data('reminders.json'), 'utf8')); } catch {}
     const r = (Array.isArray(rem) ? rem : []).filter((x) => x.due > now && x.due - now < 3600).sort((a, b) => a.due - b.due)[0];
-    if (r) return `You've a reminder in ${Math.max(1, Math.round((r.due - now) / 60))} minutes: ${r.text}.`;
+    if (r) return `You've a reminder in ${span(Math.round((r.due - now) / 60))}: ${r.text}.`;
     return '';
   }
   // He is back at the PC after a long break: greet him like a person would, with one useful thing if there is one
@@ -138,14 +157,15 @@ class Nudger {
   }
   // How a thing worth telling reaches him now: 'say' (he is at the PC and can be spoken to), 'phone' (he is away
   // and a note can go to his phone), or '' (not now: mid-conversation, a call, the night).
-  // own: something he set himself (a deadline)
-  route(urgent, left, own) {
+  // own: something he set himself (a deadline). theirWord: they told him of it, so it is said into the room at night too;
+  // what only stands in their calendar at night waits until somebody is there
+  route(urgent, left, own, theirWord = own) {
     const here = this.h.present ? this.h.present() : true;
-    if (here && this.sensible(urgent, left)) return 'say';
+    if (here && this.sensible(urgent, left, own)) return 'say';
     if (!here && this.h.phoneOk && this.h.phoneOk(own) && Date.now() - this.lastNudge > 2 * 60000) return 'phone';
     // something of his own that starts within minutes, no input for a while (a film) and no phone to reach: it is
     // said into the room rather than not at all (review, 1 Dec 2026: it was never delivered)
-    if (urgent && !here && this.sensible(true, left)) return 'say';
+    if (urgent && !here && this.sensible(true, left, theirWord)) return 'say';
     return '';
   }
   canShow() {
@@ -154,21 +174,22 @@ class Nudger {
   }
   // once: what this note is about, for the phone (its words change by the minute: features/presence/notify.js)
   async tell(text, key, how, urgent, once) {
-    if (how === 'say') return this.speak(text, key) !== false;
+    if (how === 'say') return this.speak(text, key, !!once) !== false;
     if (how === 'show') { this.lastNudge = Date.now(); this.h.log(`nudge (shown): ${text}`); this.h.show(text); return true; }
     if (how !== 'phone') return false;
     this.lastNudge = Date.now();
     let ok = await this.h.phone(text.replace(/ Want me to [^.?!]*\?$/, ''), once);       // (a question he cannot answer from his phone is left out)
-    if (!ok && urgent && this.sensible(true)) return this.speak(text, key) !== false;      // (the phone refused: aloud, then)
+    if (!ok && urgent && this.sensible(true)) return this.speak(text, key, !!once) !== false;      // (the phone refused: aloud, then)
     if (ok && key) { this.state[key] = Date.now(); this.save(); }
     if (ok) this.h.log(`nudge (to his phone): ${text}`);
     return ok;
   }
-  speak(text, key) {
+  // theirs: something with a time that they set or that is in their calendar. Said however long they talk, as a reminder is (voice/speech.js)
+  speak(text, key, theirs = false) {
     this.lastNudge = Date.now();
     if (key) { this.state[key] = Date.now(); this.save(); }
     this.h.log(`nudge: ${text}`);
-    return this.h.say(text, { interrupt: false, pace: 0.97 });
+    return this.h.say(text, { interrupt: false, pace: 0.97, ...(theirs && (!this.h.present || this.h.present()) ? { forThem: true } : {}) });
   }
   async tick() {
     // 1. deadlines and appointments (deadlines.json, filled with features/reminders/nudge.py from the calendar or by voice)
@@ -184,12 +205,15 @@ class Nudger {
           // (a focus block holds what HE would mention; a deadline they set themselves comes through it at every lead, as a call never does)
           const is = left <= lead && left > 0 && !d.fired.includes(lead);
           // (muted or in quiet mode at the PC, or with no phone to reach: on the screen, without a word)
-          const how = is ? this.route(lead <= 15 || /^in a focus block/.test(busyNow()), left, true) || (this.canShow() ? 'show' : '') : '';        // (never for what has already begun)
+          // (one that was held until the last quarter of an hour is as urgent as one set for it)
+          const urgent = lead <= 15 || left <= 15 || /^in a focus block/.test(busyNow()), k = `${d.text}|${d.due}|${lead}`;
+          const how = is ? this.route(urgent, left, true, d.src !== 'agenda') || (this.canShow() ? 'show' : '') : '';        // (never for what has already begun)
+          if (is && !how && !this.held.has(k)) { this.held.add(k); this.h.log(`nudge held (${this.h.present && !this.h.present() ? 'they are not at the PC' : this.holds(urgent, left, true)}), said as soon as it can be: ${d.text}, ${span(Math.round(left))} ahead`); }
+          if (left <= 0 && !d.fired.includes(lead) && this.held.delete(k)) this.h.log(`nudge never said, it was held until it began: ${d.text}`);
           if (how) {
-            const mins = Math.max(1, Math.round(left));
-            const line = mins >= 90 ? `Heads up. ${d.text} is in about ${Math.round(mins / 60)} hours.` : `Heads up. ${d.text} in ${mins === 1 ? 'a minute' : `${mins} minutes`}.`;
+            const line = `Heads up. ${how !== 'phone' && this.company() ? `Something of yours starts in ${span(Math.max(1, Math.round(left)))}. Ask me what.` : ahead(d.text, Math.round(left))}`;
             // (every lead this one covers is done with it: "in 8 minutes" is not said for the hour's and the ten minutes' lead both)
-            if (await this.tell(line, '', how, lead <= 15, `${d.text}|${d.due}|${lead}`)) { for (const l of (Array.isArray(d.lead) ? d.lead : [60, 10])) if (l >= left && !d.fired.includes(l)) d.fired.push(l); if (!d.fired.includes(lead)) d.fired.push(lead); dirty = true; }
+            if (await this.tell(line, '', how, urgent, k)) { for (const l of (Array.isArray(d.lead) ? d.lead : [60, 10])) if (l >= left && !d.fired.includes(l)) d.fired.push(l); if (!d.fired.includes(lead)) d.fired.push(lead); dirty = true; }
           }
         }
       }

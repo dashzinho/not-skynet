@@ -30,8 +30,10 @@ function sameSentence(a, b) {
 const PARA_RX = /\r?\n\s*\r?\n/;
 const notProse = (p) => p.split(/\r?\n/).every((l) => !l.trim() || /^(?: {4}|\t|\s*\||\s*\$ |\s*>\s*\$|\s*PS [A-Z]:)/.test(l)) ||
   /^\s*`[^`]+`\s*$/.test(p);
+// (a row of a table, a rule, a line of links: to be seen and never said, also inside a paragraph of prose)
+const SEEN_LINE = /^\s*\||^\s*(?:[-=*_]\s*){3,}$|^\W*Sources?\**:\**\s*(?:\[|https?:)/i;
 function asSentences(p) {
-  return p.split(/\r?\n/).map((l) => l.replace(/^\s*(?:\d+[.)]|[-*•+])\s+/, '').replace(/^\s*#+\s*/, '').trim()).filter(Boolean)
+  return p.split(/\r?\n/).filter((l) => !SEEN_LINE.test(l)).map((l) => l.replace(/^\s*(?:\d+[.)]|[-*•+])\s+/, '').replace(/^\s*#+\s*/, '').trim()).filter(Boolean)
     .map((l) => (/[.!?:;…]["')\]*_]*$/.test(l) ? l : `${l}.`)).join(' ');
 }
 function spokenPart(text, final) {
@@ -42,7 +44,7 @@ function spokenPart(text, final) {
     return first.length > 260 ? '' : first;
   }
   return t.replace(/```[\s\S]*?(?:```|$)/g, '\n\n').split(PARA_RX).filter((p) => p.trim() && !notProse(p))
-    .map(asSentences).join(' ').trim();
+    .map(asSentences).filter(Boolean).join(' ').trim();
 }
 
 // The natural voice's sounds (Chatterbox Turbo's own tags, 22 Nov 2026): "[chuckle] That's the third time today." is
@@ -74,4 +76,10 @@ function soundRhythm() {
   };
 }
 
-module.exports = { cleanForSpeech, sameSentence, spokenPart, noTags, hasTags, soundRhythm, TAGS };
+// What he asks them to say in this line: "Say next when it's boiling." -> next, boiling (ears/openconv.py takes just these without his name).
+// Not what he will say himself ("I'll shout when it's done.")
+const SAY = /(?:^|[.!?,;:]\s*|\b(?:then|and|just)\s+)(?:say|shout) ["'\u201c]?(next|done|ready)\b(?!\s+(?:week|month|year|time|to)\b)/gi;
+const WHEN = /(?:^|[.!?,;:]\s*|\b(?:then|and|just)\s+)(?:say|tell me|shout|let me know)\b[^.!?]*?\b(?:when|once) (?:it|they|you|that)(?:['\u2019](?:s|re)| is| are) (?:all )?([a-z]{3,})\s*(?=$|[.!?,;])/i;
+const awaits = (t) => [...new Set([...String(t || '').matchAll(SAY)].map((m) => m[1]).concat((WHEN.exec(String(t || '')) || [])[1] || []).map((w) => w.toLowerCase()))];
+
+module.exports = { awaits, cleanForSpeech, sameSentence, spokenPart, noTags, hasTags, soundRhythm, TAGS };

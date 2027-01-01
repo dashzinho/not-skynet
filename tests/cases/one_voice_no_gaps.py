@@ -128,7 +128,7 @@ def run(check):
            "buf": [], "buf_pos": 0, "pending": 3, "RATE": 24000, "out": events.append, "ensure_stream": lambda: True, "piece_text": {}, "synth": fake_synth}
     try:
         load(("synth_loop", "buffered_secs", "gap_split", "synth_secs", "may_cut", "pause_after", "marks"),
-             ("SYNTH_MS", "GAP_MIN_WORDS", "ABBREVIATIONS", "SENTENCE_END", "CLAUSE_END", "made", "first", "reply", "under"), lns)
+             ("SYNTH_MS", "GAP_MIN_WORDS", "ABBREVIATIONS", "SENTENCES", "SENTENCE_END", "CLAUSE_END", "made", "first", "reply", "under"), lns)
     except Exception as e:
         check("the player loads", False, repr(e)); return
     threading.Thread(target=lns["synth_loop"], daemon=True).start()

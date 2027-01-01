@@ -24,6 +24,18 @@ def said(f, *a):
 
 def run(check):
     W, M = load("watch_kinds", "app", "features", "presence", "watch.py"), load("match_tool", "app", "features", "abilities", "match", "match.py")
+    T = load("temperature_tool", "app", "features", "abilities", "weather", "temperature.py")
+    keep, now = P.fetch, [12.0]
+    P.fetch = lambda u, **k: {"results": [{"name": "Bergen", "latitude": 60.4, "longitude": 5.3}]} if "geocoding" in u else {"current": {"temperature_2m": now[0]}}
+    try:
+        warm = T.look(["Bergen", "below", "5"]); now[0] = 4.2; cold = T.look(["Bergen", "below", "5"])
+        try:
+            wrong = T.look(["Bergen", "5"])
+        except ValueError as e:
+            wrong = str(e)
+    finally:
+        P.fetch = keep
+    check("\"tell me when it gets below five degrees\" is a kind of watch: nothing until it is so, then one line", warm == "" and cold == "It's below 5 degrees in Bergen now." and "it takes" in wrong and "temperature" in W.kinds(), str([warm, cold, wrong, sorted(W.kinds())]))
     own = P.data("abilities")
     made = [os.path.join(own, d) for d in ("ferry", "broken", "odd", "bakery")]
     fetch, run_cmd, allowed = P.fetch, W.run_cmd, W.allowed
@@ -150,7 +162,7 @@ def kinds(check, W, own):
     declare("bakery", watches="bread")
     open(os.path.join(own, "odd", "odd.py"), "w").write("print('odd')\n")
     k = W.kinds()
-    check("a broken ability is passed over; a kind of their own wins over a shipped one, a built-in kind stays", set(k) == {"match", "ferry"} and k["match"]["ability"] == "odd", str(k))
+    check("a broken ability is passed over; a kind of their own wins over a shipped one, a built-in kind stays", set(k) == {"match", "ferry", "temperature"} and k["match"]["ability"] == "odd", str(k))
     text = said(W.main, [])[1]
     check("with no arguments the kinds abilities bring are listed after the others", text.index("command \"CMD\"") < text.index("ferry PIER") and "where the ferry is" in text, text[-500:])
 

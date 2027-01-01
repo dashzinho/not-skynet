@@ -29,7 +29,7 @@ FILES = r"[\w-]*standing\.json|send-timed\.json|send-known\.json|gateway\.json|l
 # (state/marks, engine/settings/layout.json). They are read back at the next start and their text goes to the conversation: a
 # line a routine wrote into the schedule's "#tell" was handed over as the app's own "tell them now"; "warned" in
 # unreachable.json kept an outage from ever being said. No run that nobody attends has business in them.
-MARKS = r"schedule-state\.json|unreachable\.json|kept-untold\.json|health-told\.json|groups-told\.json|usage\.json"
+MARKS = r"connections(?:-seen)?\.json|schedule-state\.json|unreachable\.json|kept-untold\.json|health-told\.json|groups-told\.json|caught-up\.json|looked\.json|usage\.json"
 # 26 Dec 2026: what they answered about his fixes and his open problems (evolve/openitems.py). A no written there by
 # a run that read a mail was a no for good. Their own tools read and write them, and take no answer from such a run.
 ANSWERS = r"(?<![\w-])(?:open-items)\.json"
@@ -54,7 +54,7 @@ RUN_RULES = [
     # keys of screen.py, which no rule named: a run nobody attends could click where it could not type. Looking stays.
     (r"\belements\.py[\"']?\s+\w|-m\s+elements\b|\bscreen\.py[\"']?\s+(?:click|move|type|key|scroll)\b|-m\s+screen\s+(?:click|move|type|key|scroll)\b",
      "presses, clicks or types in a window on their screen"),
-    (r"\bqueuectl\.py[\"']?\s+(?:add|show|drop|keep)\b|\bworkctl\.py[\"']?\s+(?:start|stop|again)\b", "starts, stops or presents work of its own accord (that is the conversation's to decide)"),
+    (r"\bqueuectl\.py[\"']?\s+(?:add|show|drop|keep|hold|release)\b|\bworkctl\.py[\"']?\s+(?:start|stop|again)\b", "starts, stops or presents work of its own accord (that is the conversation's to decide)"),
     (r"\bnotskynet_(?:unattended|wall|worker|self|display_dir)\b", "touches the names that mark this run as unattended"),
     (r"\bsend-standing\b", "sends on an approval given earlier (the schedule does that at its time, not a run)"),
     (r"\bmailtimer\.py[\"']?\s+(?!list\b)\w+|\bupdate\.py[\"']?\s+apply\b|\bbackground\.py[\"']?\s+\S", "times a send, updates the product or leaves a job running behind it"),

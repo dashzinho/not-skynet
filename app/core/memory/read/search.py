@@ -32,6 +32,7 @@ STAMP = re.compile(r"\((?:from [^()]*, )?(\d{4}-\d\d-\d\d)\)")
 
 def words(text):
     text = "".join(c for c in unicodedata.normalize("NFKD", str(text).lower().replace("ß", "ss")) if not unicodedata.combining(c))
+    text = re.sub(r"['’]s\b", " ", text)                        # "Clara's" is Clara
     text = re.sub(r"\b(?:[cdjlmnst]|qu)['’]", " ", text)          # "l'hotel", "qu'il"
     out = []
     for w in re.findall(r"(?:[^\W_]|')+", text):

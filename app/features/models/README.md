@@ -23,7 +23,7 @@ rest may be left out, and the manager puts something harmless in their place (`O
 | `stop()` | end the session and everything it started |
 | `alive()` | the session is running |
 | `send(text)` | hand over one request (already carrying the assistant's context notes) |
-| `interrupt()` | stop the request in progress ("stop", he cut in) |
+| `interrupt(stop)` | stop the request in progress ("stop", he cut in); `stop`: they said stop, so words queued behind it are dropped too |
 | `input(data)`, `resize(cols, rows)` | the terminal pane (optional) |
 | `promptAddendum()` | text added to his instructions for this harness (its tool names, what it cannot do) |
 | `note()` | a one-off note for the next request (for example "web search does not work on this model") |
@@ -44,10 +44,13 @@ rest may be left out, and the manager puts something harmless in their place (`O
 It reports what it is doing with `J.emit('harness', ev)`:
 
 - `{ k: 'user', text }` a request arrived (`text`: what the session took, when the harness knows it)
+- `{ k: 'user', text, queued }`: `queued` when it was handed over while a turn was running; `{ k: 'read' }` follows when the model takes it in. A harness that gives `user` only when the request really starts (codex, the terminal session) sends neither
+- `{ k: 'turn' }` optional: a turn that the session begins by itself, with nothing sent (a helper's report)
+- `{ k: 'calling', name }` optional, from a harness that streams: a tool call has begun to be written; its `tool` follows. Only what is said while they wait uses it
 - `{ k: 'tool', name, input }` a tool call, with Claude Code's tool names (Bash, Read, Write, Edit, WebSearch, Task...)
 - `{ k: 'text', text, final }` text: narration before a tool call (`final: false`) or the answer (`final: true`)
 - `{ k: 'text', text, final: false, partial: true, id }` optional, from a harness that streams: the text of a block so far (the same `id` as the finished block that follows). The app says each sentence as it completes and leaves it out of the finished block
-- `{ k: 'end' }` the request is finished
+- `{ k: 'end', more }` the request is finished; `more` when queued words get a turn of their own right after it
 - `{ k: 'usage', tokens, input, cache_read, cache_write, output }` optional: one step of the model, what it read (`tokens`) and that in its parts (`engine/run/meter.js`)
 - `{ k: 'ratelimit', status, until, keys }` optional: the provider's own notice of the usage limit (`status`: `out`, `near`, `ok` or empty; `features/models/usage.js`)
 

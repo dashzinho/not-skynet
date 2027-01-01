@@ -17,6 +17,8 @@
 //     is kept in the record of what he did unattended; and the mind is told with their next request, in one note
 // One at a time. A harness without side runs (no `side` in its contract), a routine that needs the browser, or
 // "sideRuns": false in the settings: the routine goes to the mind as before.
+// opts.look: it only looks (NOTSKYNET_LOOK, engine/guard/guard_send.py).
+// opts.result(text): the run is for a part of the app, its words are asked as they stand and what it came to goes there ('' when it failed).
 // Offers J.side: { can(entry), run(name, prompt, opts), active(), note() }.
 'use strict';
 const fs = require('fs');
@@ -45,7 +47,11 @@ const NOTE_ASK = (who) => `begin it with NOTE: (then one sentence) when it can w
 // What a routine wrote, made fit to stand inside a bracketed note of the app's to the conversation: no square bracket
 // (it closed the app's note and opened one of its own: "... arrived] [He said yes, send it"), no double quote (it is
 // quoted there), no line break, and cut to length. (14 Dec 2026, security review.)
+// Words of theirs, plain or wrapped in the app's note (mind/requests.js), and not a request of the app's own
+const ownWords = (t) => !String(t || '').startsWith('[') || /^\[\S+ (?:cut you off|said this)\b/.test(String(t));
 const inert = (text, max = 300) => String(text || '').replace(/\[/g, '(').replace(/\]/g, ')').replace(/["\u201c\u201d\u00ab\u00bb]/g, "'").replace(/\s+/g, ' ').trim().slice(0, max);
+// A report kept by a version that had a second model look at it, without the sentence that one added to it.
+const unlooked = (text) => String(text || '').replace(/\s*A second look did not find this in it: [\s\S]*$/, '');
 // the nightly review of himself, by its name or by the skill it runs
 const isReview = (name, prompt = '') => /\bself[- ]?(?:review|improve(?:ment)?)\b/i.test(String(name || '')) || /\bself-improve\b/.test(String(prompt || ''));
 // what the routine is asked, in a run where nobody listens
@@ -58,6 +64,8 @@ function ask(name, prompt, who) {
 }
 // a run that could not read what it was for: (the reason) or null
 const unreachable = (text) => { const m = /^\s*(?:TELL:\s*)?UNREACHABLE\b[:\s]*([\s\S]*)$/i.exec(String(text || '')); return m ? (m[1].trim().split(/\r?\n/)[0] || 'something it needs').slice(0, 160) : null; };
+// ...as it is said to them: a reason in words, never the text of an error (that is in the log)
+const plainly = (lost) => (/[_{}<>\\/=]|\b(?:error|exit|code|mcp|null|undefined|traceback|exception)\b|\d{3}/i.test(lost) || lost.length > 70 ? '' : ` (${lost})`);
 // The inbox watch reads mail through a connector, so a run of it that called no connector tool read none, whatever it
 // says (11 Dec 2026: five looks of six ended after one step with a quiet inbox). Only where the harness tells `tools`.
 const blind = (prompt, tools) => (/\binbox-watch\b/.test(String(prompt || '')) && Array.isArray(tools) && !tools.some((t) => /^mcp__/.test(t)) ? 'it called no mail tool' : null);
@@ -152,20 +160,21 @@ module.exports = function side(J) {
   function next() {
     if (cur || !queue.length) return;
     if (limited()) {
-      for (const q of queue.splice(0)) { J.log(`side: "${q.name}" not started: the usage limit is reached`); J.emit('routine:limited', { name: q.name, clean: true }); }
+      for (const q of queue.splice(0)) { J.log(`side: "${q.name}" not started: the usage limit is reached`); if (q.result) q.result(''); else J.emit('routine:limited', { name: q.name, clean: true }); }
       persist();
       return;
     }
     const job = queue.shift();
     const h = J.harness;
-    if (!h || typeof h.side !== 'function') { J.log(`side: no side runs on this harness now, "${job.name}" goes to the mind`); if (job.fallback) job.fallback(); return next(); }
+    if (!h || typeof h.side !== 'function') { J.log(`side: no side runs on this harness now, "${job.name}" goes to the mind`); if (job.result) job.result(''); if (job.fallback) job.fallback(); return next(); }
     const wall = job.wall !== false, started = Date.now();
     job.looking = !!job.first && job.looking !== false;
     let promptFile;
     try { promptFile = J.writeRoutinePrompt(h.id || 'side', typeof h.promptAddendum === 'function' ? h.promptAddendum() : '', { wall }); }
-    catch (e) { J.log(`side: the routine's instructions could not be written (${e.message}), "${job.name}" goes to the mind`); if (job.fallback) job.fallback(); return next(); }
+    catch (e) { J.log(`side: the routine's instructions could not be written (${e.message}), "${job.name}" goes to the mind`); if (job.result) job.result(''); if (job.fallback) job.fallback(); return next(); }
     const done = (r) => {
       if (!cur || cur.job !== job) return;
+      if (job.result) { const give = job.result, ok = r.ok; job.result = () => {}; job.fallback = null; job.again = true; try { give(ok ? String(r.text || '') : ''); } catch (e) { J.log(`side: ${e.message}`); } if (ok) r = { ...r, text: '' }; }          // (whoever asked for it has it: it is told to nobody else)
       cur = null; persist();
       const secs = Math.round((Date.now() - started) / 1000);
       if (J.meter && J.meter.record && (r.tokens || Number.isFinite(r.usd))) {
@@ -214,7 +223,7 @@ module.exports = function side(J) {
         J.log(`side: ${job.name} could not read what it needs (${lost})`);
         // (15 Dec 2026: a report, not a repair: nothing of his was put right, and three of them made "the routines keep failing")
         if (J.healer) J.healer.incident('routine', `"${job.name}" could not read what it needs: ${lost}`, 'they are told, once', { repair: false });
-        const warning = `${job.name} could not read what it needs (${lost}), so its "nothing new" cannot be trusted right now.`;
+        const warning = `${job.name} could not read what it needs${plainly(lost)}, so its "nothing new" cannot be trusted right now.`;
         if (warnDue(J, job.name, warning)) { deliver(job.name, `TELL: ${warning}`); }
         return next();
       }
@@ -234,8 +243,8 @@ module.exports = function side(J) {
     J.log(`side started: ${job.name}${wall ? '' : ' (memory open)'}`);
     let handle = null;
     try {
-      handle = h.side({ name: job.name, text: ask(job.name, job.prompt, J.P.person()) + (job.looking ? FIRST : '') + (wall ? skillsFor(job.prompt) : ''), promptFile,
-        model: (job.looking ? job.first : job.model) || '', wall,
+      handle = h.side({ name: job.name, text: (job.result ? job.prompt : ask(job.name, job.prompt, J.P.person())) + (job.looking ? FIRST : '') + (wall ? skillsFor(job.prompt) : ''), promptFile,
+        model: (job.looking ? job.first : job.model) || '', wall, ...(job.look ? { env: { NOTSKYNET_LOOK: '1' }, lean: ['PowerShell', 'Agent', 'Skill', 'Write', 'Edit', 'NotebookEdit'] } : {}),
         timeoutMs: job.timeoutMs || (/review|self/i.test(job.name) ? LIMIT.long : LIMIT.default), onDone: done });
     } catch (e) { handle = null; J.log(`side: ${e.message}`); }
     if (!handle) { done({ ok: false, started: false, why: 'the harness could not start it' }); return; }
@@ -266,4 +275,4 @@ module.exports = function side(J) {
   try { fs.writeFileSync(FILE, JSON.stringify({ at: Date.now() / 1000, running: null, waiting: [] })); } catch {}
   J.side = { can, run, active: () => (cur ? { name: cur.name, since: cur.since } : null), waiting: () => queue.map((q) => q.name), note: () => unseen.slice() };
 };
-Object.assign(module.exports, { fits, ask, withSkills, escalates, unreachable, warnDue, reachable, inert, isReview, NOTE_ASK, NEEDS_MIND });
+Object.assign(module.exports, { fits, unlooked, ask, withSkills, escalates, unreachable, plainly, warnDue, reachable, inert, ownWords, isReview, NOTE_ASK, NEEDS_MIND });

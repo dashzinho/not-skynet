@@ -18,7 +18,7 @@ module.exports = function place(J) {
   // words, a long silence)
   J.on('spoken', (ev) => {
     const text = String((ev && ev.text) || '');
-    if (!text) return;
+    if (!text || ev.wait) return;                                // (a wait line is no part of what he tells)
     if (last) last.stale = true;                                 // (he speaks again: that cut is over)
     if (!run || (ev && ev.interrupt) || (Date.now() - run.lastAt > 8000 && !J.isSpeaking())) run = fresh();
     run.parts.push(text); run.lastAt = Date.now(); run.sents = null;
@@ -31,7 +31,7 @@ module.exports = function place(J) {
     if (!run) return;
     const p = norm(t), l = sents();
     if (!p) return;
-    run.pieces++; run.lastAt = Date.now();
+    run.pieces++; run.lastAt = Date.now(); run.piece = p;
     for (let i = run.idx; i < l.length; i++) if (l[i].n.includes(p)) { run.idx = i; return; }
     for (let i = run.idx; i < l.length; i++) if (l[i].n.length >= 12 && p.includes(l[i].n)) { run.idx = i; return; }
   });
@@ -50,10 +50,13 @@ module.exports = function place(J) {
       let w = 0; idx = l.length - 1;
       for (let i = 0; i < l.length; i++) { w += l[i].s.split(/\s+/).length; if (w > words) { idx = i; break; } }
     }
+    // (the last piece of a sentence, all but over: it was heard, and is not read again)
+    if (run.piece && idx < l.length - 1 && l[idx].n.endsWith(run.piece) && Date.now() - run.lastAt > run.piece.split(' ').length / 2.6 * 800) idx++;
     const text = (x) => x.map((y) => y.s).join(' ');
     last = { at: Date.now(), why, total: l.length, heard: idx, done: text(l.slice(0, idx)), rest: text(l.slice(idx)), text: text(l) };
     J.log(`place: cut at sentence ${idx + 1} of ${l.length} (${why}): ${l[idx].s.slice(0, 70)}`);
     run = null;
+    J.emit('unheard', last.rest);                                // (the record: memory/record/index.js, told)
     return last;
   }
   // (several owners ask about the same cut: it is worked out once)

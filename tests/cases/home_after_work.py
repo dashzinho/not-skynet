@@ -235,7 +235,7 @@ def run(check):
           r.stdout.strip() == json.dumps(["undo --groups a..b --as app"] * 2 + ["undo --groups --as app"], separators=(",", ":")), (r.stdout + r.stderr)[-400:])
     check("\"plan my evening\" carries their evening: what cannot wait and the goal that has waited longest", "[Their evening" in o["evening"] and "Learn Spanish" in o["evening"], o["evening"][:300])
     check("the welcome after hours away is asked of the mind with the facts and its limits: one thing a turn, what needs them first, nothing looked up",
-          "about 10 hours away" in o["note"] and "look nothing up" in o["note"] and "ONE thing now" in o["note"] and "First what cannot wait" in o["note"] and o["note"].rstrip().endswith("FACTS"), o["note"][:200])
+          "about 10 hours away" in o["note"] and "look nothing up" in o["note"] and "this first turn opens it" in o["note"] and "the next one comes in your next turn" in o["note"] and "First what cannot wait" in o["note"] and o["note"].rstrip().endswith("FACTS"), o["note"][:200])
     check("\"what bills are due?\", \"my bills\", \"is anything expiring soon?\" are answered at once from the paperwork; a request to pay goes to his mind, and a general \"what's due?\" or \"what's coming up?\" is never answered with bills alone",
           o["intents"][:6] == ["admin.py list"] * 4 + [None, None] and all(x != "admin.py list" for x in o["intents"][6:]), str(o["intents"]))
     check("a skill the product gains reaches an instance that already exists, once: theirs is never overwritten, and one they removed is not put back",
@@ -253,7 +253,7 @@ def run(check):
           "/\\[Scheduled task \"([^\"]+)\"/.exec(String((r && (r.raw || r.text)) || ''))" in rj and "ledger(t, 'quiet')" in rj and "ledger(line, 'said')" in rj and "ledger(line, 'kept')" in rj and "ledger(line, 'phone')" in rj and "unattended.jsonl" in rj, "")
     sk = lambda n: open(os.path.join(ROOT, "starter", "brain", "skills", n, "SKILL.md"), encoding="utf-8").read()
     check("a helper is given the places its tools live in (2 Dec 2026: a round's helper could not find them and the round did nothing)",
-          all("PLACES list" in sk(n) for n in ("daily-round", "inbox-watch", "arrival-briefing", "goals")), "")
+          all("PLACES list" in sk(n) for n in ("daily-round", "inbox-watch", "goals")), "")
     check("the inbox routine keeps paperwork where it is told in time, and drafts the reply for mail from a person without ever sending it",
           "admin.py add" in sk("inbox-watch") and "inbox-needs.json" in sk("inbox-watch") and "It is sent only after his yes to those" in sk("inbox-watch") and "admin.py due --days 3" in sk("daily-round"), "")
     ins = open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read()

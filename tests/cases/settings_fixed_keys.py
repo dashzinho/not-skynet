@@ -53,7 +53,7 @@ def run(check):
 
     # ---- the list ----
     safety = ["developer", "speaker", "takeBack", "clickMarker", "screenPreflight", "secondLook", "escapeStop"]
-    brain_and_words = ["brain", "harness", "local", "localBefore", "claude-code", "opencode", "codex", "voiceEngine", "hearingEngine", "frontModel", "laneModel", "lookModel", "pilotModel"]
+    brain_and_words = ["brain", "harness", "local", "localBefore", "claude-code", "opencode", "codex", "voiceEngine", "hearingEngine", "laneModel", "lookModel", "pilotModel"]
     check("every safety setting, the brain and where the words go are named as hand-only", all(k in o["hand"] for k in safety + brain_and_words), str(o["hand"]))
     check("nothing hand-only is also on the list of what the window may write", o["both"] == [], str(o["both"]))
     check("a hand-only key is refused whatever the value, and so is a part of one", all(all(no(w) for w in ws) for ws in o["handRefused"].values()),
@@ -119,7 +119,7 @@ def run(check):
           and all(set(a) == {"name", "about", "on", "own", "why", "reminds", "watches", "learnt"} for a in v["apps"]), str(v["apps"]))
     parts = {p["part"]: p for p in v["parts"]}
     check("where the words go, as here or outside: a service is never named by its address, a key is found or not", parts["hearing"] == {"part": "hearing", "label": "Hearing", "here": True, "key": ""}
-          and parts["voice"]["here"] is False and parts["front"] == {"part": "front", "label": parts["front"]["label"], "here": False, "key": "found"}, str(v["parts"]))
+          and parts["voice"]["here"] is False and parts["lane"] == {"part": "lane", "label": parts["lane"]["label"], "here": False, "key": "found"}, str(v["parts"]))
     check("what it thinks with is shown as a name, with whether they are signed in to it", v["thinks"] == {"with": "Halden Code", "local": False, "model": "fennel-small", "signed": "yes", "canSign": True, "needs": "a paid plan"}, str(v["thinks"]))
     check("the names, the place, the version", (v["name"], v["you"], v["city"], v["version"], v["brain"]) == ("Mira", "Sam", "Larkhaven", "9.9.9", True), str([v[x] for x in ("name", "you", "city", "version", "brain")]))
     hl = v["health"]

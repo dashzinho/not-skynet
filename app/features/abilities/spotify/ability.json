@@ -5,7 +5,7 @@
     "spotify.py"
   ],
   "usage": [
-    "- Spotify: PY {DIR}/spotify.py play [words] [--type album|artist|playlist] [--device <name>] (\"my X playlist\" = their own) | pause | resume | next | previous | now | search <words> | add-to-queue <song> [--next] | queue-clear | episodes <podcast> [--play] | songs <album> | like | unlike | volume N|up|down | sleep 30 | devices | move-to <device> (one line of JSON). More: the spotify-play skill."
+    "- Spotify: PY {DIR}/spotify.py play [words] [--type album|artist|playlist] [--device <name>] (\"my X playlist\" = their own) | pause | resume | next | previous | now | search <words> | add-to-queue <song> [--next] | queue-clear | episodes <podcast> [--play] | songs <album> | like | unlike | volume N|up|down | sleep 30 | devices | move-to <device>. More: the spotify-play skill."
   ],
   "default": true,
   "skill": "SKILL.md",

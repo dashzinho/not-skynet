@@ -28,7 +28,7 @@ the name you gave him.
 | "I want to save more this year" · "What are my goals?" · "How am I doing?" | Your goals, kept with why they matter and how progress is told; he works on them with you and looks at them every week |
 | "What's your plan?" | His own plan for you: what he is on, and what he will do at a set time unless you say no |
 | "How was my week?" | Your week at the PC from his own record: hours, late nights, where the time went |
-| "What is still open?" · "What did I forget?" | What is left hanging between you: his unanswered questions, what he or you said you would do |
+| "What is still open?" · "What did I forget?" | Everything still open, from all he knows: unanswered questions and mail, reminders, what he or you said you would do |
 | "What are you keeping an eye on?" | Everything he checks by himself, without being asked |
 | "Open conversation" · "By name" | Two ways of talking to him: for some minutes after each exchange he needs no name, or his name comes first each time |
 | Ctrl+Alt+J | Makes him listen without the wake word (the talk key; `"talkKey"` in settings) |
@@ -51,4 +51,4 @@ the name you gave him.
 | "Update yourself" | He says what is new and, on your yes, updates, tests himself and rolls back if anything fails. He tells you once when a new version is out |
 
 Seven things wait for your spoken yes: buying or paying, selling, installing, uninstalling, sending or publishing as you, deleting for good,
-and anything that weakens your protection. He asks once; an order that says to whom and what to send is the yes. Everything else he just does.
+and anything that weakens your protection. He asks once; an order that says to whom and what to send, or which one entry of your own calendar to delete, is the yes. Everything else he just does.

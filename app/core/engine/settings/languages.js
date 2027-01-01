@@ -30,11 +30,22 @@ const COMMAND = new Set('translate text message spell say write send search read
 function sure(text) {
   const ws = (String(text || '').toLowerCase().match(/[a-zà-ÿ']+/g) || []).map((w) => w.replace(/'/g, '')).filter(Boolean);
   if (ws.length < 4 || ws.some((w) => ENGLISH_ONLY.has(w))) return '';
-  const sc = Object.fromEntries(Object.entries(WORDS).map(([k, set]) => [k, ws.filter((w) => set.has(w)).length]));
+  // (a phrase begun twice counts once: "Lift me, lift me up" has one French word in it, not two)
+  const once = ws.join(' ').replace(/(?<![^ ])(.+?)(?: \1(?![^ ]))+/g, '$1').split(' '), sc = Object.fromEntries(Object.entries(WORDS).map(([k, set]) => [k, once.filter((w) => set.has(w)).length]));
   const [best, next] = Object.keys(sc).filter((k) => k !== 'en').sort((a, b) => sc[b] - sc[a]);
-  if (!(best && sc[best] >= 2 && sc[best] * 4 >= ws.length && sc[best] >= sc.en + 2 && sc[best] > (next ? sc[next] : 0))) return '';
+  if (!(best && sc[best] >= 2 && sc[best] * 4 >= once.length && sc[best] >= sc.en + 2 && sc[best] > (next ? sc[next] : 0))) return '';
   const first = ws.find((w) => !LEAD_IN.has(w)) || '';
   return COMMAND.has(first) ? '' : best;
+}
+// for a stock line: as guess(), but English words settle it ("just tell me when ..., ok? without me asking" was French by "on" and "me"): two of
+// them, or one that it begins with. SHARED are words of English and of another language: with nothing else to go by they make a line
+// of no other one ("No, as far as I know" was Portuguese by three of them). "O.K." is no "o".
+const SHARED = new Set(['for', 'will', 'find', 'a', 'no', 'as', 'do', 'me', 'um', 'die', 'plus', 'pour']);
+function ofLine(text) {
+  const t = String(text || '').toLowerCase().replace(/\bo\.\s?k\b/g, ' '), ws = t.match(/[a-zà-ÿ']+/g) || [], en = new Set(ws.filter((w) => ENGLISH_ONLY.has(w))), first = ws.find((w) => !LEAD_IN.has(w));
+  if (en.size > 1 || (en.has(first) && !SHARED.has(first))) return 'en';
+  const other = guess(t);
+  return ws.some((w) => !SHARED.has(w) && WORDS[other].has(w.replace(/'/g, ''))) ? other : 'en';
 }
 const ENGLISH = { fr: 'French', pt: 'Portuguese', es: 'Spanish', de: 'German', it: 'Italian' };
 const name = (c) => ENGLISH[c] || '';
@@ -45,4 +56,4 @@ const NAMES = { en: /^(en|english|inglês|ingles|anglais|inglés)$/i, fr: /^(fr|
   de: /^(de|german|deutsch|allemand|alemão|alemán)$/i, it: /^(it|italian|italiano|italien)$/i };
 function code(name) { const n = String(name || '').trim(); return Object.keys(NAMES).find((k) => NAMES[k].test(n)) || null; }
 
-module.exports = { guess, sure, name, code, WORDS };
+module.exports = { guess, ofLine, sure, name, code, WORDS };

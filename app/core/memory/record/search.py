@@ -42,6 +42,7 @@ def words(text):
     text = str(text).lower()
     if not text.isascii():
         text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))      # "maré" is "mare"
+    text = re.sub(r"'s\b", " ", text.replace("\u2019", "'"))        # "Clara's" is Clara
     text = re.sub(r"\b(?:[cdjlmnst]|qu)'", " ", text)       # "l'hotel", "qu'il"
     out = []
     for w in re.findall(r"[a-z0-9à-ÿ']+", text):
@@ -72,7 +73,7 @@ CACHE = True            # False: nothing kept, nothing read (the cases compare t
 STAY = False            # True in a process that stays (recall.py --serve): what has not changed since is not read again
 _kept = {}
 TOKENISED = 0           # turns split into words by this process (the cases count on it)
-_SPLIT = [2, zlib.crc32(" ".join(sorted(STOP)).encode("utf-8"))]       # a change to words() or STOP makes every file stale
+_SPLIT = [3, zlib.crc32(" ".join(sorted(STOP)).encode("utf-8"))]       # a change to words() or STOP makes every file stale
 
 
 def _line(t):
@@ -451,6 +452,19 @@ def topics(query, k=2):
 
 
 def search(query, k=6, sources=None, since_days=None, expand=True, before=None, min_terms=0):
+    """What _search finds. "driving Saturday" can be about the Saturday to come, said on another day: when nothing that was
+    said on the last one holds it, the same words are looked for in all that was said."""
+    import timeline
+    hits, said = _search(query, k, sources, since_days, expand, before, min_terms), ("conversation", "journal")
+    if (not any(h["source"] in said for h in hits) and re.search(r"(?<!last )\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b", query.lower())
+            and not timeline.only_time(timeline.when(query)[2])):
+        more = [h for h in _search(query, k, sources, since_days, expand, before, min_terms, timed=False) if not hits or h["source"] in said][:k if not hits else max(1, k // 2)]
+        if more:                                           # (what is linked to a hit may stand beyond k: left as it is with nothing to add)
+            hits = hits[:max(1, k - len(more))] + more
+    return hits
+
+
+def _search(query, k=6, sources=None, since_days=None, expand=True, before=None, min_terms=0, timed=True):
     """before (epoch seconds): no conversation that reaches past it (for a request, the session holds that stretch;
     notes are kept: what he wrote down a minute ago is not in the session). min_terms: see _holds; the notes linked
     to a hit do not come along then, nothing says they hold what was asked."""
@@ -460,7 +474,7 @@ def search(query, k=6, sources=None, since_days=None, expand=True, before=None, 
         items = [i for i in items if i["source"] in sources]
     if before:
         items = [i for i in items if not (i["source"] == "conversation" and (i.get("end") or i.get("ts") or 0) >= before)]
-    since, until, rest = timeline.when(query)
+    since, until, rest = timeline.when(query) if timed else (None, None, query)
     if since_days:
         # (from the start of that day: a note and a journal page carry a day, not an hour)
         since = max(since or 0, time.mktime(time.localtime(time.time() - since_days * 86400)[:3] + (0, 0, 0, 0, 0, -1)))

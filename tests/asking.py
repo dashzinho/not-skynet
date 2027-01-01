@@ -16,13 +16,16 @@ const hs = {}, sent = [], said = [], real = setInterval; let t0 = 0;
 const ticks = []; global.setInterval = (f) => { ticks.push(f); return { unref() {} }; };
 const base = { P, settings: {}, s: { earState: 'standby', lastSubmit: 0 }, L: require('./app/core/engine/run/local.js'), on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, a) => (hs[e] || []).forEach((f) => f(a)),
   signTurn, isSpeaking: () => false, sessionUp: () => true, sessionReady: () => true, sendRequest: (t) => sent.push(t), recentSaid: () => said.slice(-6), pilot: null, dictation: null, setThinking: () => {}, log: () => {}, hush: () => {},
-  say: (text) => { text = J.part === true ? J.asking.muffle(text) : text; if (!text) return false; said.push(text); J.emit('spoken', { text }); J.emit('said', { text }); return true; } };
+  say: (text) => { if (base.off) return false; text = J.part === true ? J.asking.muffle(text) : text; if (!text) return false; said.push(text); J.emit('spoken', { text }); J.emit('said', { text }); return true; } };
 const J = new Proxy(base, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
 require('./app/core/memory/record')(J); require('./app/core/engine/guard/asks.js')(J);
 const DO = {
   look: () => J.pendingAsk.look(),
   typed: (m) => J.asking.typed(m.text),
   behind: (m) => { base.voicePieces = () => m.on; base.isSpeaking = () => m.on; },      // (he is in the middle of another sentence)
+  away: (m) => { base.calledAway = () => m.on; },
+  muted: (m) => { base.off = m.on; base.isMuted = () => m.on; },
+  compose: (m) => { const r = { text: m.text, prefix: [] }; J.emit('request:compose', r); return r.prefix.join(' '); },
   piece: (m) => J.emit('speech:piece', m.text),
   addressed: () => J.emit('addressed', { barge: true }),
   hushed: () => J.emit('voice:hushed'),

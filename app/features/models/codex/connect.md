@@ -1,0 +1,1 @@
+the service offers a remote MCP server at an address its own help pages name: `codex mcp --help` says how one is added and signed in to (the sign-in is theirs, in the browser). It is there after a restart of the app. Adding one counts as installing: the app asks them.

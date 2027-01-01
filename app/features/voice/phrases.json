@@ -82,10 +82,15 @@
       "One moment, restarting."
     ],
     "working": [
-      "On it.",
       "One moment.",
       "Give me a sec.",
-      "Okay, one moment."
+      "Just a moment.",
+      "Bear with me."
+    ],
+    "aside": [
+      "Of course.",
+      "Take your time.",
+      "No rush."
     ],
     "checking": [
       "Let me check.",
@@ -107,10 +112,10 @@
       "Give me a second, I'm restarting."
     ],
     "noted": [
-      "Noted, I'll take that in too.",
-      "Got it, that as well.",
-      "Okay, adding that.",
-      "Right, I'll include that."
+      "Okay, one second.",
+      "Right.",
+      "Okay.",
+      "I heard you, one moment."
     ],
     "spared": [
       "Stopped. Still running: {what}. Say stop everything to end it too."
@@ -128,10 +133,8 @@
       "Je t'en prie."
     ],
     "working": [
-      "Je m'en occupe.",
       "Un instant.",
-      "C'est parti.",
-      "Laisse-moi faire.",
+      "Un petit moment.",
       "J'arrive."
     ],
     "checking": [
@@ -172,11 +175,9 @@
       "Sempre."
     ],
     "working": [
-      "Vou tratar disso.",
       "Um momento.",
-      "Já vou.",
-      "Deixa comigo.",
-      "Estou nisso."
+      "Só um instante.",
+      "Já vou."
     ],
     "checking": [
       "Deixa ver.",
@@ -216,11 +217,9 @@
       "Cuando quieras."
     ],
     "working": [
-      "Me pongo con ello.",
       "Un momento.",
-      "Voy.",
-      "Déjamelo a mí.",
-      "En ello."
+      "Dame un segundo.",
+      "Voy."
     ],
     "checking": [
       "Déjame ver.",
@@ -260,11 +259,9 @@
       "Prego."
     ],
     "working": [
-      "Me ne occupo.",
       "Un momento.",
-      "Arrivo.",
-      "Lascia fare a me.",
-      "Ci sono."
+      "Un attimo.",
+      "Arrivo."
     ],
     "checking": [
       "Fammi vedere.",

@@ -53,7 +53,7 @@ J.server.listen(0, '127.0.0.1', async () => {
 
   // what the page may not say: the old windows' messages are not let up, whatever the page sends
   const n0 = count();
-  for (const m of [{ t: 'set', key: 'wake', value: false }, { t: 'model', part: 'front', value: 'openrouter:x' }, { t: 'key', part: 'front', value: 'sk-or-MADEUP' }, { t: 'agent', name: 'opencode' },
+  for (const m of [{ t: 'set', key: 'wake', value: false }, { t: 'model', part: 'lane', value: 'openrouter:x' }, { t: 'key', part: 'lane', value: 'sk-or-MADEUP' }, { t: 'agent', name: 'opencode' },
     { t: 'local', on: true }, { t: 'name', value: 'Nova' }, { t: 'tune', key: 'turnModel', value: 2 }, { t: 'mute', on: true }, { t: 'restart' }, { t: 'in', d: 'rm -rf x\r' }, { t: 'keysfile' }]) await B.heard(m);
   await wait(400);
   out.notLetUp = { old: old.slice(), turnModel: J.settings.turnModel, answers: count() - n0 };

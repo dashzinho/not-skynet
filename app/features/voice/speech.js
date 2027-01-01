@@ -1,12 +1,13 @@
 // Speaking: the Kokoro voice daemon (voice/tts_daemon.py), the Windows voice as a backup while it is down, speech
 // held back while he is talking, and listening for an answer after a spoken reply.
-// Offers J.say(text, {interrupt, pace, now}), J.hush(), J.isSpeaking(), J.lastSpoken(), J.isMuted(), J.setMuted(on, by),
+// Offers J.say(text, {interrupt, pace, now, wait, mind, part, question}), J.hush(), J.isSpeaking(), J.lastSpoken(), J.isMuted(), J.setMuted(on, by),
 // J.currentVoice(), J.voiceLevel(), J.recentSaid(ms) and J.tts (the daemon, for the watchdog).
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { noTags, soundRhythm } = require('../../core/engine/settings/text');
+const { inert, ownWords } = require('../../core/mind/side');
 
 const VOICES = ['bm_george', 'bm_lewis', 'bm_daniel', 'bm_fable', 'bf_emma', 'bf_isabella', 'bf_alice', 'bf_lily', 'am_michael', 'am_adam', 'am_fenrir', 'am_puck', 'am_onyx', 'am_echo', 'am_eric', 'am_liam', 'af_heart', 'af_bella', 'af_nicole', 'af_sarah', 'pm_alex', 'pm_santa', 'pf_dora'];
 
@@ -133,7 +134,7 @@ module.exports = function speech(J) {
     if (!T.proc) return;
     const v = currentVoice();
     const langs = [].concat(J.P.profile().languages || []).map((n) => require('../../core/engine/settings/languages').code(n)).filter(Boolean);
-    write({ op: 'warm', ...engine(), items: L.stockPhrases(langs).map((text) => ({ text, voice: v, speed: speedFor(text) })) });
+    write({ op: 'warm', ...engine(), items: L.stockPhrases(langs, J.P.firstName ? J.P.firstName() : '', J.P.title ? J.P.title() : '').map((text) => ({ text, voice: v, speed: speedFor(text) })) });
   }
 
   // The backup voice: Windows' own speech, used while Kokoro is down. Worse, but he never goes silent.
@@ -165,36 +166,38 @@ module.exports = function speech(J) {
   // works it in if it still matters. (1 Dec 2026: "he just delivers info on top of info".) A question waiting for
   // his yes is the exception: that one he must hear.
   J.on('request:compose', (req) => {
-    // (his own words also arrive in brackets when he cut in or added to a running request: those count)
-    const own = !String(req.text || '').startsWith('[') || /^\[\S+ (?:cut you off|added this)\b/.test(String(req.text));
-    if (!heldSpeech.length || req.quiet || !own || (J.pendingAsk && J.pendingAsk())) return;
-    const lines = heldSpeech.filter((h) => Date.now() - h.at < 60000).map((h) => String(h.text).trim()).filter(Boolean);
-    heldSpeech = [];
+    if (!heldSpeech.length || req.quiet || !ownWords(req.text) || (J.pendingAsk && J.pendingAsk())) return;
+    // (a reminder of theirs is said all the same: nobody else would. A line of the wait is no news to anybody)
+    const ours = (h) => !!(h.opts.wait || h.opts.forThem), given = heldSpeech.filter((h) => !ours(h));
+    const lines = given.filter((h) => Date.now() - h.at < 60000).map((h) => String(h.text).trim()).filter(Boolean);
+    unvoiced(given); heldSpeech = heldSpeech.filter(ours);
     if (!lines.length) return;
     J.log(`not said (he spoke first), given to the mind instead: ${lines.join(' ').slice(0, 100)}`);
-    req.prefix.push(`[You were about to say this when they started talking, so they did NOT hear it: "${lines.join(' ').slice(0, 500)}". Answer what they say now. Bring that back only if it still matters, in one short clause; otherwise let it go.]`);
+    req.prefix.push(`[You were about to say this when they started talking, so they did NOT hear it: "${lines.join(' ').slice(0, 500)}". If any of it answers something they asked, they are still waiting for it: say that part first, in one short clause, then answer what they say now, unless they have just dropped it. Of the rest only what still matters.]`);
   });
-  // What the app said by itself (an offer, a heads-up, a reminder), the mind has never seen: "I don't want that, remove
-  // it" was then taken to be about its own last answer (26 Dec 2026, a week of logs). For two minutes the line goes with
-  // what they say next, once. A line of the mind's ends that; one said inside a turn (a wait line), or as the
-  // answer to a command of theirs (it interrupts), is neither.
-  let appSaid = null;
+  // What the app said by itself (an offer, a heads-up, a reminder), the mind has never seen: a "no, take that
+  // away" was then taken to be about its own last answer. All of it from the last half hour
+  // goes with what they say next, once: asked about a reminder with a word of the mind's in between, he denied it. A
+  // wait line, or the answer to a command of theirs (it interrupts), is none of it.
+  let appSaid = [], appLast = false, forThem = false;      // (appLast: the last line said was one of these; forThem: a reminder of theirs, which they answer as they would a question)
   J.on('request:compose', (req) => {
-    const a = appSaid;
-    if (!a || req.quiet || String(req.text || '').startsWith('[')) return;
-    appSaid = null;
-    if (Date.now() - a.at < 120e3) req.prefix.push(`[The app itself had just said to them, not you: "${require('../../core/mind/side').inert(a.text, 300)}". "That" or "it" in what they say now may be about this line.]`);
+    if (!appSaid.length || req.quiet || !ownWords(req.text)) return;
+    const now = Date.now(), l = appSaid.filter((a) => now - a.at < 30 * 60e3); appSaid = [];
+    if (!l.length) return;
+    const ago = (a) => { const m = Math.round((now - a.at) / 60e3); return m < 1 ? 'just now' : `${m} min ago`; };
+    req.prefix.push(`[The app itself said to them, not you, in this order: ${l.map((a) => `"${inert(a.text, 200)}" (${ago(a)})`).join('; ')}. It was in your voice: own it, never deny it.${appLast && now - l[l.length - 1].at < 120e3 ? ' "That" or "it" in what they say now may be about the last of them.' : ''}]`);
   });
   function flushHeld() {
     const keep = J.pendingAsk && J.pendingAsk() ? 180000 : 20000;
-    const items = heldSpeech.filter((h) => Date.now() - h.at < keep);
+    const items = heldSpeech.filter((h) => h.opts.forThem || Date.now() - h.at < keep);      // (a reminder of theirs is said however long they talked: nobody else would)
     // (what waited too long is let go, and that is written down: it stood in memory as said and nothing showed it never was)
+    unvoiced(heldSpeech.filter((h) => !items.includes(h)));
     for (const h of heldSpeech) if (!items.includes(h)) J.log(`never said (held ${Math.round((Date.now() - h.at) / 1000)} s while they talked): ${String(h.text).slice(0, 80)}`);
     heldSpeech = [];
     // in order, and never cutting each other off (22 Nov 2026: a mode's "interrupt" ended the time answer held before it)
     items.forEach((h, i) => {
       if (h.opts.ask && (!J.pendingAsk || (J.pendingAsk() || {}).at !== h.opts.ask)) return;      // (a question that was answered meanwhile, on the card)
-      if (J.turn && J.turn.dropped()) { J.log(`never said (they cut in): ${String(h.text).slice(0, 80)}`); return; }
+      if (J.turn && J.turn.dropped(h.opts)) { unvoiced([h]); J.log(`never said (they cut in): ${String(h.text).slice(0, 80)}`); return; }
       // (nor what was said since it was held: that is newer)
       say(h.text, { ...h.opts, interrupt: i === 0 && !!h.opts.interrupt && lastSayAt < h.at, now: true, held: true });
     });
@@ -203,19 +206,31 @@ module.exports = function speech(J) {
   J.on('turn:end', () => sounds.next());
   // What kind of line and how long, for a line that is not said: never its words.
   const lineKind = (text, opts) => `${opts.held ? 'a line that had waited' : opts.part ? 'part of a reply' : opts.interrupt ? 'a line that interrupts' : 'a line'}, ${text.split(/\s+/).length} words`;
+  // Remembered (the brain) when it is voiced: a line held and then dropped never was, and a wait line is nothing he said.
+  // (a streamed sentence: with its whole block, mind/replies.js; one of those that was dropped is marked as not heard.)
+  // Muted it is remembered too, they read it in the window where they write, but one line tried again and again is one.
+  let refused = { text: '', at: 0 };
+  for (const e of ['typed', 'heard:passed']) J.on(e, () => { refused.text = ''; });      // (asked once more, it is answered once more)
+  const remember = (text, o) => { if (!o.part && !o.wait) J.emit('said', { text }); };
+  const unvoiced = (l) => { const t = l.filter((h) => h.opts.part).map((h) => h.text).join(' '); if (t) J.emit('unheard', t); };
   function say(text, opts = {}) {
     if ((opts.part || opts.mind) && J.asking) text = J.asking.muffle(text);      // (the question that waits is the app's to ask: engine/guard/asks.js)
     const tagged = sounds.pass(String(text || '').trim());   // his sounds in measure (engine/settings/text.js)
     text = noTags(tagged);           // his sounds ([chuckle], [sigh]) only reach the natural voice
     J.emit('speech:before', text);   // idle: the natural voice is woken for it
     if (!text) return false;
-    if (!opts.held && !opts.part) J.emit('said', { text });        // remembered (the brain), even when muted (a streamed sentence: with its whole block, mind/replies.js)
     // (26 Dec 2026, a week of logs: 25 replies went unheard while he was muted, and nothing in the log said that a
     // line had been refused, or why.)
-    if (isMuted() || settings.volume === 0) { J.log(`not said: ${isMuted() ? 'muted' : 'volume 0'} (${lineKind(text, opts)})`); return false; }
+    if (isMuted() || settings.volume === 0) {
+      if (text !== refused.text || Date.now() - refused.at > 60e3) remember(text, opts);
+      refused = { text, at: Date.now() };
+      J.log(`not said: ${isMuted() ? 'muted' : 'volume 0'} (${lineKind(text, opts)})`);
+      return false;
+    }
     if (!other && sapiMode() && Date.now() - J.bootAt < 20000) {                 // still starting up: Kokoro is loading, not broken
       // (15 Dec 2026: such a line went without a trace. What kind of line and how long, never its words.)
       J.log(`not said: the voice was not up yet, ${Math.round((Date.now() - J.bootAt) / 1000)} s after the start (${lineKind(text, opts)})`);
+      if (opts.mind || opts.question) remember(text, opts);           // (they can read these: an answer, a question on its card)
       return false;
     }
     if (!opts.now && (J.s.earState === 'listening' || J.s.earState === 'transcribing')) {
@@ -223,13 +238,17 @@ module.exports = function speech(J) {
       J.log(`held while he talks: ${text.slice(0, 60)}`);
       return true;
     }
+    // (what still waits from before is older: it is said first. "Done." and then "It could not be done." came out the wrong way round)
+    if (opts.part && !opts.now && !opts.interrupt && heldSpeech.length) flushHeld();
     lastSayAt = Date.now();
-    if (opts.part || opts.mind) appSaid = null; else if (!opts.interrupt && !J.s.thinking && !J.s.turnOpen) appSaid = { text, at: lastSayAt };
+    remember(text, opts);
+    if (opts.part || opts.mind) appLast = false; else if (!opts.interrupt && !opts.wait && !opts.question) { appSaid = [...appSaid, { text, at: lastSayAt }].slice(-6); appLast = true; }
+    forThem = !!opts.forThem;
     try { fs.writeFileSync(f('say.txt'), text); } catch {}
     recent.push({ t: Date.now(), text }); if (recent.length > 8) recent.shift();
     J.tellEar(`saying ${text.replace(/\s+/g, ' ').slice(0, 800)}`);   // so the listener can tell his voice from Assistant's
     if (J.hasMain()) J.send({ t: 'spot', text });                     // the page highlights what he is talking about
-    J.emit('spoken', { text, interrupt: !!opts.interrupt });   // (mind/place.js: how far he gets in it)
+    J.emit('spoken', { text, interrupt: !!opts.interrupt, wait: !!opts.wait });   // (mind/place.js: how far he gets in it)
     if (other) { other.send({ t: 'say', text, interrupt: !!opts.interrupt }); return true; }
     if (sapiMode()) { sapiSay(text, !!opts.interrupt); return true; }
     write({ op: 'say', ...engine(), text: settings.voiceEngine === 'chatterbox' ? tagged : text, voice: currentVoice(), speed: speedFor(text, opts.pace), volume: settings.volume == null ? 1 : settings.volume, interrupt: !!opts.interrupt });
@@ -278,7 +297,7 @@ module.exports = function speech(J) {
   const recently = () => Date.now() - Math.max(J.s.lastSubmit || 0, passedAt) < 120e3;
   J.on('heard:passed', () => { passedAt = Date.now(); });
   J.on('request', (r) => { theirs = !(r && r.quiet) && (recently() || (theirs && !!J.s.turnOpen)); });       // (one that joins a long turn takes nothing away)
-  const askedFor = () => recently() || (theirs && !appSaid);
+  const askedFor = () => recently() || (theirs && !appLast);
   // Another app is recording: they are talking to someone else (features/presence/activity.py writes it down)
   const onCall = () => { const a = J.L.recentActivity && J.L.recentActivity(1)[0]; return !!(a && a.mic && Date.now() / 1000 - a.t < 6 * 3600); };
   let wasSpeaking = false, pendingFollow = false, wasMuted = isMuted(), voiceSent = '', voiceSentAt = 0, saidNow = lastSpoken(), saidReadAt = Date.now();
@@ -298,12 +317,15 @@ module.exports = function speech(J) {
         pendingFollow = false;
         // (25 Dec 2026: ...or a question is waiting for their yes, engine/guard/asks.js, whatever his last sentence ended in:
         // "I am about to empty the list." opened no listening, and the yes was said to nobody)
-        const waits = !!(J.pendingAsk && J.pendingAsk()), asked = waits || /\?["')\]]?\s*$/.test(lastSpokenEnd());
+        // ("If you want it moved, say so." asks as much as a question does)
+        const waits = !!(J.pendingAsk && J.pendingAsk()), asked = waits || forThem || /\?["')\]]?\s*$|(?<!\b(?:i'd|i|would|they) )\bsay (?:so|the word)\b[^.!?]*[.!?]*$/i.test(lastSpokenEnd());
+        // ("Mm, five more minutes", to a reminder that had just sounded, was turned down as nobody's)
+        if (forThem && J.openTalk && !onCall()) J.openTalk();
         if (asked) J.emit('asked');
         // (on a call only for a yes something waits for: anything else they say is for the other side. His name still works)
         if ((settings.follow || asked) && J.s.earState === 'standby' && !(J.idleMode && J.idleMode.off()) && (waits || !onCall())) {
           if (asked || askedFor()) J.tellEar(asked ? 'listen 20' : J.listenFor && J.listenFor() ? `listen ${J.listenFor()}` : 'listen');
-          else if (J.openTalk) J.openTalk(true);         // (in Open conversation: only words that sound meant for him)
+          else if (J.openTalk) J.openTalk();         // (in Open conversation: only words that sound meant for him)
         }
       }
     }
@@ -405,7 +427,7 @@ module.exports = function speech(J) {
   // he just spoke another language: the natural voice loads it now, so it is ready by the time the answer comes
   J.on('request', () => {
     if (settings.voiceEngine !== 'chatterbox') return;
-    const g = require('../../core/engine/settings/languages').guess(J.s.lastUserText || '');
+    const g = require('../../core/engine/settings/languages').ofLine(J.s.lastUserText || '');
     if (g && g !== 'en') write({ op: 'prepare', lang: g });
   });
   J.route('/say', (req, res) => J.readBody(req, (m) => {

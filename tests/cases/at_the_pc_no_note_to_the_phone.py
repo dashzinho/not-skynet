@@ -81,5 +81,5 @@ def run(check):
     check("...and a reminder too: handed over once, to be shown and said when the voice is back", len(o["reminder"][0]) == 1 and "plants" in o["reminder"][0][0][0] and o["reminder"][0][0][1:] == [True, True] and o["reminder"] [1] == 0, str(o["reminder"]))
     rd = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
     check("the app's own troubles never go to the phone", "notifyPhone" not in rd("app", "core", "engine", "run", "schedule.js") and rd("app", "core", "mind", "replies.js").count("notifyPhone(") == 1
-          and "could not read what it needs \\(/.test(line)" in rd("app", "core", "mind", "replies.js"), "")
+          and "could not read what it needs\\b/.test(line)" in rd("app", "core", "mind", "replies.js"), "")
     check("what the PC reports is for the PC, unless it is asked to go to the phone", "opts.phone !== true" in rd("app", "features", "presence", "watch.js"), "")

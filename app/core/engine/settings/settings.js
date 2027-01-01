@@ -36,8 +36,7 @@ function migrate(s) {
   for (const k of ['agent', 'backend', 'glmFallback', 'quickModel', 'opencodeModel', 'opencodeQuickModel']) delete s[k];
   delete cc.quickModel; delete s.opencode.quickModel;      // the quick lane is gone (23 Nov 2026)
   // how he is spoken to: "name" (By name: his name first, then a short listening after each reply) or "open" (Open
-  // conversation: ears/openconv.py). "openTrial": true counts, in By name, what Open conversation would have answered, and in
-  // Open conversation what "openSoon": true (any words in the first minute) would have.
+  // conversation: ears/openconv.py). "openTrial": true counts, in By name, what Open conversation would have answered.
   if (s.talk !== 'open') s.talk = 'name';
   if (s.maxChars === 600) s.maxChars = 1400;      // the old default cut real answers short
   return s;

@@ -28,7 +28,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
 console.log(JSON.stringify(out)); process.exit(0);
 """
 GUARDS = [["Bash|PowerShell|Monitor|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch", "guard.py", 1], ["mcp__.*", "guard_send.py", 1], ["Agent|Task|Bash|PowerShell|Read|Grep|Glob|WebFetch|WebSearch|mcp__.*", "foreground.py", 1]]
-POST = [["Write|Edit|MultiEdit|NotebookEdit", "changegate.py post"]]
+POST = [["Write|Edit|MultiEdit|NotebookEdit", "changegate.py post"], ["WebFetch", "refused.py"]]
 LOGGED = ["WebFetch", "WebSearch", "Agent", "Task", "Skill", "Monitor", "MultiEdit", "mcp__claude-in-chrome__navigate", "mcp__0a1b2c3d-0000-1111-2222-333344445555__send",
           "BashOutput", "ReadMcpResource", "Editor", "Something"]
 
@@ -67,4 +67,4 @@ def run(check):
     check("the guards the session is given are as they were: the same tools, the product's own files, the same Python",
           o["guards"] == [["Bash|PowerShell|Monitor|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch", *cmd("app/core/engine/guard/guard.py")], ["mcp__.*", *cmd("app/core/engine/guard/guard_send.py")],
                           ["Agent|Task|Bash|PowerShell|Read|Grep|Glob|WebFetch|WebSearch|mcp__.*", *cmd("app/features/models/claude-code/foreground.py")]]
-          and o["gate"] == [["Write|Edit|MultiEdit|NotebookEdit", 1, *cmd("app/core/engine/guard/changegate.py", "post")]], f'{o["guards"]} {o["gate"]}')
+          and o["gate"] == [["Write|Edit|MultiEdit|NotebookEdit", 1, *cmd("app/core/engine/guard/changegate.py", "post")], ["WebFetch", 1, *cmd("app/features/models/claude-code/refused.py")]], f'{o["guards"]} {o["gate"]}')

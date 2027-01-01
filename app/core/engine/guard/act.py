@@ -19,7 +19,6 @@ import subprocess
 KINDS = ("delete", "uninstall", "install", "send", "publish", "pay", "sell", "run", "out", "protect")
 _DEL = re.compile(r"(?i)^(?:rm|del|erase|rmdir|rd|remove-item|ri|unlink)$")
 _SOFT = re.compile(r"(?i)\b(winget|choco|scoop|pip|npm|pnpm|cargo|gem|pipx|conda)[\d.]*(?:\.exe|\.cmd)?\s+(?:-\S+\s+)*(install|i|uninstall|remove|upgrade)\b(.*)")
-_SEP = re.compile(r"(&&|\|\||[;\n|])")
 
 
 def once(act):
@@ -28,30 +27,29 @@ def once(act):
 
 
 _QUIET = re.compile(r"\s*(?:\b[12]|&)?>\s*(?:&\s*[12]\b|(?:/dev/null|\$null|nul)(?![\w./]))")
-_LOOKS = re.compile(r"(?i)^(?:(?:echo|ls|dir|tail|head|cat|wc|sleep|test-path|get-childitem|out-null|out-string|select-object|write-output|write-host|start-sleep|true)\b|[\w.-]+\s+--version$)")
+_LOOKS = re.compile(r"(?i)^(?:(?:echo|ls|dir|tail|head|cat|wc|sleep|test-path|get-childitem|out-null|out-string|select-object|write-output|write-host|start-sleep|true)(?=\s|$)|[\w.-]+\s+--version$)")
 
 
 def _parts(cmd):
-    """[(one command, what stood before it, what stands after it)], without what only looks or keeps quiet: a line is
-    commonly written with "&& echo done" or "| tail -3" behind it."""
-    bits = _SEP.split(_QUIET.sub("", cmd))
-    all_ = [(p.strip(), b, a) for p, b, a in zip(bits[::2], [""] + bits[1::2], bits[1::2] + [""])]
-    return [x for x in all_ if x[0] and not (_LOOKS.match(x[0]) and not re.search(r"[$`<>(){}]", x[0]))]
+    """The commands of a line, without what only looks or says something ("&& echo done", "| tail -3")."""
+    return [p.strip() for p in re.split(r"&&|\|\||[;\n\r|&]", _QUIET.sub("", cmd)) if p.strip() and not (_LOOKS.match(p.strip()) and not re.search(r"[$`<>(){}]", p))]
 
 
-def _places(cmd):
-    """the folders a line commonly names by a variable, written out; not where it gives them another value"""
-    for name in ("APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramData", "USERPROFILE", "HOME"):
-        value = os.environ.get(name) or (os.path.expanduser("~") if name == "HOME" else "")
+def _places(cmd, ps):
+    """the folders a line commonly names by a variable, written out as its shell does; not where the line gives them another value,
+    nor in single quotes, nor one with a space in it outside quotes"""
+    for name in ("HOME", *(("APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramData", "USERPROFILE") if ps else ())):
+        value = os.path.expanduser("~") if name == "HOME" and (ps or not os.environ.get(name)) else os.environ.get(name)
         if value and not re.search(rf"(?i)\b{name}\s*=", cmd):
-            var = r"\$(?:env:)?HOME" if name == "HOME" else rf"\$(?:env:{name}|\{{env:{name}\}})"
-            cmd = re.sub(rf"(?i){var}([\\/])", lambda m: value.replace("\\", "/").replace("/", m[1]) + m[1], cmd)
+            var = r"\$HOME" if name == "HOME" else rf"\$(?:env:{name}|\{{env:{name}\}})"
+            put = lambda t: re.sub(var + r"([\\/])", lambda m: value.replace("\\", "/").replace("/", m[1]) + m[1], t, flags=re.I if ps else 0)
+            cmd = re.sub(r"\"[^\"]*\"|'[^']*'|[^\"']+", lambda m: m[0] if m[0][0] == "'" or m[0][0] != '"' and re.search(r"[^\w:\\/.~-]", value) else put(m[0]), cmd)
     return cmd
 
 
 def _path(p, cwd):
     p = os.path.expandvars(os.path.expanduser(p))
-    p = re.sub(r"^/([a-z])/", r"\1:/", p)
+    p = re.sub(r"^/([A-Za-z])/", r"\1:/", p)
     if not re.match(r"[A-Za-z]:[\\/]|[\\/]{2}", p):
         p = os.path.join(cwd or os.getcwd(), p)
     return re.sub(r"/+", "/", os.path.normpath(p).replace("\\", "/")).rstrip("/").lower()
@@ -69,28 +67,119 @@ def _split(part):
         return None
 
 
-def _deletes(cmd, cwd):
+# The ordinary way to delete one thing in PowerShell, as a whole line and nothing else on it: its path, given first a name or
+# not, and a look afterwards at whether it is gone. In this shell only (the other reads "$f=" otherwise), and with these
+# names only: a shell has names of its own, and what they hold cannot be set.
+_ONE = r"""(?:"[A-Za-z]:[\\/][^"$`%:*?\[\]\r\n\u2018-\u201f]+"|'[A-Za-z]:[\\/][^'$`%:*?\[\]\r\n\u2018-\u201f]+')"""
+_SAYS = r"""\{\s*(?:Write-Output\s+)?(?:"[^"$`\r\n\u2018-\u201f]*"|'[^'\r\n\u2018-\u201f]*')\s*\}"""
+_PLAIN_PS = re.compile(rf"""(?i)\s*(?:\$(?P<n>f|file|filepath|p|path|folder|dir|target|old|item)[ \t]*=[ \t]*(?P<v>{_ONE})[ \t]*(?:;|\r?\n)\s*)?
+    (?:Remove-Item|rm|del|ri)(?:[ \t]+-(?:Force|Recurse|Confirm:\$false|(?:ErrorAction|EA)[ \t]+(?:Stop|SilentlyContinue)))*[ \t]+(?:-(?:Literal)?Path[ \t]+)?(?P<w>\$(?P=n)|{_ONE})
+    (?:[ \t]+-(?:Force|Recurse|Confirm:\$false|(?:ErrorAction|EA)[ \t]+(?:Stop|SilentlyContinue)))*[ \t]*
+    (?:(?:;|\r?\n)\s*(?:Test-Path(?:[ \t]+-(?:Literal)?Path)?[ \t]+(?P=w)|if\s*\(\s*Test-Path(?:[ \t]+-(?:Literal)?Path)?[ \t]+(?P=w)\s*\)\s*{_SAYS}(?:\s*else\s*{_SAYS})?)\s*;?)?\s*""", re.X)
+
+
+# Any other line that deletes is read only when all of it is written plainly: words, quoted names, what joins one command to
+# the next, and output thrown away. A mark that is not here (a variable, a bracket, an escape, a "#") may mean anything.
+_MARKS = re.compile(r"""(?P<off>(?:\b[12]|&)?>[ \t]*(?:&[ \t]*[12]|(?:/dev/null|\$null|nul)))(?=[ \t\r\n;|&]|$)|(?P<join>&&|\|\||[;|&]|\r?\n|\r)|(?P<comma>,)
+    |(?P<word>-Confirm:\$false|"[^"$`%\x00-\x1f\u2018-\u201f]*"|'[^'$%\x00-\x1f\u2018-\u201f]*'|(?!@)[\w./:~\\+@=*?-]+)(?=[ \t\r\n;|&,>]|$)""", re.X | re.I)
+_FLAGS = re.compile(r"-[rRfivd]+|--(?:recursive|force|verbose|interactive)")
+_PS_FLAGS = re.compile(r"(?i)-(?:force|recurse|verbose|confirm:\$false)")
+
+
+def _pieces(cmd, ps):
+    """[[what joins it to the one before, [(word, was it quoted)], what follows it]] of a plain line, None of any other"""
+    out, at, words, before = [], 0, [], []
+    while at <= len(cmd):
+        gap = re.compile(r"[ \t]*").match(cmd, at)
+        m = _MARKS.match(cmd, gap.end()) if gap.end() < len(cmd) else None
+        if not m and gap.end() < len(cmd) or m and (m["join"] == "\r" and not ps or m["comma"] and (not ps or not words or words[-1][0] == ",")):
+            return None
+        if not m or m["join"]:
+            if words and words[-1][0] == ",":              # (goes on in the next line)
+                return None
+            join = "\n" if m and m["join"].strip() == "" else m["join"] if m else ""
+            if words:
+                out.append(["".join(before), words, join])
+                before = []
+            elif join == "\n" and before and before[-1] in ("&&", "||", "|"):
+                join = ""                                 # (a line that ends in one goes on in the next)
+            before, words = [*before, join] if join else before, []
+            if not m:
+                return out
+        elif m["comma"]:
+            words.append((",", False))
+        elif m["word"]:
+            quoted = m["word"][0] in "\"'"
+            # (a backslash is a folder to one shell; to the other it is nothing, or keeps the quote after it from ending the name)
+            if not ps and "\\" in m["word"] and (not quoted or m["word"][0] == '"' and re.search(r"^.\\|\\.$", m["word"])):
+                return None
+            words.append((m["word"][1:-1] if quoted else m["word"], quoted))
+        at = m.end()
+    return None
+
+
+def _odd(w):
+    """Letters that Windows keeps apart and lower() does not (the Kelvin sign and a "k")."""
+    return w.lower().upper() != w.upper() or "\u03a3" in w
+
+
+def _given(words, ps):
+    """The names a delete is given, or [] when one of its words is not plainly a name or a way of deleting"""
+    names, literal, plain, i = [], False, False, 1
+    cmd, seps = words[0][0].lower(), [f"{w},{q}" for w, q in words]
+    while i < len(words):
+        w, quoted = words[i]
+        listed = words[i - 1][0] == "," and not words[i - 1][1]
+        i += 1
+        if w == "," and not quoted:
+            continue
+        if not plain and not quoted and not listed:
+            if ps and re.fullmatch(r"(?i)-(?:errora|warninga)ction|-(?:ea|wa)", w):
+                if i >= len(words) or not re.fullmatch(r"(?i)stop|silentlycontinue|continue|ignore", words[i][0]):
+                    return []
+                i += 1
+                continue
+            if ps and re.fullmatch(r"(?i)-(?:literal)?path", w):
+                literal = "literal" in w.lower()
+                continue
+            if (_PS_FLAGS if ps else _FLAGS).fullmatch(w) or not ps and cmd in ("del", "erase", "rd", "rmdir") and re.fullmatch(r"/[sqfapSQFAP]", w):
+                continue
+            if w == "--" and not ps:
+                plain = True
+                continue
+        if (not w.strip() or w[0] == "-" or re.search(r"[*?]", w) or re.search(r"[\[\]]", w) and ps and not literal or ":" in re.sub(r"^[A-Za-z]:(?=[\\/])", "", w)
+                or ps and w[0] in "/\\" and w[1:2] not in ("/", "\\") or "/" in w and "\\" in w or not ps and not quoted and "=~" in w or _odd(w) or w[0] == "~" and (quoted or not re.match(r"~(?:$|[\\/])", w))
+                # (to Git's shell "/d" is the whole drive, "/tmp" and "/usr" are folders of its own; "007, 1kb" are numbers to the other)
+                or not ps and w[0] in "/\\" and not re.match(r"/[A-Za-z]/[^/]", w) or ps and not quoted and ",,False" in seps and re.match(r"[+.]?\d", w)
+                or w[0] == "+" and not _DEL.match(cmd)
+                # (".." after a link goes up from where the link leads, in Git's shell; past the top of a drive it is somewhere else too)
+                or not ps and ".." in re.split(r"[\\/]+", w)):
+            return []
+        names.append(w)
+    return names
+
+
+def _deletes(cmd, cwd, ps=False):
     """The paths a command line deletes, or [] when any of it could not be read for certain: a line that does anything else
     besides is not read (what deletes there too, by another word, would go unnamed)."""
-    out = []
-    for part, before, then in _parts(re.sub(r"(?i)\s-(?:ErrorAction|WarningAction|EA|WA)\s+[\"']?\w+[\"']?", "", _places(cmd))):
-        toks = _split(part)
-        if toks is None or any("/" in t and "\\" in t for t in toks):          # (a backslash is a folder to one shell and nothing to the other)
-            return []
-        if not toks:
+    m = _PLAIN_PS.fullmatch(cmd) if ps else None
+    if m and bool(m["n"]) == m["w"].startswith("$") and not _odd(m["v"] or m["w"]):
+        return [_path((m["v"] or m["w"])[1:-1], cwd)]
+    out, went, moved = [], False, False
+    if not ps and re.search(r"(?i)\bremove-item\b", cmd):          # (a name of PowerShell's, and this is the other shell)
+        return []
+    for before, words, then in _pieces(_places(cmd, ps), ps) or [("", [("?", True)], "")]:
+        moved = moved and before == "&&"          # (else it runs also when the folder it goes to is not there, and then in this one)
+        first = "" if words[0][1] else words[0][0].lower()
+        if _LOOKS.match(first) or len(words) == 2 and words[1][0] == "--version" and not _DEL.match(first) and not re.match(r"cd|chdir|sl$|p(?:ush|op)d|\w+-location", first) and re.fullmatch(r"[\w.-]+", first):
             continue
-        if toks[0].lower() in ("cd", "pushd", "set-location"):
-            if len(toks) != 2 or then != "&&":                                 # (after ";" the rest runs where it stands when there is no such folder)
-                return []
-            cwd = _path(toks[1], cwd)
-        elif _DEL.match(toks[0]):
-            switch = r"/[sqfapSQFAP]" if re.fullmatch(r"(?i)del|erase|rd|rmdir", toks[0]) else r"(?!)"
-            if before == "|" or any(t.startswith("-") and re.search(r"[:=]", t) for t in toks[1:]):          # (what is handed to it is not named here)
-                return []
-            got = [t for t in toks[1:] if not t.startswith("-") and not re.fullmatch(switch, t)]
-            if not got:
-                return []
-            out += [_path(t, cwd) for g in got for t in g.split(",") if t.strip()]
+        names = _given(words, ps)
+        if not names or "|" in before or went and not moved:                    # (after "|" what it is given is not named here; after "||" it may not run)
+            return []
+        if first in ("cd", "pushd", "set-location") and len(words) == 2 and then == "&&":
+            cwd, went, moved = _path(names[0], cwd) + "/", True, True
+        elif _DEL.match(first):
+            out += [_path(n, cwd) for n in names]
         else:
             return []
     return out
@@ -165,16 +254,16 @@ def _software(part):
     return [{"kind": "install" if m[2].lower() in ("install", "i", "upgrade") else "uninstall", "target": f"{tool}:{n.lower()}"} for n in names]
 
 
-def of(whats, cmd, cwd=""):
+def of(whats, cmd, cwd="", ps=False):
     acts = []
     for what in dict.fromkeys(whats):
         if what in ("delete files", "delete files outside Assistant's own folders", "delete a whole folder"):
-            got = _deletes(cmd, cwd) if what == "delete files" else []
+            got = _deletes(cmd, cwd, ps) if what == "delete files" else []
             acts += [{"kind": "delete", "target": t} for t in got] or [{"kind": "delete", "target": ""}]
         elif what == "change or publish git history":
             acts.append(_git(cmd, cwd))
         elif what == "install or remove software":
-            got = [a for part, _, _ in _parts(cmd) if not re.match(r"(?:cd|pushd)\s", part) for a in _software(part)]
+            got = [a for part in _parts(cmd) if not re.match(r"(?:cd|pushd)\s", part) for a in _software(part)]
             acts += got if got and None not in got else [{"kind": "uninstall" if re.search(r"(?i)uninst|remove|unins\w*\.exe", cmd) else "install", "target": ""}]
         elif "publish" in what:
             m = re.fullmatch(r"\s*((?:gh|npm|docker|twine|vsce|cargo|vercel|netlify|firebase|wrangler)\b[^|;&\n$`]{1,300})\s*", cmd)
@@ -448,7 +537,7 @@ def words(acts, whole=False):
                 else:
                     out.append(f"{_VERB[kind][0].lower()}{_VERB[kind][1:]} {_list(names)}" + (" for good" if kind == "delete" else ""))
         for what in dict.fromkeys(a.get("what") or "" for a in acts if a["kind"] == kind and not a.get("target")):
-            out.append((clean(what, 80) if what.startswith("run ") else "run a step that would " + clean(what, 80)) if what else
+            out.append((clean(what, 80) if what.startswith("run ") else "open a web address with something from here in it" if what.startswith("carry something out") else "run a step that would " + clean(what, 80)) if what else
                        "delete other files too" if of_ and kind == "delete" else _SOME.get(kind, _VERB[kind].lower()))
     s = ", ".join(out[:-1]) + " and " + out[-1] if len(out) > 1 else (out or ["do this"])[0]
     return s[0].upper() + s[1:] + (", all of it" if whole and len(acts) > 1 else "") + "?"

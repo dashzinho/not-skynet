@@ -199,6 +199,7 @@ class App:
         self._sel = None
         self._run = None
         self._win = None
+        self.began = False                      # this command started it (looked, below)
 
     # -- selectors: name -> [alternatives]; kept in selectors.json so a repair is a data edit, not a code edit
     def selectors(self):
@@ -256,6 +257,7 @@ class App:
                     os.startfile(os.path.expandvars(target))
                 else:
                     continue
+                self.began = True
                 return True
             except Exception:
                 continue
@@ -755,10 +757,12 @@ class Cli:
         limit = c["timeout"] or self.timeout
 
         def expire():
+            looked(self.app, cmd, c["safe"])
             run.answer({"error": f"timed out after {limit} s", "hint": "the app may be stuck or showing a dialog: `shot` to look"}, 3)
             os._exit(3)
         dog = threading.Timer(limit, expire); dog.daemon = True; dog.start()
         self.app._run = run
+        looked(self.app, cmd, c["safe"])         # (before it, too: it is not closed while a command is at work in it)
         code, began = 0, time.time()
         try:
             if _reached:
@@ -782,8 +786,33 @@ class Cli:
             _log(self.app.name, {"cmd": cmd, "bug": tb[-6:]})
             run.answer({"error": f"{type(e).__name__}: {str(e)[:200]}", "hint": "a bug in this CLI: see the log in state/apps"}, 4)
         dog.cancel()
+        looked(self.app, cmd, c["safe"])
         sys.stdout.flush()
         os._exit(code)          # no lingering COM or UIA threads keep the process alive
+
+
+def looked(app, cmd, safe):
+    """An app that was started only to look something up is closed again when it is not needed any more (leave.py: some
+    seconds later, so that a second look need not start it anew). A command that does something, or `open`, means it is
+    wanted: then it stays. One with a window open already is never closed; one that sat in the tray goes back there."""
+    if cmd in ("commands", "status") or os.name != "nt":
+        return
+    mark = os.path.join(LOGS, f"{app.name}.looked")
+    try:
+        there = os.path.exists(mark) and time.time() - os.path.getmtime(mark) < 120      # (an older one is left by a watcher that was stopped)
+        if not (safe or cmd == "shot"):
+            if os.path.exists(mark):
+                os.remove(mark)
+        elif there:
+            os.utime(mark)
+        elif app.began and app.process:
+            os.makedirs(LOGS, exist_ok=True)
+            with open(mark, "w", encoding="utf-8") as f:
+                json.dump({"process": app.process}, f)
+            subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "leave.py"), mark],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000 | 0x00000200, close_fds=True)
+    except Exception:
+        pass                                    # (an app left open is no reason to lose the answer)
 
 
 def _no_way_back(name, cmd, began, result):

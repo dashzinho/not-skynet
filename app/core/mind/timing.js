@@ -10,7 +10,7 @@
 // What is never written: what he asked, what was said, what a tool was given. Counts, times and the name of the first
 // tool only: the record of his words is the brain's, and a file made to be read by a reviewer must hold none of them.
 //
-// It only listens (to 'heard', 'recalled', 'request:compose', 'request', 'harness', 'reply', 'front:said', 'lane:answered',
+// It only listens (to 'heard', 'recalled', 'request:compose', 'request', 'harness', 'reply', 'lane:answered',
 // 'lane:deferred', 'speech:sound', 'cancelled', 'addressed', 'session:lost') and changes nothing: every
 // handler is wrapped, so a mistake in here is a line in the log and never a request that fails. A request of the app's
 // own (a routine, housekeeping) gets no line.
@@ -28,8 +28,8 @@
 //   harness         which harness answered
 //   compose_ms      how long the request waited for its notes (the memory search) before it was handed over
 //   session_ms      handed to the session
-//   first_word      the first word (mind/front.js) was said; first_word_early: its line was ready before he finished;
-//                   first_word_ms: when; first_word_why: why not (pass, long, refused, busy, off, late: no line from it; late, answering, another, begun: not said)
+//   calling_ms      the session began to write its first tool call (31 Dec 2026; tool_ms is when it was written). Lines
+//                   from before that day have first_word, first_word_ms ... of the small model that said a line of its own
 //   sound_ms        the first sound of his voice after the request, whatever it said (null when muted). With waited_ms:
 //                   the silence after his last word. Without v, the moment a line was handed to the voice, 0.3 s
 //                   earlier at the median, and missing where the turn ended before that (one in seven, the quickest)
@@ -59,7 +59,6 @@
 const fs = require('fs');
 
 const ORIGIN_MS = 3000;          // a request follows what set it off (his words heard, a tap, a post) within this
-const FRONT_MS = 6000;           // the first word belongs to the request made at most this long before it
 const OPEN_MAX = 15 * 60e3;      // a turn whose end never came is written as lost after this
 const SOUND_MS = 5000;           // a turn that is over waits this long for the sound of its answer
 const BARGE_RX = /\bcut you off\b/;   // (mind/requests.js: the note in front of what he said over the answer)
@@ -110,8 +109,7 @@ module.exports = function timing(J) {
     const line = {
       v: 2, t: Math.round(T.t0 / 1000), tms: T.t0, how: T.how, waited_ms: T.waited, words: T.words, added: T.added || undefined, queued: T.queued || undefined, muted: T.muted, harness: T.harness,
       compose_ms: T.requestAt ? T.requestAt - T.composeAt : null, session_ms: rel(T.sessionAt),
-      first_word: !!T.front, first_word_early: !!T.frontEarly, first_word_ms: T.front ? rel(T.front) : null, first_word_why: T.frontWhy || undefined,
-      sound_ms: rel(T.soundAt), tool_ms: rel(T.toolAt), tool: T.tool || null,
+      sound_ms: rel(T.soundAt), calling_ms: rel(T.callingAt), tool_ms: rel(T.toolAt), tool: T.tool || null,
       speech_ms: rel(T.speechAt), speech_kind: T.speechAt ? (T.tools > T.toolsAtSpeech ? 'narration' : 'answer') : null, answer_ms: rel(T.answerAt),
       tools: T.tools, steps: T.steps, tokens: T.tokens, end_ms: more.lost ? null : now - T.t0,
       screen: T.screen || undefined, screen_steps: T.screen ? screenSteps(STEPS, T.t0, now) : undefined,
@@ -184,11 +182,6 @@ module.exports = function timing(J) {
     waiting.push(T);
   });
   on('recalled', (pages) => { if (last && !last.requestAt) last.recalled = (last.recalled || 0) + new Set(pages).size; });
-  on('front:said', (m) => {
-    const T = last;
-    if (!T || T.written || Date.now() - T.composeAt > FRONT_MS || T.front) return;
-    if (m && m.said) { T.front = Date.now(); T.frontEarly = !!m.early; T.frontWhy = ''; } else T.frontWhy = String((m && m.why) || 'none').slice(0, 20);
-  });
   // the second lane (mind/lane.js): counted on the turn that was open while he asked, never a line of its own
   on('lane:answered', (m) => { const T = current(); if (T) { T.lane = (T.lane || 0) + 1; T.laneMs = Number.isFinite(m && m.ms) ? Math.round(m.ms) : null; } });
   on('lane:deferred', () => { const T = current(); if (T) T.laneDeferred = (T.laneDeferred || 0) + 1; });
@@ -230,12 +223,13 @@ module.exports = function timing(J) {
       stray = false;
       return;
     }
-    if (ev.k !== 'tool' && ev.k !== 'text' && ev.k !== 'usage') return;
+    if (ev.k !== 'calling' && ev.k !== 'tool' && ev.k !== 'text' && ev.k !== 'usage') return;
     // (the first request of a session is not always confirmed: its work is its own, unless a turn nobody asked for is open)
     if (!order.length) { if (waiting.length && !stray) order.push(waiting.shift()); else { stray = true; return; } }
     const T = current();
     if (!T) return;
     if (ev.k === 'usage') { T.steps++; if (Number.isFinite(ev.tokens)) T.tokens = ev.tokens; return; }
+    if ((ev.k === 'calling' || ev.k === 'tool') && !T.callingAt) T.callingAt = now;
     if (ev.k === 'tool') { T.tools++; if (isScreen(ev)) T.screen = (T.screen || 0) + 1; if (isLook(ev)) T.looked = (T.looked || 0) + 1; if (!T.toolAt) { T.toolAt = now; T.tool = String(ev.name || '').slice(0, 60); } T.answerAt = 0; }
   });
   on('addressed', (m) => { const T = current(); if (T && m && m.barge) T.cut = true; });

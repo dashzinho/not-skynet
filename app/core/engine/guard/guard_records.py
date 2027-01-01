@@ -26,8 +26,8 @@ import guard_wall as GW  # noqa: E402
 PENDING = r"(?<![\w-])[\w-]{1,40}-pending\.json"
 # a cheap look first: a long command is not read by the patterns unless one of these words is in it (measured
 # 19 Dec 2026: a command of a hundred thousand characters took over a minute in them)
-WORDS = ("actions.log", "send-known.json", "send-timed.json", "yes-questions.json", "outside.json", "gateway.json", "gate.json", "vscode-opened.json", "-pending.json", "/raw/", "whatsapp-")
-NAMES = r"actions\.log|send-known\.json|send-timed\.json|yes-questions\.json|outside\.json|gateway\.json|(?:live/)?gate\.json|vscode-opened\.json(?:\.new)?|whatsapp-(?:rules|self|standing)\.json|" + PENDING + r"|/raw/\d{4}-\d\d-\d\d\.jsonl"
+WORDS = ("actions.log", "send-known.json", "send-timed.json", "yes-questions.json", "outside.json", "held.json", "gateway.json", "gate.json", "vscode-opened.json", "-pending.json", "/raw/", "whatsapp-", "connections")
+NAMES = r"connections(?:-seen)?\.json|actions\.log|send-known\.json|send-timed\.json|yes-questions\.json|outside\.json|held\.json|gateway\.json|(?:live/)?gate\.json|vscode-opened\.json(?:\.new)?|whatsapp-(?:rules|self|standing)\.json|" + PENDING + r"|/raw/\d{4}-\d\d-\d\d\.jsonl"
 _N = f"(?:{NAMES})"
 # (a home folder with a space in its name stands in quotes, or with the space escaped)
 _PATH = r"(?:\"[^\"\n]{0,300}|'[^'\n]{0,300}|\"?(?:[^\s\"'|;&<>]|[/`] ){0,300})" + _N

@@ -28,10 +28,10 @@ console.log(JSON.stringify(out));
 """
 
 DISPLAY = r"""
-const ROOT = process.argv[1], routes = {}, asked = [];
+const ROOT = process.argv[1], routes = {}, asked = [], on = {};
 let brain = [];
 const base = { G: require(ROOT + '/app/features/screen/glance.js'), L: require(ROOT + '/app/features/voice/phrasing.js'), settings: { stage: false, popups: true }, say: () => true,
-  P: { DISPLAY: process.argv[2], person: () => ({ he: 'he', his: 'his', s: 's', He: 'He' }) }, s: { turnOpen: false, turnOpenAt: 0 }, log: () => {}, on: () => {}, emit: () => {}, send: () => {}, sendTo: () => {},
+  P: { DISPLAY: process.argv[2], person: () => ({ he: 'he', his: 'his', s: 's', He: 'He' }) }, s: { turnOpen: false, turnOpenAt: 0 }, log: () => {}, on: (e, f) => { const was = on[e]; on[e] = (x) => { if (was) was(x); f(x); }; }, emit: () => {}, send: () => {}, sendTo: () => {},
   hasRole: () => false, hasMain: () => false, fullScreenNow: () => false, isSpeaking: () => false, speechEndedAt: () => 0, lastSayAt: () => 0, route: (p, f) => { routes[p] = f; }, onMessage: () => {}, clients: [], openMain: () => {},
   healer: { incident: () => {} }, brain: null, helpers: null, workers: null, tray: null, contextLine: () => '', stage: { shown: () => false, up: () => false },
   skynet: { state: () => ({ pages: brain }), closePage: () => { if (!brain.length) return false; asked.push('pageoff'); return true; } } };
@@ -41,7 +41,13 @@ const close = () => { let said = ''; routes['/dcmd']({}, { writeHead: () => ({ e
 const out = { none: close(), up: [J.pageUp()] };
 brain = ['Boats']; out.brain = [close(), asked.length];
 J.showNow('page-1.html', '<h1>Report</h1><p>text</p>');
-setTimeout(() => { out.up.push(J.pageUp()); out.both = [close(), asked.length]; console.log(JSON.stringify(out)); process.exit(0); }, 700);
+setTimeout(() => { out.up.push(J.pageUp()); out.both = [close(), asked.length];
+  // somebody is heard: the page of an answer goes, any other stays, and one they ask for while the company is there stays too
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let here = false; J.companyHere = () => here;
+  (async () => { out.company = []; for (const f of ['answer.html', 'page-2.html']) { here = false; J.showNow(f, `<h1>The ${f} lamps</h1><p>text</p>`); await wait(700); const up = J.pageUp(); here = true; await wait(700); out.company.push([up, J.pageUp()]); }
+    close(); on.request({}); J.showNow('answer.html', '<h1>The kites</h1><p>text</p>'); await wait(1000); out.company.push(J.pageUp());
+    // ...but one they asked for before is not put up in front of them
+    close(); here = false; await wait(400); on.request({}); await wait(50); here = true; await wait(400); J.showNow('answer.html', '<h1>The lamps</h1><p>text</p>'); await wait(1000); out.company.push(J.pageUp()); console.log(JSON.stringify(out)); process.exit(0); })(); }, 700);
 """
 
 
@@ -56,6 +62,7 @@ def run(check):
     check("a page of his that is up is known to be up (what is ready asks before it takes its place)", o["up"] == [False, True], str(o["up"]))
     check("...with only a page of the brain open it is that one that closes", o["brain"] == ["done", 1], str(o))
     check("...with one of his own as well, his closes, and what stays open is said", "Still open" in o["both"][0] and "Boats" in o["both"][0] and o["both"][1] == 1, str(o))
+    check("the page of an answer closes when somebody else is heard; another page stays, and so does what they ask for after that, not what they had asked for before", o["company"] == [[True, False], [True, True], True, False], str(o["company"]))
     r = subprocess.run(["node", "-e", JS], capture_output=True, text=True, cwd=ROOT, encoding="utf-8", timeout=60)
     try:
         o = json.loads(r.stdout.strip().splitlines()[-1])

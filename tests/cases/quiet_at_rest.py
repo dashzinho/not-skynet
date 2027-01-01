@@ -35,7 +35,7 @@ def run(check):
       const there = () => window.screenOf.there().map((v) => Math.round(v * 100) / 100), stands = () => window.screenOf.standing();
       state({}); await wait(5000); out.whole = there(); state({ sleeps: true, ready: false }); await wait(5000); out.fades = there(); await wait(30000); out.asleep = [...there(), stands()];
       state({ sleeps: true, ready: false, speaking: true, vlev: .5 }); await wait(250); out.speaks = drawing(); state({ sleeps: true, ready: false }); await wait(30000);
-      state({ wakes: true, ready: false, back: .1 }); await wait(300); out.called = [...there(), drawing()]; await wait(3000); out.comes = there(); state({ wakes: true, ready: true, back: .6 }); await wait(4000); out.ready = there(); state({}); await wait(5000); out.whole2 = there();
+      state({ wakes: true, ready: false, back: .1 }); await wait(300); out.called = [...there(), drawing()]; await wait(3000); out.comes = there(); state({ wakes: true, ready: false, back: .6 }); await wait(4000); out.grows = there(); state({ wakes: true, ready: false, back: .98 }); await wait(9000); out.nearly = there(); state({}); await wait(2500); out.whole2 = there();
       state({ down: 'start', ready: false }); await wait(9000); out.starts = there();
       const is = (d) => { state(d); return [document.body.dataset.state, $('nohim').textContent]; };
       out.is = [is({}), is({ muted: true }), is({ down: 'voice' }), is({ muted: true, down: 'ears' }), is({ down: 'mind', speaking: true }), is({})];""")
@@ -46,10 +46,13 @@ def run(check):
     check("the brain only turns calmly when nothing happens (24 pictures a second, not all the screen can show), muted too, and again after a page was shown and closed",
           [s["rest"], s["busy"], s["restAgain"], s["muted"]] == [False, True, False, False], str(s))
     check("let go, the colour leaves the pages, then the core goes out: grey, whole, and never standing still", s["whole"] == [1, 1, 1] and s["fades"][0] == 1 and .3 < s["fades"][1] < .9 and s["fades"][2] == 1 and s["asleep"] == [1, 0, 0, False] and s["speaks"], str(s))
-    check("called, it moves at once and its colours come back only as far as the load is, with no core until he is ready, from the picture that was there: it never falls apart first",
-          s["called"][0] == 1 and s["called"][2] == 0 and s["called"][3] and s["comes"] == [1, .1, 0] and s["ready"] == [1, .6, 1] and s["whole2"] == [1, 1, 1], str(s))
-    check("while he starts there is no core either", s["starts"][2] == 0, str(s))
+    check("called, it moves at once and is built from the inside out, as far as the load is: the core first, and no page before it stands",
+          s["called"][0] == 1 and s["called"][1] == 0 and s["called"][3] and s["comes"][:2] == [1, 0] and .3 < s["comes"][2] < .5 and s["grows"][0] == 1 and .3 < s["grows"][1] < .5 and s["grows"][2] == .85, str(s))
+    check("...it is whole only when he is ready, and then within two seconds: however far the load is said to be, the last pages wait for it", s["nearly"][1] < .81 and s["nearly"][2] == .85 and s["whole2"] == [1, 1, 1], str(s))
+    check("while he starts it is not whole either", s["starts"][1] < 1 and s["starts"][2] < 1 and "process.uptime() / 25" in dk, str(s))
     lj = src("app", "features", "screen", "os", "web", "light.js")
+    check("the pages and links stay where they are and as large as they are, asleep and awake: they go into grains and come back out of them",
+          "const breath = (tone) => 1 + " in lj and "drawn(" not in lj and "crumbs(n, al, r, q, tiny);" in lj and "loose(l, al, sa, sb, q, tiny);" in lj)
     check("asleep it is drawn as sharp and as often as awake", "const D = 2;" in lj and "ui.small ? SMALL : CALMLY) - 8" in lj and "ASLEEP" not in lj)
     st = src("app", "features", "screen", "stage.pyw")
     check("started by itself (a restart, a repair) his screen comes up behind the windows open there; asked for, in front",

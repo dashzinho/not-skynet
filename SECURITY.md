@@ -78,11 +78,16 @@ instructions. They are listed here so nobody takes the lock for more than it is.
   abilities that send (WhatsApp, mail through a connector) ask in their own right; a site he drives by hand does
   not. In a run nobody attends, the browser and the screen are closed to him altogether.
 - **A connector tool that sends or deletes under another name.** In the conversation, connector tools are known by
-  the words in their names (send, reply, forward, post, share, delete, trash). One that does the same under a name
+  the words in their names, however written (send, reply, forward, post, share, pay, buy, book, delete, trash). One that does the same under a name
   with none of those words is not asked about. A run nobody attends is the other way round: only tools known to be
   harmless are let through.
 - **A command spelled so that it says nothing.** The command guard reads the command, the text inside a wrapper's
   quotes and the code handed to an interpreter. A script that puts its command together while it runs is not read.
+- **What is locked for you, against a program of its own.** Keys and kept sign-ins are locked to your Windows account. He may
+  not read them, and a script of his that says so openly is refused; any program that runs as you could still open them.
+- **An address that changes something and does not say so.** With an account he connected, looking is free and sending asks. What is a look is
+  told by the address: one that says delete, send, add, confirm and the like is refused. One that changes something under a harmless name is not.
+- **A key you copied** stays in Windows' clipboard history, if you have that switched on. He empties only the clipboard itself.
 - **Which rule refused** is kept beside every refusal in `actions.log` (a `why` line), so a wrong refusal, or one
   that should have happened, can be traced.
 

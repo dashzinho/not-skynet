@@ -59,6 +59,13 @@ MAX_NO_WORDS = 6
 NOT_A_YES = re.compile(r"\b(?:not|n't|rather|later|forget|but|if|unless|except|first|maybe|perhaps|another time|some other time|busy|instead|only|without|remove|take out|"
                        r"what|why|how|which|who|when|where|tell me|show me|explain|details?|wrong|dangerous|risky|sure about|yeah right|hmm+|depois|d'abord|plus tard|aber|wenn|sp[aä]ter)\b", re.I)
 MAX_WORDS = 10            # a yes is short; a long sentence that opens with "ok" is him talking, not agreeing
+# "Right", "okay" and "fine" open any sentence at all: what comes behind them has to agree as well
+OPENER = re.compile(r"^\W*(?:(?:" + NAME + r"|hey|so|and|right|ok|okay|alright|all right|fine)\b[\s,.!;:-]*)*\b(?:right|ok|okay|alright|all right|fine)\b[\s,.!;:-]*(?:(?:then|so)\b[\s,.!;:-]*)?(?=\w)", re.I)
+AGREES = re.compile(r"(?:(?:" + NAME + r"|yes|yeah|yep|yup|sure|go|carry on|proceed|(?:let's |just |please )?(?:do|run|send|post|buy|delete|remove|cancel|forward|publish|push|install|uninstall|accept|share|book|order|pay)|confirm(?:ed)?|correct|absolutely|"
+                    r"(?:it|that|this)(?:'s| is) (?:ok|okay|fine|alright|all right|good|great|perfect|right|correct|a yes)|sounds|looks good|that works|works|all good|please|i (?:do|say|said|agree|approve|confirm|allow|authori[sz]e|already|just)|definitely|of course|exactly|"
+                    r"you (?:can|may|have|got|do)|you've|feel free|permission|approved|vas-y|d'accord|claro|pode|sim|oui|s[i\u00ed]|ja|vale|envia|manda|envoie)\b"
+                    r"|(?:(?:then|now|thanks|thank you|cheers|good|great|perfect|cool|ready|both|all|mate|man|sir|by me|with me|for me)\b\W*)+$)", re.I)
+TELLS = re.compile(r"^\W*(?:(?:" + NAME + r"|yes|yeah|yep|yup|sure|right|ok|okay|alright|fine|exactly|of course|definitely)\b[\s,.!;:-]*)+(?:we|he|she|they|there)(?:\b|')(?!\W+(?:can|may|should) )", re.I)
 # Permission given in so many words is a yes however it opens, and may be a full sentence (23 Nov 2026: asked five times
 # to restart Discord, he answered "Uh, you can restart Discord, by the way", "Yes, you have my approval to force close
 # Discord and launch it with debugging" and "I say yes"; none counted, and he was asked again each time).
@@ -132,6 +139,10 @@ def said_yes(text):
         return True
     if not t or "?" in t or NO.search(t) or NOT_A_YES.search(t) or re.search(r"n['’]t\b|\bcannot\b", t, re.I):
         return False
+    # ("Right, we finished eating.", "Okay, dinner's ready.", "Yeah, they left.": a word that opens any sentence, and then talk of something else)
+    opened = OPENER.match(t)
+    if opened and not AGREES.match(t[opened.end():]) or TELLS.match(t):
+        return False
     if len(t.split()) <= MAX_WORDS and YES.search(t):
         return True
     t = LEAD.sub("", t)                                         # "uh, ...", "I say yes", "Assistant, ..."
@@ -193,13 +204,17 @@ def takes_back(text):
 _NOT_IT = re.compile(r"\b(?:don['\u2019]?t|do not|never|stop|cancel)\W+(?:\w+\W+)?(?:it|that|this|them|delet\w*|remov\w*|send\w*|(?:un)?install\w*|pay\w*|buy\w*|order\w*|push\w*|publish\w*|sell\w*)\b", re.I)
 
 
-def stops(text):
+def stops(text, acts=()):
+    """acts: what the yes was to ("keep the letters" takes it back as "keep them" does)"""
+    import act
     t = PRESSED.sub("", no_need(text))
-    return bool(_NOT_IT.search(t)) or (len(t.split()) <= MAX_NO_WORDS and takes_back(t))
+    name = "|".join(re.escape(w) for a in acts for w in act._names(act._name(a)) if len(w) > 3) or "(?!)"
+    # ("them" only where that is all it says: "leave them on until ten" is about the lamps)
+    return bool(_NOT_IT.search(t) or re.search(rf"\b(?:keep|leave)\s+(?:(?:the|my|all)\s+)*(?:{name})\b|(?:^|[,.;!])\s*(?:\w+\s+)?(?:keep|leave)\s+(?:it|them|that|those|these|both)(?:\s+please)?\s*(?:$|[,.;!])", t, re.I)) or (len(t.split()) <= MAX_NO_WORDS and takes_back(t))
 
 
 # What an answer was, as the app writes it (memory/record/index.js; it takes the mark out of anything said, typed or posted).
-PRESSED = re.compile(r"^\[(yes|but|no) (\d+(?:\.\d+)?) ([0-9a-f]{16})\]\s*")
+PRESSED = re.compile(r"^\[(yes|but|no) (\d+(?:\.\d+)?) ([0-9a-f]{16})( own)?\]\s*")          # (own: in words of their own, and the mind took them for the yes)
 HOLD = 600               # a yes is good this long
 HOLD_JOB = 3600          # ...and for the steps of a whole job this long, unless they stop it
 
@@ -211,7 +226,7 @@ def mark(q):
 
 
 def _answers(raw_dir=None, state=None, since=None, now=None):
-    """[(question, "yes" | "but" | "no", when, their words)] that still stand, newest first"""
+    """[(question, "yes" | "but" | "own" | "no", when, their words)] that still stand, newest first"""
     import time
     now = now if now is not None else time.time()
     turns = user_turns_since(since if since is not None else now - HOLD_JOB - 900, raw_dir)
@@ -225,8 +240,8 @@ def _answers(raw_dir=None, state=None, since=None, now=None):
             continue
         # (a later answer to another question is no word about this one)
         later = [str(x.get("text", "")) for x in turns[i + 1:]]
-        over = any(PRESSED.match(x)[1] == "no" and PRESSED.match(x)[2] == m[2] if PRESSED.match(x) else stops(x) for x in later)
-        out.append((q, "no" if over else m[1], float(e.get("t") or 0), PRESSED.sub("", str(e.get("text", "")))))
+        over = any(PRESSED.match(x)[1] == "no" and PRESSED.match(x)[2] == m[2] if PRESSED.match(x) else stops(x, q.get("acts") or ()) for x in later)
+        out.append((q, "no" if over else "own" if m[4] else m[1], float(e.get("t") or 0), PRESSED.sub("", str(e.get("text", "")))))
     return out[::-1]
 
 
@@ -245,21 +260,46 @@ def given(key, acts, now=None, raw_dir=None, state=None):
         job = any(a.get("job") for a in asked)
         if verdict == "no" or now - when > (HOLD_JOB if job else HOLD):
             continue
+        # entries of their calendar, answered in words of their own: the mind took them for the yes, so its step goes, for what those
+        # words leave open and until they speak again
+        own, part = verdict == "own", verdict in ("but", "own")
+        if own and f" {q['at']:.3f} " not in str(user_turns_since(when - 1.5, raw_dir)[-1].get("text")).split("]")[0]:
+            continue
         if verdict == "but" and key == q["key"]:
             continue                                           # (the very step they wanted otherwise)
-        may = act.chosen(words, asked) if verdict == "but" and len(asked) > 1 else set(range(len(asked)))
+        may = set(range(len(asked)))
+        if part and all(str(x.get("target")).startswith("calendar:") for x in asked):
+            may = _left(words, asked, q.get("text"))
+        elif part and len(asked) > 1:
+            may = act.chosen(re.sub(r"(\w)['\u2019]s\b", r"\1", words), asked)                       # ("not Robin's, just the choir": his name)
         if verdict == "yes" and key == q["key"] and not (key in spent and any(map(act.once, asked))):
             return dict(q, words=words, takes=[key])
         takes = []
         for a in acts:
-            n = next((i for i, x in enumerate(asked) if i in may and act.covers(x, a) and (job or verdict == "but" or a["kind"] != "send" or a["target"].startswith("screen:")) and not (act.once(x) and (i in spent or i in takes or q["key"] in spent))), None)
+            n = next((i for i, x in enumerate(asked) if i in may and act.covers(x, a) and (a["kind"] != "delete" or x.get("to") == a.get("to")) and (job or part or a["kind"] != "send" or a["target"].startswith("screen:")) and not (act.once(x) and (i in spent or i in takes or q["key"] in spent))), None)
             if n is None:
                 break
             takes.append(n)
         else:
-            if acts and (verdict == "yes" or len(asked) > 1 or asked[0]["kind"] == "send"):
+            if acts and (verdict == "yes" or own or len(asked) > 1 or asked[0]["kind"] == "send"):
                 return dict(q, words=words, takes=takes)
     return None
+
+
+def _left(words, acts, text=""):
+    """Which of these entries of their calendar an answer in their own words leaves open to the mind's reading: read by the one that reads
+    the app's own question (judge.js, leaves). It cannot be read: none, and they are asked."""
+    import subprocess
+    import notskynet_paths as P
+    # (never the folder this runs in: what lies there may have been put there)
+    node = next((x for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(d) for x in (os.path.join(d, "node.exe"), os.path.join(d, "node")) if os.path.isfile(x)), "")
+    js = "const q = JSON.parse(require('fs').readFileSync(0, 'utf8')); console.log(JSON.stringify(require(q.judge).leaves(q.words, q.names, q.agenda, q.text) || []));"
+    q = {"judge": os.path.join(os.path.dirname(os.path.abspath(__file__)), "judge.js"), "words": words, "names": [a["target"].split("/", 1)[-1] for a in acts], "agenda": P.data("agenda.json"), "text": text or ""}
+    try:
+        r = subprocess.run([node, "-e", js], input=json.dumps(q), capture_output=True, text=True, encoding="utf-8", timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return set(json.loads(r.stdout))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return set()
 
 
 def spend(q, step="", now=None, state=None):
@@ -289,7 +329,7 @@ def refused(key, acts, now=None, state=None):
 
 
 def verdict(at, state=None):
-    """what the question asked at that time was answered: "yes", "but", "no" or '' (askctl.py wait), and their words"""
+    """what the question asked at that time was answered: "yes", "but", "own", "no" or '' (askctl.py wait), and their words"""
     return next(((v, w) for q, v, _, w in _answers(None, state) if q["at"] == at), ("", ""))
 
 
@@ -326,7 +366,7 @@ def used_up(raw_dir=None, state=None):
     import time
     last = user_turns_since(time.time() - 900, raw_dir)[-1:]
     if last:
-        _keep([{"at": float(last[0].get("t") or 0), "source": "said", "key": SAID, "acts": [], "text": str(last[0].get("text", ""))[:200], "shown": ""}, *_questions(state)], state)
+        _keep([{"at": float(last[0].get("t") or 0), "source": "said", "key": SAID, "acts": [], "text": str(last[0].get("text", ""))[:200], "shown": ""}, *_questions(state)[-29:]], state)          # (in front, as the newest question stands last; the file holds thirty)
 
 
 def asked_then_yes(about, raw_dir=None, now=None, within=180, names=(), also=None, mine=None, state=None):
@@ -388,6 +428,7 @@ CHECKS = re.compile(r"(?i)\b(?:is|was|does|did) (?:that|this|it|i) .{0,12}\b(?:r
 ORDER = re.compile(r"\b(?:send|sends|text|message|tell|write|reply|answer|whatsapp|envoie|envoyer|envoies|dis|écris|ecris|manda|mandar|envia|enviar|diz|escreve|schick|schreib|sag)\b", re.I)
 ORDER_NOT = re.compile(r"\b(?:don'?t|do not|not|never|wait|stop|cancel|should i|shall i|would you|what if|draft|prepare|show me|later|tomorrow|tonight|at \d|in the morning|"
                        r"ne\b|pas|não|nao|nicht|demain|amanhã|morgen)\b", re.I)
+PUT_OFF = r"\b(?:(?:not|nao|nicht|pas) )?(?:later|tomorrow|tonight|at \d+|in the morning|demain|amanha|morgen)\b"
 _FILL = set("the a an to of and or for that this with from have has was were are you your she her him his they them it its i me my we our be been is on in at as so "
             "just like saying says say please tell send message".split())
 
@@ -423,7 +464,9 @@ def ordered(to, text, raw_dir=None, now=None, within=240):
     rest = re.sub(r"\bdon'?t forget\b", " ", rest)
     if "?" in rest and not ORDER.search(rest):
         return False, last
-    if (NO.search(rest) or ORDER_NOT.search(rest)) and not re.search(r"(?<!not )\b(?:now|right away|maintenant|agora|jetzt)\b", rest):
+    # ("now" undoes what only put it off, never a refusal)
+    off = re.sub(PUT_OFF, " ", rest) if re.search(r"\b(?:now|right away|maintenant|agora|jetzt)\b", rest) else rest
+    if NO.search(off) or ORDER_NOT.search(off):
         return False, last
     words = [w for w in re.findall(r"[a-z0-9']+", _fold(text)) if w not in _FILL and len(w) > 2]
     if not words:
@@ -480,6 +523,7 @@ def note_ask(source, text="", what="", minutes=15, state=None, key="", acts=(), 
     was = waiting(state)
     old = _questions(state)
     if was and was.get("key") == key and was.get("text") == text and old and old[-1]["at"] == was["at"]:
+        tried_again(state)
         return was["at"]
     q = {"at": round(now, 3), "source": source, "key": key, "acts": list(acts), "text": str(text)[:1000], "shown": str(shown)[:4000]}
     # (the words of an older one, a message among them, are not kept once no yes to it can still count)
@@ -493,16 +537,259 @@ def note_ask(source, text="", what="", minutes=15, state=None, key="", acts=(), 
     return q["at"]
 
 
+def tried_again(state=None):
+    """The mind tried a step again whose question still waits: the app sees the file anew (asks.js), and puts it once more when
+    they have spoken of something else since."""
+    try:
+        os.utime(_ask_file(state))
+    except OSError:
+        pass
+
+
 def step_key(tool, cwd, step):
     """a step as its own: the tool, the folder and the whole of it, however it was spaced"""
     import hashlib
     return hashlib.sha256("\n".join((str(tool), os.path.abspath(cwd or ".").lower(), re.sub(r"\s+", " ", str(step)).strip())).encode("utf-8", "surrogatepass")).hexdigest()
 
 
+PLAIN = ("the question must say what goes, and this line hides it. Run it again as one plain command with the whole path and nothing else on the line:  "
+         "rm \"C:/whole/path/name.txt\"  ")
+
+
+def unclear(key, acts):
+    """Why a delete is not asked about as it stands, or "": its name could not be read ("Delete files?" is a question nobody
+    can answer), or there is nothing by that name (a yes was given to a folder he had guessed, and asked for again).
+    Said once in ten minutes for a step: the same step again is asked as it is."""
+    import time
+    if not acts or any(a["kind"] != "delete" for a in acts):
+        return ""
+    def gone(t):
+        # (only where the folder two above it is there: a path that is nowhere at all is not judged)
+        t = str(t)
+        up = os.path.dirname(os.path.dirname(t))
+        return os.name == "nt" and re.match(r"[a-z]:/", t) and not re.search(r"[*?\[]", t) and len(up) > 3 and os.path.isdir(up) and not os.path.lexists(t)
+    lost = [a["target"] for a in acts if a.get("target") and gone(a["target"])]
+    why = PLAIN if not any(a.get("target") for a in acts) else f"there is nothing at {lost[0]}. Look for its real name and place first. " if lost else ""
+    if not why:
+        return ""
+    path, told = os.path.join(os.path.dirname(_ask_file(None)), "unclear-steps.json"), {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            told = {k: float(v) for k, v in json.load(fh).items() if time.time() - float(v) < 600}
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    if key in told:
+        return ""
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({**told, key: time.time()}, fh)
+    except OSError:
+        return ""
+    return why
+
+
+def _when(iso, allday):
+    """a day and an hour as they are said: today at 15:00, on Wednesday at 10:00, on 12 January"""
+    t = dt.datetime.fromisoformat(iso)
+    n = (t.date() - dt.date.today()).days
+    day = {0: "today", 1: "tomorrow"}.get(n) or (f"on {t:%A}" if 1 < n < 7 else f"on {t.day} {t:%B}" + ("" if t.year == dt.date.today().year else f" {t.year}"))
+    return day if allday else f"{day} at {t:%H:%M}"
+
+
+def entry(ref, by_name=False):
+    """An entry of their calendar, out of what the app holds of it (features/presence/agenda.py): {"act", "said"} or None. By its id, and for
+    a job also by its title when only one has it. The title is the one last put at hand under that id (by the app, or by agenda.py set), not what
+    the call says of it."""
+    import act
+    import notskynet_paths as P
+    ref, events = str(ref or "").strip(), (P.read_json(P.data("agenda.json"), None) or {})
+    events = [e for e in (events.get("events") if isinstance(events, dict) else None) or [] if isinstance(e, dict) and e.get("id") and e.get("start")]
+    hit, whole = [e for e in events if e["id"] == ref], False
+    if not hit and ref:                                    # (the one behind all its days: what goes is every one of them)
+        hit = [e for e in events if str(e["id"]).startswith(ref + "_")][:1]
+        whole = bool(hit)
+    if not hit and by_name:
+        plain = lambda s: " ".join(re.findall(r"\w+", str(s).lower()))
+        hit = [e for e in events if plain(ref) and plain(e.get("title")) == plain(ref)]
+    if len(hit) != 1:
+        return None
+    e = hit[0]
+    title = act.clean(str(e.get("title") or "").replace("/", " ")) or "an entry with no title"
+    try:
+        said = f"every {title}, the whole series," if whole else f"{title} {_when(e['start'], e.get('allday'))}"
+    except ValueError:
+        return None
+    return {"act": {"kind": "delete", "target": f"calendar:{ref if whole else e['id']}/{title}"}, "said": said, "event": None if whole else e}
+
+
+_TAKES_OUT = r"\b(?:delete|remove|bin|clear|take\b.{1,60}\b(?:off|out))\b"
+_OFFERS = set("shall should i you want me to do can may just go ahead then so and now ok okay the your that this entry event one for with of on at from off out it in calendar diary agenda delete remove bin clear take too well as today tomorrow".split())
+DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
+
+
+_plain = lambda s: set(re.findall(r"[^\W_]+", re.sub(r"(\w)['\u2019]s\b", r"\1", str(s).lower())))
+_VERBS = {"delete", "remove", "bin", "clear", "take", "drop", "erase", "ditch", "scrap"}
+_head = lambda e: _plain(re.split(r"(?i)\bwith\b", str(e.get("title")))[0]) - _OFFERS      # (what the entry is, without who it is with)
+
+
+def _only_it(e, named, days):
+    """do these words of a title, and the day said with them, fit this entry and no other?"""
+    import notskynet_paths as P
+    its = lambda d: {DAYS[d.weekday()]} | {0: {"today"}, 1: {"tomorrow"}}.get((d - dt.date.today()).days, set())
+    try:
+        if not named & _head(e) or days - its(dt.datetime.fromisoformat(e["start"]).date()):
+            return False
+        return not any(x.get("id") != e["id"] and named <= _plain(x.get("title")) and not days - its(dt.datetime.fromisoformat(x["start"]).date())
+                       for x in (P.read_json(P.data("agenda.json"), None) or {}).get("events") or [])
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
+def _guest(text, e):
+    """One word of the title, then to where: "take Robin off the lunch", "drop Robin for the lunch". That is about a guest, unless the
+    title itself is put so ("Dinner at Clara's")."""
+    flat = lambda s: " ".join(re.findall(r"[^\W_]+", re.sub(r"(\w)['\u2019]s\b", r"\1", str(s).lower())))
+    word = "(?:%s)" % "|".join(map(re.escape, _plain(e.get("title")) - _OFFERS or {"(?!)"}))
+    m = re.search(rf"\b{word} (?:off|out of|from|for|on|in|at|to) (?:(?:the|that|this|my) )?{word}\b", flat(text))
+    return bool(m) and m[0] not in flat(e.get("title"))
+
+
+def _offers(asked, e):
+    """Does what he said end in an offer to take out this very entry, by its name ("Shall I take the lunch off?")? Every word of it has
+    to be about that and nothing else."""
+    last = re.split(r"(?<=[.!?])\s+", str(asked).strip())[-1]
+    title, said = _plain(e.get("title")) - _OFFERS, _plain(last)
+    named, days = said & title, said & {*DAYS, "today", "tomorrow"}
+    m = re.search(r"(?i)\b(?:i|me to)\s+(?:(?:just|also|then|now|go ahead and)\s+)*(?:delete|remove|bin|clear|take)\s+(.+)$", last)
+    if not last.endswith("?") or not m or not re.search(_TAKES_OUT, last, re.I) or said - title - _OFFERS - days:
+        return False
+    return not _plain(m[1]) & {"you", "want", "i", "me"} and not _guest(last, e) and _only_it(e, named, days)
+
+
+def offer_taken(gone):
+    """(True, his question, their words) when he has just asked, in words of his own, whether to take out this very entry, and nothing in
+    their answer refuses it, doubts it, puts it off or is about another: that is his question answered, and the mind knows how."""
+    e = gone.get("event")
+    if not e or _plain(e.get("title")) & _VERBS:               # ("yes, clear the attic" may be the doing of it)
+        return False, "", ""
+    ok, asked, words = asked_then_yes(_TAKES_OUT, also=".")
+    return bool(ok and _offers(asked, e) and _left(words, [gone["act"]])), asked, words
+
+
+# an order to take something out, as a part of a sentence of its own: what stands before the verb only asks nicely, or gives him the word
+_ORDERS = re.compile(r"(?:(?:please|just|now|then|so|ok|okay|hey|oh|uh+|um+|well|actually|yes|yeah|and|go ahead|(?:can|could|will|would) you|i(?: want|'d like| would like) you to) )*"
+                     r"(?:(?:delete|remove|erase|bin|drop|ditch|scrap|clear|get rid of) (?P<a>.+)|take (?P<b>.+) (?:off|out)(?: .*)?|take (?:off|out) (?P<c>.+))")
+_ASIDE = set("please thanks thank again entirely completely altogether away straight right for good my diary him her".split())
+
+
+def told_to(gone):
+    """(True, '', their words) when the last thing they said, in their own voice, is the order to take out this one entry: it is the yes as
+    well. By its name, or as "it" when what the two of them said just before names this entry and no other. Any word in the order that is
+    not the entry, its day or the calendar, and any doubt, condition or refusal beside it, and they are asked."""
+    import time
+    e, now = gone.get("event"), time.time()
+    turns = [x for x in _turns_since(now - 900) if float(x.get("t") or 0) <= now + 5]
+    theirs = [i for i, x in enumerate(turns) if x.get("role") == "user"]
+    if not e or not theirs or handed_over() or _plain(e.get("title")) & _VERBS:      # (as in offer_taken)
+        return False, "", ""
+    at, words = float(turns[theirs[-1]].get("t") or 0), str(turns[theirs[-1]].get("text", ""))
+    if now - at > 180 or PRESSED.match(words) or any(q["key"] == SAID and q["at"] == at for q in _questions()):
+        return False, "", words
+    t = re.sub(NAME, " ", no_need(words).lower().replace("\u2019", "'"), flags=re.I)
+    t = re.sub(r"(\b(?:can|could|will|would) you\b[^?.!]*)\?", r"\1.", t)
+    found = [m for c in re.split(r"[,.;:!]+|\b(?:and|but)\b", t) if (m := _ORDERS.fullmatch(" ".join(c.split())))]
+    if len(found) != 1 or "?" in t:
+        return False, "", words
+    what, title = _plain(found[0]["a"] or found[0]["b"] or found[0]["c"]), _plain(e.get("title")) - _OFFERS
+    named, days = what & title, what & {*DAYS, "today", "tomorrow"}
+    if what - title - _OFFERS - _ASIDE - days or _guest(t, e):
+        return False, "", words
+    if not named and what & {"it", "that", "this"}:
+        import notskynet_paths as P
+        before = _plain(" ".join(str(x.get("text", "")) for x in turns[theirs[-2] if len(theirs) > 1 else 0:theirs[-1]]))
+        others = [x for x in (P.read_json(P.data("agenda.json"), None) or {}).get("events") or [] if x.get("id") != e["id"]]
+        named = _head(e) if _head(e) <= before and not any((_head(x) - _head(e)) & before for x in others) else set()
+    return bool(_only_it(e, named, days) and _left(t, [gone["act"]], entries([gone]))), "", words
+
+
+def entries(l):
+    """the one question for entries of their calendar"""
+    import act
+    return f"Delete {act._list([x['said'] for x in l])} from your calendar?".replace(",,", ",")
+
+
 OTHER_FOR = 45           # s: a question is left alone this long before another step's takes its place
+JOINS = 5                # s: in the turn that brought it a question is not said before six (asks.js, LAST), so what else is to be deleted still joins it
+
+
+def _joined(w, key, acts, shown, text):
+    """Two deletions of one turn are one question, whichever way the mind went about them: (key, acts, shown, text) of both, or None."""
+    import time
+    both = [*(w.get("acts") or []), *acts]
+    if (w.get("source") != "guard" or w.get("helper") or time.time() - w["at"] > JOINS or len(both) > 12 or not w.get("acts") or not acts or handed_over()
+            or not all(a.get("kind") == "delete" and a.get("target") and not a.get("job") for a in both) or user_turns_since(w["at"] + 1)):
+        return None
+    dates = [a["target"].startswith("calendar:") for a in both]
+    if any(dates) and not all(dates) or text and not all(dates):
+        return None
+    found = [entry(a["target"][9:].split("/")[0]) for a in both] if all(dates) else []
+    if None in found:
+        return None
+    return f"{w['key']} {key}"[:4000], both, f"{w.get('shown') or ''}\n{shown}", entries(found) if found else ""
+
+
+class _Alone:
+    """One of them at a time: two steps of one turn are looked at side by side, and the second question wrote over the first."""
+    def __enter__(self):
+        import time
+        self.f, end = os.path.join(os.path.dirname(_ask_file(None)), "ask.lock"), time.time() + 3
+        while True:
+            try:
+                os.makedirs(os.path.dirname(self.f), exist_ok=True)
+                os.close(os.open(self.f, os.O_CREAT | os.O_EXCL))
+                return
+            except OSError:
+                if time.time() > end:                          # (left behind by one that was ended: it is ours now)
+                    return
+                time.sleep(0.03)
+
+    def __exit__(self, *_):
+        try:
+            os.remove(self.f)
+        except OSError:
+            pass
+
+
+LOOK = ("a look-up needs no yes when it is written as one. If this only looks something up: put the words in the address itself "
+        "(curl -s \"https://site/find?q=two+words\"), or read it with WebFetch, WebSearch or an ability that has it. "
+        "If it must send something, run the very same step again: then they are asked. ")
+
+
+def _first_time(key):
+    """A helper's step that sends, not tried before. The mark only decides who hears of it first: with or without it, the step
+    is not done until they say yes."""
+    f = os.path.join(os.path.dirname(_ask_file(None)), "sends-tried.json")
+    try:
+        with open(f, encoding="utf-8") as fh:
+            tried = [k for k in json.load(fh) if isinstance(k, str)]
+    except (OSError, ValueError, TypeError):
+        tried = []
+    if key in tried:
+        return False
+    try:
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump([*tried, key][-60:], fh)
+    except OSError:
+        return False
+    return True
 
 
 def decide(key, acts, shown="", helper=False, text="", what=""):
+    with _Alone():
+        return _decide(key, acts, shown, helper, text, what)
+
+
+def _decide(key, acts, shown, helper, text, what):
     """For the guards, once nothing else refuses a step that needs a yes. ("go", their words) when one covers it, spent on it;
     else ("ask" | "wait" | "no", what the model is told). It is the app that asks, never the model."""
     import time
@@ -515,17 +802,33 @@ def decide(key, acts, shown="", helper=False, text="", what=""):
         return "go", q["words"]
     if refused(key, acts):
         return "no", "They said no to this. Do not do it, do not look for another way to it, and do not ask again."
+    why = "" if text else unclear(key, acts)          # (a question that comes with its own words is asked)
+    if why:
+        return "plain", f"Not done, and not asked yet: {why}Say nothing about it."
+    # a search written with curl -G, or a price list asked by a body, looks like a sending: it was put to them as one, three
+    # times in one errand that only read. No rule can tell the two apart safely; the helper that wrote it can.
+    if helper and not text and acts and all(a.get("kind") == "out" for a in acts) and _first_time(key):
+        return "plain", f"Not done, and not asked yet: {LOOK}Say nothing about it."
     w = waiting()
-    if w and w.get("key") != key and time.time() - w["at"] < OTHER_FOR:
+    bare = lambda a: {k: v for k, v in a.items() if k != "job"}
+    within = w and w.get("key") != key and not helper and not w.get("helper") and acts and all(a["kind"] in ("delete", "uninstall") and a.get("target") and bare(a) in map(bare, w.get("acts") or []) for a in acts)
+    more = w and not within and w.get("key") != key and not helper and _joined(w, key, acts, shown, text)
+    if within:                                                 # (it is in that question already, however long ago it was put: that one is tried again)
+        tried_again()
+        key, acts, shown, text = w["key"], w["acts"], w.get("shown", ""), w["text"]
+    elif more:
+        key, acts, shown, text = more
+    elif w and w.get("key") != key and time.time() - w["at"] < OTHER_FOR:
         return "wait", ("Another question is with them and has no answer yet, so this step was not done. " + (
             "Run  askctl.py wait  and then this step again." if helper else "End your turn: you are told the answer. Then run this step again. (For several steps that need a yes, put the whole job to them at once: askctl.py job.)"))
     at = note_ask("guard", text=text, what=what, key=key, acts=acts, shown=shown, helper=helper)
     said = (waiting() or {}).get("text", "")
     if not at:
         return "no", "This needs their yes, and the question could not be put to them. Do not do it."
+    again = "do the step, in any wording," if acts and all(a.get("target") and not (a["kind"] == "delete" and a.get("to")) for a in acts) else "run that very same step again, letter for letter (their yes is to it alone),"
     return "ask", (f"Not done yet: it needs their yes, and the app is asking them now, in these words: \"{said}\" " + (
         "Run  askctl.py wait  : it tells you the answer. After a yes, run the same step again." if helper else
-        "Do not ask yourself, say nothing about it, and end your turn. You are told the answer; after a yes do the step, in any wording, and what the same job still needs."))
+        f"Do not ask yourself, say nothing about it, and end your turn. You are told the answer; after a yes {again} and what the same job still needs."))
 
 
 def waiting(state=None, now=None):

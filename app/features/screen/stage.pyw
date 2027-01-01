@@ -10,11 +10,17 @@ import notskynet_paths as P  # noqa: E402  (app/core: found through notskynet.pt
 sys.path.insert(0, os.path.join(P.SCREEN, "os"))
 import client  # noqa: E402
 import press  # noqa: E402  (beside this file)
+import sheets  # noqa: E402  (beside this file)
 from ctypes import wintypes
 
 _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "AssistantStageHost")
 if ctypes.windll.kernel32.GetLastError() == 183:          # ERROR_ALREADY_EXISTS: one stage at a time
-    sys.exit(0)
+    if "--instead" not in sys.argv:
+        sys.exit(0)
+    import stuck                                          # (it runs, and the app has not heard from it for a minute)
+    STUCK = stuck.end_others(__file__)
+else:
+    STUCK = 0
 
 u32 = ctypes.WinDLL("user32")        # a private copy: its type declarations must not change pywebview's own calls
 try:
@@ -262,6 +268,8 @@ class Stage:
 
 
 stage = Stage()
+if STUCK:
+    log("the window before this one no longer answered; replaced")
 
 
 class Api:
@@ -382,6 +390,11 @@ def watch():
         gone = 0.0
         if stage.shown and stage.box and screen() != stage.box:
             stage.place(True)
+        try:
+            if stage.shown and stage.handle():
+                sheets.mend(stage.handle(), log)
+        except OSError:
+            pass
 
 
 def start():

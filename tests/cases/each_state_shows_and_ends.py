@@ -73,7 +73,7 @@ def run(check):
     o, err = node(CUES)
     check("what he says about himself is tried", bool(o), err)
     if o:
-        check("a restart over, he says he is back once he hears, can answer and has his voice, once", (o["notYet"], o["voiceLoads"], o["back"]) == (0, 0, ["I'm back."]), str(o))
+        check("a restart over, he says he is back once he hears, can answer and has his voice, once", (o["notYet"], o["voiceLoads"], o["back"]) == (0, 0, ["I'm back. I'm fully awake."]), str(o))
         check("...in the lighter voice when his own takes too long, and not after Windows starts or while muted", o["late"] == ["I'm back."] and o["boot"] == o["muted"] == [], str(o))
         check("a game opens: once, that he stays light", len(o["game"]) == 1 and "light" in o["game"][0], str(o))
         check("...and not again when the same game is opened again; for another one it is", len(o["games"]) == 2, str(o["games"]))

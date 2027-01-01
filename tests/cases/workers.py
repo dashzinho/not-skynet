@@ -66,7 +66,7 @@ const realNow = Date.now; let shift = 0; Date.now = () => realNow() + shift;
   const r = c.W.start({ name: 'Flight comparison', brief: BRIEF, model: 'gpt; rm -rf' });
   const run = c.runs[0];
   const dir = run.env.NOTSKYNET_DISPLAY_DIR;
-  out.started = [r.ok, /Started as #1 "Flight comparison"/.test(r.line), /Do not wait for it and do not report it yourself/.test(r.line), run.wall === true, run.self === false, run.model === '',
+  out.started = [r.ok, /Started as #1 "Flight comparison"/.test(r.line), /no verdict of your own yet.*do not wait for it/.test(r.line), run.wall === true, run.self === false, run.model === '',
     JSON.stringify(run.lean) === '["Agent","PowerShell","Bash"]' && /You have no shell here/.test(run.text), run.env.NOTSKYNET_WORKER === '1', path.resolve(dir) !== path.resolve(P.DISPLAY), fs.existsSync(dir),
     /routine-fake-full\.txt$/.test(run.promptFile), /nobody is listening and nobody can answer/.test(run.text) && run.text.includes(BRIEF) && run.text.includes(P.fwd(dir)) && /notes\.md/.test(run.text) && /memory is closed/.test(run.text),
     c.W.start({ name: 'flight comparison', brief: BRIEF }).ok, c.runs.length, c.W.list()[0].pid === 4001 && !('briefFull' in c.W.list()[0])];
@@ -272,8 +272,8 @@ def run(check):
     check("the whole report of a worker goes into the record; only what is spoken of it is cut", o["whole"] == [True, True], str(o["whole"]))
     check("a page written again by someone else is no longer the worker's (it was kept from the screen for good)", o["rewritten"] == [None, "w1"], str(o["rewritten"]))
     check("a change to himself runs with its memory open, a shell and no web; a job that must run his own scripts is given a shell with its memory closed", o["self"] == [True] * 6, str(o["self"]))
-    check("they are busy when it ends: nothing is said over them, it waits in the queue and is asked about once",
-          o["busy"] == [0, ["Flight comparison"]] and o["busyOffer"] == "The flight comparison is ready. Want to go through it now?", str([o["busy"], o["busyOffer"]]))
+    check("they are busy when it ends: nothing is said over them, it waits in the queue and is told at the next pause",
+          o["busy"] == [0, ["Flight comparison"]] and o["busyOffer"] == "The morning flight is the one to take.", str([o["busy"], o["busyOffer"]]))
     check("a job that failed meanwhile is still there seven hours later, and is not offered as ready",
           o["failedOffer"] == [["Price check"], "The price check did not finish. Want to hear why?"], str(o["failedOffer"]))
     check("two work at a time on the same instructions, the third waits and starts when one ends",
@@ -313,6 +313,6 @@ def run(check):
     check("the workers are loaded, named when they ask how it is going (by voice and on the floater), and asked about by name",
           "'../../mind/workers'," in mn and "J.emit('cancelled:all')" in rq and "J.workers.say()" in hp and "J.workers.rows()" in hp and "J.workers.asks(text)" in rq and "status(?: update| report)?" in it, "")
     check("a walled run can be given his whole instructions", "if (!wall || o.full)" in pr and "o.full ? '-full'" in pr, "")
-    check("his instructions say what goes to a worker and what stays with him", "workctl.py start" in ins and "never do such a job inside an answer while they are talking to you" in ins
+    check("his instructions say what goes to a worker and what stays with him", "workctl.py start" in ins and "is handed over at once" in ins and "end your turn" in ins
           and "questions that build on each other, stay with you" in ins and "--self" in ins and "--shell" in ins and "answered from those notes" in ins, "")
     check("his tool passes the brief by file, starts nothing from a run nobody attends, and can start one again", '"file": f' in wc and "--brief-file" in wc and "NOTSKYNET_WORKER" in wc and '"again"' in wc, "")

@@ -8,11 +8,13 @@
 // the default until this one has proved itself in daily use. Trialled 23 Nov 2026: hooks, skills (the plugin),
 // connectors and the Chrome tools (--chrome) all work in this mode.
 //
-// StreamMapper turns the session's messages into the harness events the app knows (features/models/README.md), plus one more:
+// StreamMapper turns the session's messages into the harness events the app knows (features/models/README.md), plus these:
 //   { k: 'text', text, final: false, partial: true, id }   the text of a block so far, each time a sentence may be done
 //   { k: 'writing', id }                                    a block of text has its first letter: words are on their way
+//   { k: 'calling', name }                                  a tool call has begun to be written; 'tool' follows with its input
 'use strict';
 const { spawn, execFile } = require('child_process');
+const { randomUUID } = require('crypto');
 
 const usageTokens = (u) => (u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0);
 // The same step in its parts (15 Dec 2026: the meter knew one number, and what was read from the cache at a tenth of
@@ -91,7 +93,11 @@ class StreamMapper {
     if (m.type === 'stream_event' && m.event) {
       const e = m.event;
       if (e.type === 'message_start') { this.msg = (e.message && e.message.id) || `m${Date.now()}`; this.blocks = new Map(); }
-      else if (e.type === 'content_block_start') this.blocks.set(e.index, { type: (e.content_block || {}).type, text: '', at: 0 });
+      else if (e.type === 'content_block_start') {
+        const cb = e.content_block || {};
+        this.blocks.set(e.index, { type: cb.type, text: '', at: 0 });
+        if (cb.type === 'tool_use' && cb.name) out.push({ k: 'calling', name: cb.name });
+      }
       else if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta') {
         const b = this.blocks.get(e.index);
         if (b && b.type === 'text') {
@@ -206,7 +212,13 @@ class StreamMapper {
 
 class StreamSession {
   // h: { exe, args, env, cwd, log(msg), onEvent(ev), onExit(code), onOut(text), spawn? }
-  constructor(h) { this.h = h; this.p = null; this.map = new StreamMapper({ deltas: h.deltas }); this.n = 0; this.sid = null; this.busy = false; this.interrupted = 0; this.errLines = 0; this.errAt = 0; }
+  constructor(h) { this.h = h; this.p = null; this.map = new StreamMapper({ deltas: h.deltas }); this.n = 0; this.sid = null; this.busy = false; this.interrupted = 0; this.errLines = 0; this.errAt = 0;
+    // Words handed over while a turn runs are queued, and read between two steps of it or in a turn of their own. The session
+    // echoes what it reads, with the id it was sent with (only one started with the flag: the small helpers are not).
+    // Told only once an echo with an id was seen: a turn is never kept open for one that does not come.
+    // stopped: a stop came while words of theirs were still unread: they are read all the same, and that turn is ended as it
+    // begins (dropping), with no word of it told.
+    this.replays = (h.args || []).includes('--replay-user-messages'); this.echoes = false; this.lastId = ''; this.unread = false; this.stopped = false; this.dropping = false; }
   start() {
     const p = (this.h.spawn || spawn)(this.h.exe, this.h.args, { windowsHide: true, env: this.h.env, cwd: this.h.cwd });
     this.p = p; let buf = '';
@@ -233,34 +245,55 @@ class StreamSession {
   }
   _msg(m) {
     if (m.type === 'system' && m.subtype === 'init' && m.session_id && m.session_id !== this.sid) { this.sid = m.session_id; this.h.log(`stream session ${this.sid}`); }
+    // our own words, echoed as the session reads them: told only of those that were queued behind a running turn
+    if (m.type === 'user' && m.isReplay) {
+      if (m.uuid) this.echoes = true;
+      if (!this.unread || m.uuid !== this.lastId) return;
+      this.unread = false; this.busy = true;
+      if (!this.stopped) this.h.onEvent({ k: 'read' });
+      else if (!this.interrupted) { this.dropping = true; this.interrupt(); }      // (else read in the very turn that is being stopped)
+      this.stopped = false;
+      return;
+    }
+    if (this.dropping) {
+      if (m.type === 'result') { this.dropping = this.sentSince = false; this.interrupted = 0; this.busy = this.unread; this.map.reset(); }
+      return;
+    }
+    // a turn the session begins by itself (a helper's report): nothing was sent, and nobody announces it
+    if (!this.busy && this.echoes && m.type === 'stream_event' && !m.parent_tool_use_id && m.event && m.event.type === 'message_start') { this.busy = true; this.h.onEvent({ k: 'turn' }); }
     // the end of a turn he stopped, arriving after the next request was already sent: it ends nothing, and takes
-    // nothing of the new answer with it
+    // nothing of the new answer with it (what it had half written was said at the start of that one)
     if (m.type === 'result' && m.subtype === 'error_during_execution' && this.interrupted > 0) {
       this.interrupted--;
-      if (this.sentSince) { this.sentSince = false; return; }
+      if (this.sentSince) { this.sentSince = false; this.map.pending = null; this.map.failed = null; this.map.sawFinal = false; return; }
     }
     for (const ev of this.map.feed(m)) {
-      if (ev.k === 'end') this.busy = false;
+      if (ev.k === 'end') { this.busy = this.unread; if (this.unread && !this.stopped) ev.more = true; if (this.stopped) this.interrupted = 0; }      // (queued words not read by now get a turn of their own, right after)
       if (this.h.onOut && ev.k === 'text' && !ev.partial) this.h.onOut(`${ev.text.trim()}\r\n\r\n`);
       if (this.h.onOut && ev.k === 'tool') this.h.onOut(`\x1b[2m  ${ev.name}\x1b[0m\r\n`);
       this.h.onEvent(ev);
     }
   }
   alive() { return !!this.p; }
-  // what: the words, or { text, images: [{ type: 'image/jpeg', data: base64 }] } (the screen pilot's look at a window)
-  send(what) {
+  // words: what the person said themselves (mind/requests.js). The panel shows that and nothing else of the request: a note of the app's
+  // may hold a mail, their calendar or what somebody else said, before, in or behind its brackets.
+  // what: the request, or { text, images: [{ type: 'image/jpeg', data: base64 }] } (the screen pilot's look at a window)
+  send(what, words) {
     const text = what && typeof what === 'object' ? what.text : what, images = (what && what.images) || [];
     const content = images.length ? [...images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.type, data: i.data } })), { type: 'text', text: String(text) }] : String(text);
     if (!this.p) return false;
     if (this.p.stdin.destroyed || this.p.stdin.writable === false) { this.h.log('session write failed: its input is closed'); return false; }
-    try { this.p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n'); } catch (e) { this.h.log(`session write failed: ${e.message}`); return false; }
-    this.busy = true; if (this.interrupted > 0) this.sentSince = true;
-    if (this.h.onOut) this.h.onOut(`\x1b[36m> ${String(text).slice(0, 2000)}\x1b[0m\r\n`);
-    this.h.onEvent({ k: 'user', text: String(text) });     // (only once it is really handed over)
+    const queued = this.echoes && this.busy, id = randomUUID();
+    try { this.p.stdin.write(JSON.stringify({ type: 'user', ...(this.replays ? { uuid: id } : {}), message: { role: 'user', content } }) + '\n'); } catch (e) { this.h.log(`session write failed: ${e.message}`); return false; }
+    this.busy = true; this.lastId = id; this.unread = queued; this.stopped = false; if (this.interrupted > 0) this.sentSince = true;
+    if (this.h.onOut) this.h.onOut(`\x1b[36m> ${words ? String(words).slice(0, 2000) : '(a note of the app)'}\x1b[0m\r\n`);
+    this.h.onEvent({ k: 'user', text: String(text), ...(queued ? { queued: true } : {}) });     // (only once it is really handed over)
     return true;
   }
-  interrupt() {
+  // stop: they said stop, so what they had said before it and is still unread is not answered either (a cut-in ends the answer only)
+  interrupt(stop) {
     if (!this.p) return;
+    if (stop && this.unread) this.stopped = true;
     if (this.busy) { this.interrupted++; this.sentSince = false; }
     try { this.p.stdin.write(JSON.stringify({ type: 'control_request', request_id: `int-${++this.n}`, request: { subtype: 'interrupt' } }) + '\n'); } catch {}
   }
@@ -273,6 +306,6 @@ class StreamSession {
 }
 
 // the arguments that make Claude Code a streaming session (the rest are the terminal session's own)
-const STREAM_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--chrome'];
+const STREAM_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--replay-user-messages', '--chrome'];
 
 module.exports = { StreamMapper, StreamSession, STREAM_ARGS, usageTokens, usageParts, failKind, textOf };

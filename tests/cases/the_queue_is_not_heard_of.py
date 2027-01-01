@@ -37,6 +37,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   J.emit('harness', { k: 'end' });
 
   out.none = (T.hear("what's in the queue"), said.slice(-1)[0]);
+  // his question is open: nothing is put on top of it; what they put off themselves is not announced
+  J.emit('reply', { text: 'Send it? Running late, see you soon.', final: true }); out.openQ = [T.busy()]; J.emit('heard', 'yes'); ahead += 10e3; out.openQ.push(T.busy()); ahead += 120e3;
+  J.s.lastSubmit = Date.now(); J.s.lastUserText = 'Check the trains for tomorrow and tell me later.'; await call('do=add&name=Train+times&say=The+ten+past+nine+runs.'); out.waitsFor = T.list().filter((i) => /train times/i.test(i.name)).map((i) => i.offered);
+  J.s.lastUserText = "I'll finish this later."; await call('do=add&name=Kettle+steps&say=Boil+it+twice.'); J.s.lastUserText = ''; out.putOff = T.list().filter((i) => /kettle steps/i.test(i.name)).map((i) => [i.offered, i.declined]); T.list().forEach((i) => T.drop && T.drop(i.id));
   J.emit('heard', 'open the notes app');
   helpers = [{ id: 'h1', what: 'Flat search', state: 'done', lastAt: Date.now() }];
   T.page('h1', 'flats.html');
@@ -69,6 +73,8 @@ def run(check):
         check("the queue runs", False, (r.stdout + r.stderr)[-500:])
         return
     q = lambda l: [x for x in l if re.search(r"\bqueued?\b", str(x), re.I)]
+    check("nothing is put on top of a question of his that is open, until they have said something", o["openQ"][0] == "asked" and o["openQ"][1] != "asked", str(o["openQ"]))
+    check("what they put off themselves is kept for when they ask, and not announced", o["putOff"] == [[9, True]] and o["waitsFor"] == [0], str([o["putOff"], o["waitsFor"]]))
     check("asked for it by that word with nothing there, the answer does not hand the word back", o["none"] == "Nothing's waiting.", str(o["none"]))
     check("a result is offered once, by its name", len(o["offer"]) == 1 and "flat search" in o["offer"][0].lower() and not q(o["offer"]), str(o["offer"]))
     check("\"later\" is taken without the word either", not q(o["later"]), str(o["later"]))
@@ -83,4 +89,4 @@ def run(check):
     check("none of the old lines is left in the code", not [x for x in old if x in src], str([x for x in old if x in src]))
     ins = open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read()
     check("his standing instructions say the same: the word is the app's, and the offer is the app's",
-          "bring the next one up yourself" not in ins and "is in the queue. Want it now" not in ins and re.search(r"never say the word .queue", ins) is not None, "")
+          "bring the next one up yourself" not in ins and "is in the queue. Want it now" not in ins and re.search(r"[Nn]ever say the word .queue", ins) is not None, "")

@@ -1,6 +1,6 @@
 """The raw record, for the Python parts (memory/record/raw.js is the same for the app): brain/raw/YYYY-MM-DD.jsonl,
 append-only, one line per thing that happened: {"id", "at", "t", "kind", ...}. kinds: turn (role, text), feedback,
-page, event, research.
+page, event, research, unheard (text: what they cut off and never heard).
 
     import raw
     for e in raw.entries(days=2, kinds=["turn"]): ...

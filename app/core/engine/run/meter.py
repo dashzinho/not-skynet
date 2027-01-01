@@ -68,8 +68,8 @@ def cost(R):
         src = r.get("src")
         if src == "instant":
             continue
-        # (15 Dec 2026: a worker they asked for, and the two small sessions that answer them sooner, mind/front.js
-        # and mind/lane.js, are work for what they asked; any other worker is unasked, and counts in the budget as
+        # (15 Dec 2026: a worker they asked for, and the small session that answers them sooner, mind/lane.js
+        # (front: one of before 31 Dec 2026, in old rows), are work for what they asked; any other worker is unasked, and counts in the budget as
         # the app counts it: engine/run/meter.js, unaskedRow)
         theirs = src in ("asked", "front", "lane") or (src == "worker" and r.get("for") == "asked")
         name = "What you asked" if theirs else (r.get("name") or "Scheduled work") if src == "scheduled" else "Started by himself"

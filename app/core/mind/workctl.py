@@ -13,6 +13,7 @@ report it yourself. What it worked out is kept in a notes file (list shows where
                             worker reads, searches the web, looks things up with connectors and writes its pages.
     workctl.py start "Short name" --self --brief "..."    a change to your own abilities, skills or rules: its memory
                             is open, so it gets no web and no connector. Only for that.
+    ... --quiet             they want it on the screen and not read out; --first: they want it before anything else
     workctl.py list         what is at work, waiting and done today
     workctl.py again N      job N once more, from the brief that was kept (after it failed or was cut short)
     workctl.py stop N       stop job N
@@ -52,22 +53,24 @@ def main(a):
             except OSError as e:
                 print(f"The brief file could not be read: {e}")
                 return 1
-            # (a brief written for this is taken away once read; any other file named is left where it is)
-            try:
-                bf, home = os.path.realpath(opt("--brief-file")), os.path.realpath(os.path.join(P.STATE, "briefs"))
-                if os.path.dirname(bf).lower() == home.lower():
-                    os.remove(bf)
-            except OSError:
-                pass
         # (the brief can be long: it goes by file, not in the address)
         run = P.data("run"); os.makedirs(run, exist_ok=True)
         f = os.path.join(run, f"brief-{os.getpid()}-{int(time.time())}.txt")
         with open(f, "w", encoding="utf-8") as h:
             h.write(brief)
-        r = P.call_app("/work", {"do": "start", "name": name, "file": f, "long": "1" if "--long" in a else "0", "self": "1" if "--self" in a else "0", "shell": "1" if "--shell" in a else "0", "model": opt("--model")}, timeout=10)
+        r = P.call_app("/work", {"do": "start", "name": name, "file": f, "long": "1" if "--long" in a else "0", "self": "1" if "--self" in a else "0", "shell": "1" if "--shell" in a else "0", "how": "quiet" if "--quiet" in a else "first" if "--first" in a else "", "model": opt("--model")}, timeout=10)
         if r is None:
             try:
                 os.remove(f)
+            except OSError:
+                pass
+        elif not r.startswith("Not started") and opt("--brief-file"):
+            # (a brief written for this is taken away once the work has begun; any other file named is left where it is. Refused, it is
+            # still needed: a helper was sent to read it, and it was gone)
+            try:
+                bf, home = os.path.realpath(opt("--brief-file")), os.path.realpath(os.path.join(P.STATE, "briefs"))
+                if os.path.dirname(bf).lower() == home.lower():
+                    os.remove(bf)
             except OSError:
                 pass
     print(r if r is not None else "The app did not answer.")

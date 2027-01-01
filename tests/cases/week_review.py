@@ -118,7 +118,7 @@ def run(check):
     sch = src("app", "core", "engine", "run", "schedule.js")
     check("the schedule sends its requests as quiet ones, telling the mind about TELL:", "{ quiet: true }" in sch and "begins with TELL:" in sch, "")
     req = src("app", "core", "mind", "requests.js")
-    check("a quiet request says no \"working on it\" lines", "if (!opts.quiet && !opts.noWait) slowTimer" in req and "quiet: !!req.quiet" in req, "")
+    check("a quiet request says no \"working on it\" lines", "if (!opts.quiet && !opts.noWait) waitTimer" in req and "quiet: !!req.quiet" in req, "")
 
     it, err = node(INTENTS)
     if not it:
@@ -128,8 +128,8 @@ def run(check):
     check("...real \"close it\" commands still close it", it["yes"] == [True] * 15, str(it["yes"]))
 
     ls = src("app", "features", "ears", "listener.py")
-    i, j = ls.index("import re\n# Words a sentence"), ls.index("STOP_RE = re.compile")
-    ns = {}
+    i, j = ls.index("# Words a sentence"), ls.index("STOP_RE = re.compile")
+    ns = {"re": re}
     exec(ls[i:j], ns)
     tl = ns["turn_limit"]
     check("\"So in June\" and a sentence ending on \"too\" wait for him to finish; a short complete question still does not",
@@ -202,9 +202,6 @@ console.log(JSON.stringify({ totals: stackTotals(s, 3), slope: Math.round(tr.slo
     seen, err = node(TYPED)
     check("terminal output does not count as him working, only typing does (a dev server printing all day must not keep Assistant from going idle)",
           seen == [["one", 0], ["two", 0], ["three", 500000]], str(seen or err))
-    br = src("starter", "brain", "skills", "arrival-briefing", "SKILL.md")
-    check("the briefing is gathered by a background helper, so its mail and calendar never sit in the conversation; follow-ups read its notes",
-          "How to run it: in a helper" in br and "briefing-notes.md" in br and br.index("How to run it") < br.index("## Gather"), "")
     check("the health report judges echo only on stretches long enough for the canceller to adapt (four seconds)", "over >= 15 and s >= 4" in src("app", "core", "evolve", "selfreport.py"), "")
     kit2, disp = src("app", "features", "screen", "web", "kit.js"), src("app", "features", "screen", "display.js")
     fit, err = page(MISFIT)

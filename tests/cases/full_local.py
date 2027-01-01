@@ -25,7 +25,7 @@ require('./app/features/models/opencode/server').findOpencode = () => 'opencode.
 const sent = [], J = Object.assign(new EventEmitter(), { P, s: {}, log() {}, bootAt: Date.now(), send: (m) => sent.push(m), onConnect() {}, say() {}, save() {}, healer: { incident() {}, resting: () => 0 },
   require: (n) => require(path.join(P.APP, 'node_modules', n)), msg: {}, onMessage(k, f) { this.msg[k] = f; } });
 const S = J.settings = { harness: 'claude-code', 'claude-code': {}, opencode: { model: 'opencode/some-free', helperModel: 'opencode/other' }, voiceEngine: 'openai:tts-1@alloy', hearingEngine: 'server:http://127.0.0.1:8000#w',
-  frontModel: 'haiku', laneModel: 'local:tiny', lookModel: 'openrouter:a/b', pilotModel: 'local:big-cloud', pilotFallback: 'openrouter:a/b' };
+  laneModel: 'local:tiny', lookModel: 'haiku', pilotModel: 'local:big-cloud', pilotFallback: 'openrouter:a/b' };
 J.of = (n) => (S[n] = S[n] || {});
 require('./app/core/engine/plugs/models')(J);
 require('./app/core/engine/plugs/harness')(J); require('./app/features/models/fulllocal')(J);
@@ -103,7 +103,7 @@ def run(check):
     m = o["moved"]
     check("the mind moves onto the model that was chosen", o["on"] == "" and m["harness"] == "opencode" and m["opencode"] == {"model": "ollama/mine"} and "mine" in o["line"], str(m))
     check("a voice and helpers set to a service or to Claude move here; what was on this PC stays",
-          not {"voiceEngine", "frontModel", "lookModel", "pilotModel", "pilotFallback"} & set(m) and m["laneModel"] == "local:tiny" and m["hearingEngine"].startswith("server:http://127.0.0.1"), str(m))
+          not {"voiceEngine", "lookModel", "pilotModel", "pilotFallback"} & set(m) and m["laneModel"] == "local:tiny" and m["hearingEngine"].startswith("server:http://127.0.0.1"), str(m))
     check("back online: everything as it was, and an Ollama that ran before still runs", o["back"] == "" and o["same"] and o["kept"], str(o))
     check("\"back to Claude\" ends it too", o["claude"], "")
     check("another model asked for meanwhile is kept, the rest comes back", o["picked"] == ["opencode/picked", "openai:tts-1@alloy", False, "opencode"] and not o["again"], str([o["picked"], o["again"]]))

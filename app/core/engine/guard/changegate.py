@@ -27,7 +27,9 @@ KEEP = 20                       # copies kept per file
 CHANGE = (f"The product folder ({P.fwd(P.ROOT)}) is the framework, the same for everyone who installs it, and it is not yours to change: never edited in place, "
           f"nor in a copy, nor through git. What this person wants goes in their own folder, which no update touches: an ability or a skill, or a rule in "
           f"{P.fwd(os.path.join(P.BRAIN, 'rules.md'))}. What the framework itself needs, or something of yours that others could use too, goes on the list: "
-          f"PY {P.fwd(os.path.join(P.EVOLVE, 'openitems.py'))} seen KEY \"what is wrong or missing\" --evidence \"...\" --framework. Say it is on the list, never that it is done.")
+          f"PY {P.fwd(os.path.join(P.EVOLVE, 'openitems.py'))} seen KEY \"what is wrong or missing\" --evidence \"...\" --framework. Say it is on the list, never that it is done. "
+          "Was it only work on files of your own, in a line that names this folder too? Then nothing is wrong with it: make the script or the change with the Write or Edit tool, "
+          "and run it as a line of its own, by its whole path.")
 def _root_forms():
     r = os.path.abspath(P.ROOT).replace("\\", "/").rstrip("/").lower()
     forms = {r, r.replace("/", "\\")}
@@ -316,7 +318,7 @@ def own_file(path):
         return False
     low = path.replace("\\", "/").lower()
     temp = (os.environ.get("TEMP") or "").replace("\\", "/").lower()
-    return not IC.inside(path, P.STATE) and not (temp and low.startswith(temp + "/")) and "/tmp/" not in low
+    return not IC.inside(path, P.STATE) and not (temp and low.startswith(temp + "/")) and not low.startswith("/tmp/")
 
 
 def post(tool, inp, tool_use_id=""):

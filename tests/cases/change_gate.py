@@ -154,6 +154,7 @@ SHELL = {
     "{PY} {R}/app/features/reminders/remind.py add \"touch base with Sam & call the CP office\" --in 20m": False,
     "{PY} {R}/app/features/reminders/remind.py remove \"call the CP office\"": False,
     "{PY} {R}/app/features/reminders/nudge.py add \"rm 12, meet Robin\" --in 3h": False,
+    "{PY} {R}/app/features/reminders/nudge.py move \"meet Robin\" --by 30m": False, "{PY} {R}/app/features/reminders/nudge.py remove \"meet Robin\"": False,
     # ...and nothing else gets through beside them
     "{PY} {R}/app/features/presence/watch.py remove \"Harbour CP\"; rm {R}/README.md": True,
     "{PY} {R}/app/features/presence/watch.py remove \"Harbour CP\" & cp {T}/r.md {R}/README.md": True,

@@ -46,9 +46,10 @@ const out = {};
   mock.timers.tick(200e3);
   J.say('The parcel is here.', {}); mock.timers.tick(121e3);
   out.old = ask('and what is the capital of Chile');
+  J.say('The parcel is here.', {}); mock.timers.tick(31 * 60e3); out.older = ask('and of Peru');
   J.say('The parcel is here.', {}); J.say('Santiago is the capital.', { part: true });
   out.afterMind = ask('how many people live in that place');
-  J.s.thinking = true; J.say('Still on it.', {}); J.s.thinking = false;
+  J.s.thinking = true; J.say('Still on it.', { wait: true }); J.s.thinking = false;
   out.waitLine = ask('and how high is it above the sea');
   // ---- a check that keeps failing ----
   mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 22, 11, 0).getTime() });
@@ -113,12 +114,13 @@ def run(check):
     if o.get("error"):
         check("ran", False, o["error"]); return
     a = o["offer"]
-    check("what the app said by itself goes with their next words, quoted without brackets", 'had just said to them, not you: "Three subscriptions renew (this) week. Shall we look?"' in a, a)
+    check("what the app said by itself goes with their next words, quoted without brackets", 'The app itself said to them, not you, in this order: "Three subscriptions renew (this) week. Shall we look?" (just now).' in a, a)
     check("...with the offer that is let go and the one command that declines it", "PY D:/made-up/admin.py later" in a and "Review my subscriptions" in a and a.endswith("remove it"), a)
     check("...once", o["once"] == "and what is the capital of Peru", o["once"])
     check("a plain no still goes to whoever offered, and nothing to the mind", o["plainNo"] == ["", 1], str(o["plainNo"]))
-    check("not after two minutes, not once the mind has spoken, and never a wait line of a turn",
-          all("had just said" not in o[k] for k in ("old", "afterMind", "waitLine")), str([o["old"], o["afterMind"], o["waitLine"]]))
+    check("after two minutes, or once the mind has spoken, it is no longer what \"that\" is about, but he still knows he said it: asked about a reminder, he had denied it",
+          all("The parcel is here." in o[k] and "about the last of them" not in o[k] for k in ("old", "afterMind")), str([o["old"], o["afterMind"]]))
+    check("...not after half an hour, and never a wait line of a turn", all("The app itself said" not in o[k] for k in ("older", "waitLine")), str([o["older"], o["waitLine"]]))
     s = o["stopped"]
     check("a check is not run again because of a restart", o["restart"] == 1, str(o["restart"]))
     check("a check that fails is in the log with why; after three in a row it is stopped, and that is said once", s["runs"] == 3 and len(s["told"]) == 1 and "board" in s["told"][0]

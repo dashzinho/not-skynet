@@ -16,6 +16,7 @@ Pure functions, no audio: tested in tests/cases/wake_on_the_name.py.
 import re
 
 NEAR_MIN = 0.06      # a wake-word score at or above this (and under the wake bar) is checked by its words
+NEAR_ASLEEP = 0.01   # ...told to sleep: "Nova, wake up please" scored 0.02 to 0.18, ordinary sentences never between 0.01 and 0.06 (215 made-up ones)
 BLOCKS = 32          # how much is read for that check, in blocks of 80 ms: 2.6 s, about 1.3 s of it before the name
 MIN_SPEECH = 3       # speech blocks (80 ms each) the clip must hold to be worth transcribing
 GAP = 1.5            # seconds between two such checks at most once (a television must not keep the card busy)
@@ -92,6 +93,41 @@ def addressed(text, name=None, heard=None):
     return True, rest
 
 
+def after_call(text, name=None, heard=None):
+    """What they said after his name, where the recording begins with it (ears/listener.py, record: they said both in one breath). The name is known to
+    be there, so it is looked for among the first words, whatever was heard before it, and a "hey" with a name written wrong is taken off too."""
+    t = str(text or "")
+    m = (re.match(r"^\W*(?:[^\s.!?]+[\s.!?]+){0,5}?" + pattern(name or current(), heard_here() if heard is None else heard) + r"(?![^\W_])(.*)$", t, re.I | re.S)
+         or re.match(r"^\W*(?:hey|hay)[\s,]+[^\W\d_]+[,.!?](.*)$", t, re.I | re.S))
+    rest = re.sub(r"^[\s,.!?:;-]+", "", m.group(1)) if m else ""
+    return rest if re.search(r"[^\W_]", rest) else t
+
+
+def called(text, name=None, heard=None):
+    """His name set off from the rest wherever it stands ("That wasn't for you, Nova. ..."), or, for a recogniser seldom writes the comma, the
+    last word of a sentence that was whole without it ("There's somebody here now Nova"). Where it may be what the verb is about ("I built
+    Nova") it is not to him. For the open conversation, where the voice is known to be theirs; it wakes nobody."""
+    who, day = pattern(name or current(), heard_here() if heard is None else heard), DAY.fullmatch(name or current())
+    for s in re.split(r"(?<=[.!?])\s+", str(text or "")):
+        if re.search(r"\byou\s+" + who + r"\s*(?:[,.!?;:]|$)|[,;:]\s*" + who + r"\s*[,;:]", s, re.I):
+            return True
+        m = re.match(r"(.*[^\W_])(\W+)" + who + r"\W*$", s, re.I | re.S)
+        if m and not OUR.search(m[1]) and (re.search(r"[,;:]", m[2]) or not day and not OF_HIM.search(m[1]) and (WHOLE.search(m[1]) or IS_SO.search(m[1]))):
+            return True
+    return False
+
+
+# (a name that is a day of the week too, "the ferry goes Friday", needs the comma)
+DAY = re.compile(r"(?:mon|tues|wednes|thurs|fri|satur|sun)day", re.I)
+OUR = re.compile(r"\b(?:my|our|the|his|her|their|an?|new|called|named)\s+(?:\w+\s+){0,2}(?:assistant|helper|computer|robot|ai|app|program|gadget|butler)$", re.I)
+# a sentence that is whole before his name: it ends in a word nothing can follow as its object, or says how something is ("the kites are in the hall")
+WHOLE = re.compile(r"(?:\b(?:it|this|that|me|them|us|one|ones|here|there|now|then|again|back|home|too|already|yet|today|tonight|tomorrow|please|thanks|thank you|(?:good )?(?:night|morning|evening)|(?:go|carry|come|hold|hang) on))$", re.I)
+IS_SO = re.compile(r"(?:\b(?:is|are|am|was|were)|\w['\u2019](?:s|m|re))\s+(?:\S+\s+)*\S+$", re.I)
+# ...unless what stands right before his name leads on to it: "it was all Nova", "I named it Nova", "we're proud of Nova", "I'm fixing Nova", "he's broken Nova"
+OF_HIM = re.compile(r"(?:\b(?:to|with|about|for|from|of|by|at|like|than|as|without|behind|against|versus|the|a|an|my|our|your|his|her|their|another|is|was|be|been|are|were|and|or|but|if|because|who|"
+                    r"just|only|all|not|probably|maybe|still|really|always|called|named)|\w+ing(?: on)?|(?:call|nam)\w* (?:it|this|that|him|her|them)|, that|['\u2019]s (?:\w+ed|\w+en|met|got|made|built|left|lost|had))$", re.I)
+
+
 # 30 Dec 2026: told to go to sleep, he woke at his name, said to someone or about him. Asleep, it takes "wake up" with the name. It is
 # heard by the small model, in any accent, so what only sounds like it counts too: the name beside it, and the wake word's own score
 # before anything is transcribed at all, are what keep the rest out. And the name twice, with nothing else: whoever says that is calling.
@@ -115,7 +151,9 @@ def rouses(text, scored=False, name=None, heard=None):
     else, ('', '') otherwise. They must begin a sentence ("when I wake up, Nova ..." is about them). scored: the wake word
     itself was heard, not only something near it; a "wake up" is then enough where the model could not write the name."""
     who = pattern(name or current(), heard_here() if heard is None else heard) + r"(?![^\W_])"
-    call = BEFORE + r"(?:" + UP + r"(?:[\s,]+(?:now|please|again|from|for|you|my|the|in|on|a|to)){0,2}[\s,]*" + who + r"(?!\s+(?:is|was|sounds|means)\s+(?:an?|not|what|how|just|so|too|such)\b)|(?:" + who + r"[\s,]*)+(?:(?:please|now|can you|could you|you can|time to)[\s,]+)?" + UP + r"(?!\s+words?\b))"
+    # ("hey" is written "They" by the small model: only with "wake up" and the name, and nothing more. "They wake up Nova at seven" is about them)
+    hey = r"(?:they|the|day|hate|eight|ay|aye)[\s,.!]+(?=(?:wake[\s\-]?up\W+" + who + r"|" + who + r"\W+wake[\s\-]?up)(?:\W+(?:please|now))?\W*$)"
+    call = r"(?:" + hey + r"|" + BEFORE + r")(?:" + UP + r"(?:[\s,]+(?:now|please|again|from|for|you|my|the|in|on|a|to)){0,2}[\s,]*" + who + r"(?!\s+(?:is|was|sounds|means)\s+(?:an?|not|what|how|just|so|too|such)\b)|(?:" + who + r"[\s,]*)+(?:(?:please|now|can you|could you|you can|time to)[\s,]+)?" + UP + r"(?!\s+words?\b))"
     names, parts = 0, [re.sub(r"^\W+", "", t) for t in re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", str(text or "")).strip())]
     for i, t in enumerate(parts):
         m = re.match(call, t, re.I)
@@ -130,6 +168,6 @@ def rouses(text, scored=False, name=None, heard=None):
     return ("up", "") if names > 1 else ("name", "") if names == 1 else ("", "")
 
 
-def near_miss(score, bar):
+def near_miss(score, bar, asleep=False):
     """Is this wake-word score worth checking by its words?"""
-    return NEAR_MIN <= score < bar
+    return (NEAR_ASLEEP if asleep else NEAR_MIN) <= score < bar

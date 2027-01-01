@@ -138,6 +138,8 @@ class Browser:
 
     def _alive(self, port):
         try:
+            # (Windows knocks on a closed door of its own for the whole time it is given: an open one answers at once)
+            socket.create_connection(("127.0.0.1", port), 0.3).close()
             v = _http(port, "/json/version", timeout=1.5)
             return isinstance(v, dict) and "Browser" in v             # a browser answering, not some other local server
         except Exception:

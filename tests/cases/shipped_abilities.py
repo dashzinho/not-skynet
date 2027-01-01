@@ -95,9 +95,9 @@ print(json.dumps(out))
 HOURS = [f"2026-12-23T{h:02d}:00" for h in range(24)]
 WEATHER = [["geocoding-api", {"results": [{"name": "Tromso", "country": "Norway", "latitude": 69.6, "longitude": 18.9, "timezone": "Europe/Oslo"}]}],
            ["api.open-meteo.com", {"current": {"time": "2026-12-23T11:45", "temperature_2m": -3.6, "apparent_temperature": -8.2, "precipitation": 0, "weather_code": 71, "wind_speed_10m": 12},
-                                   "hourly": {"time": HOURS, "temperature_2m": [-4] * 24, "precipitation_probability": [20] * 24},
+                                   "hourly": {"time": HOURS, "temperature_2m": [-4] * 24, "precipitation_probability": [20] * 24, "wind_gusts_10m": [30] * 14 + [51.6] + [20] * 9},
                                    "daily": {"time": ["2026-12-23", "2026-12-24"], "weather_code": [71, 3], "temperature_2m_max": [-1, 0], "temperature_2m_min": [-6, -5],
-                                             "precipitation_probability_max": [80, 10], "precipitation_sum": [2, 0]}}]]
+                                             "precipitation_probability_max": [80, 10], "precipitation_sum": [2, 0], "wind_speed_10m_max": [31.4, 8], "wind_gusts_10m_max": [52, 17]}}]]
 
 
 def at(hm):
@@ -150,8 +150,9 @@ def weather_and_trains(check, home):
     check("weather: with one it does", ready == '["weather"]', ready[-200:])
     code, out, asked = tool(home, WEATHER, w, "--days", "2", "--page", "../../out.html")
     lines = out.splitlines()
-    check("weather: a line to speak, the days after it, for the city of the profile", code == 0 and lines[0] == "-4° and light snow in Tromso, feels like -8°."
-          and lines[1].startswith("Today: light snow, -6 to -1°, rain 80%; Tomorrow: overcast"), out[-400:])
+    check("weather: a line to speak, the days after it, for the city of the profile", code == 0 and lines[0] == "-4° and light snow in Tromso, feels like -8°, wind 12 km/h."
+          and lines[1].startswith("Today: light snow, -6 to -1°, rain 80%, wind up to 31 km/h, gusts 52; Tomorrow: overcast")
+          and "morning -4 to -4°, rain 20%, gusts 30 km/h, afternoon -4 to -4°, rain 20%, gusts 52 km/h, evening" in lines[2], out[-400:])
     page = shown("out.html")
     check("weather: its card is written into the pages' folder whatever name it is given, and credits where the data comes from",
           os.path.isfile(page) and "Weather data by Open-Meteo.com" in open(page, encoding="utf-8").read(), str(os.path.isfile(page)))

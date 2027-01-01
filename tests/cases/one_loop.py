@@ -31,7 +31,7 @@ def run(check):
     heals = [{"t": at(3).timestamp(), "part": "stage", "why": "it used 42% of a core", "action": "reported for the nightly review", "repair": False},
              {"t": at(30).timestamp(), "part": "ear", "why": "old", "action": "reported for the nightly review", "repair": False},
              {"t": at(3).timestamp(), "part": "schedule", "why": "missed", "action": "said so", "repair": False}]
-    log += [(at(8 - i), f"nudge: Heads up. Boat {i} in {9 - i} minutes.") for i in range(3)]      # (deadlines they set themselves)
+    log += [(at(8 - i), f"nudge: Heads up. In {9 - i} minutes: Boat {i}.") for i in range(3)]      # (deadlines they set themselves)
     p = F.faults(sorted(log), heals, [], since)
     check("the same thing told them unasked three times in a day is on the list, twice is not, nor the goals of a match",
           [x for x in p if x.startswith("told")] == ["told them 3 times on 2026-12-22, unasked: The boat leaves in # hours."], str(p))

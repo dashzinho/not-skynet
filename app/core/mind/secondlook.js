@@ -1,25 +1,25 @@
-// A second look at a long job before it is called done.
+// A second look at a mission before it is called done.
 //
 // 21 Dec 2026. A mission was closed by whoever worked on it, with a sentence of their own ("found three flights");
-// a worker's last message was its report, as written. Nothing held either against what had been asked: a job asked
-// for three things that came back with two was announced as done, in the same voice as one that did all of it.
-// "It might be a cool idea for long tasks."
+// nothing held it against what had been asked: a job asked for three things that came back with two was announced as
+// done, in the same voice as one that did all of it.
+// (The reports of workers were judged here too, once: it made each of them seconds late, and what it added changed
+// nothing they would do.)
 //
 // What it is: one question to a small model that did none of the work. It is given what was asked, the plan with
 // what each step returned, what was noted on the way, and the result; it answers whether the record shows each thing
 // asked for, and if not, which. It has no tool: it reads the record, it does not do the work again, so a step that
 // claims something it never did is only caught when the record is thin. And it can be wrong, so nothing it says ends
-// or undoes anything: a mission is held back once and closes the second time whatever it says; a worker's report is
-// told as it was, with one sentence added.
+// or undoes anything: a mission is held back once and closes the second time whatever it says.
 //
-// What it reads may have come from the web (a worker's report and notes). It has no tool to be talked into using,
+// What it reads may have come from the web (what a step returned). It has no tool to be talked into using,
 // and its answer is taken only in its own shape (MET, or GAPS and up to three short lines): anything else is no
 // verdict at all. What it wrote is made inert before it stands in a note to the conversation (mind/side.js).
 //
 // It runs on the small model of the harness in use, or on the one named in "lookModel" (the part "look" of the one
 // table, engine/plugs/catalogue.json); "secondLook": false in the settings turns it off. A small session started when one is
 // needed and ended two minutes after the last, afresh for every question: one job's record is never in the next one's.
-// Offers J.secondlook = { on(), judge(o), words(missing) } and the route /look (mind/mission.py finish).
+// Offers J.secondlook = { on(), judge(o) } and the route /look (mind/mission.py finish).
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -83,8 +83,6 @@ function read(text) {
   }
   return missing.length ? { verdict: 'gaps', missing: missing.slice(0, MAX.lines) } : { verdict: '', missing: [] };
 }
-// the gaps as one clause to say or write: "a; b; c"
-const words = (missing) => (missing || []).map((m) => m.replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase())).join('; ');
 
 class Look extends MiniSession {
   constructor(h) { super({ ...h, name: 'second look', model: h.model || 'haiku', system: SYSTEM, renewAfter: 1e9, restRetryMs: OFF_RETRY_MS }); }
@@ -144,6 +142,6 @@ module.exports = function secondlook(J) {
       .then(answer, () => answer({ verdict: '', missing: [], why: 'error' }));
   });
 
-  J.secondlook = { on, judge, words };
+  J.secondlook = { on, judge };
 };
-Object.assign(module.exports, { compose, read, words, SYSTEM, LIMIT_MS });
+Object.assign(module.exports, { Look, compose, read, SYSTEM, LIMIT_MS });

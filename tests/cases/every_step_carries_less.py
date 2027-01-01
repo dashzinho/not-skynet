@@ -53,7 +53,7 @@ def run(check):
         if m.get("skill"):
             skills.add(m.get("skillName") or m["name"])
     named = set(re.findall(r"(?:your|the) ([a-z]+(?:-[a-z]+)+|goals) skill", ins))
-    check("every skill the instructions name exists", len(named) >= 8 and named <= skills, str(sorted(named - skills)))
+    check("every skill the instructions name exists", len(named) >= 7 and named <= skills, str(sorted(named - skills)))
     # the one-line triggers: each names the tool or skill that holds the how-to, and that place holds it
     line = lambda first: next((l for l in ins.split("\r\n") if l.startswith(first)), "")
     moved = [
@@ -109,10 +109,10 @@ def run(check):
         m = re.search(r"(?m)^description: (.+?)\r?$", open(f, encoding="utf-8", newline="").read())
         descs[os.path.basename(os.path.dirname(f))] = m.group(1) if m else ""
     long = {k: len(v.encode("utf-8")) for k, v in descs.items() if not v or len(v.encode("utf-8")) > SKILL_BUDGET}
-    check("a skill's description is its trigger, short", len(descs) >= 13 and not long, str(long))
+    check("a skill's description is its trigger, short", len(descs) >= 12 and not long, str(long))
     check("...and still says when: the names of the routines and their words",
           '"Daily round"' in descs["daily-round"] and '"Inbox watch"' in descs["inbox-watch"] and '"Message watch"' in descs["message-watch"] and "[First awakening]" in descs["first-awakening"]
-          and "good morning" in descs["arrival-briefing"] and "good night" in descs["my-evening"] and "plan my week" in descs["week-plan"] and "what could go in the framework" in descs["self-improve"], "")
+          and "good night" in descs["my-evening"] and "plan my week" in descs["week-plan"] and "what could go in the framework" in descs["self-improve"], "")
 
     # ---- the whole prompt of a fresh instance ----
     r = subprocess.run(["node", "-e", JS, ROOT], capture_output=True, text=True, encoding="utf-8", errors="replace", env=dict(os.environ, NOTSKYNET_HOME=tempfile.mkdtemp(prefix="assistant-slim-")), cwd=ROOT, timeout=120)

@@ -30,7 +30,7 @@ def run(check):
     check("\"send a message to Robin saying ...\" is the order to send it", o("Robin ☀️", PLANTS), "")
     check("...to that person only", not o("Sam", PLANTS), "")
     check("...and that message only: one Assistant worded himself is asked about", not o("Robin", "Hi Robin, could you book a table and bring the tickets before Friday?"), "")
-    record([(60, "user", "Can you send a message to Robin saying don't forget to water the plants"), (40, "assistant", "Should it go now, or tomorrow morning at nine?"), (10, "user", "Send it now, send it now.")])
+    record([(60, "user", "Can you send a message to Robin saying don't forget to water the plants"), (40, "assistant", "Should it go now, or tomorrow morning at nine?"), (10, "user", "Send it now, not tomorrow.")])
     check("\"Send it now\" after naming the person and the message is the order", o("Robin", PLANTS), "")
     record([(60, "user", "Tell Robin I'll be there at eight."), (10, "user", "Yes.")])
     check("\"Tell Robin I'll be there at eight\" sends \"I'll be there at eight\"", o("Robin", "I'll be there at eight"), "")
@@ -38,6 +38,7 @@ def run(check):
              [(20, "user", "Send a message to Robin saying don't forget to water the plants, but not now.")],
              [(20, "user", "Send Robin a message tomorrow saying don't forget to water the plants")],
              [(40, "user", "Send a message to Robin saying don't forget to water the plants"), (10, "user", "No wait, don't.")],
+             *([(40, "user", "Send a message to Robin saying don't forget to water the plants"), (10, "user", no)] for no in ("No, don't send it now.", "Wait, not right now.", "Cancel that now.")),
              [(20, "user", "Draft a message to Robin saying don't forget to water the plants")],
              [(20, "user", "Robin said don't forget to water the plants")],
              [(900, "user", "Send a message to Robin saying don't forget to water the plants")]]

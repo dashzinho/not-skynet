@@ -194,6 +194,16 @@ def local_model(chosen):
         yield ok(f"his instructions fit in the context of {model[:60]}")
 
 
+@part("connections")
+def connections():
+    """What they connected (the ability connect), by how the last look at each went: nothing is opened for it."""
+    for name, c in sorted(_json(os.path.join(P.STATE, "marks", "connections.json"), {}).items()):
+        if c.get("state") in ("signed_out", "refused", "changed"):
+            yield bad(f"the connection {name}", str(c.get("why") or "")[:160], f"ask him to connect {name} again" if c["state"] != "changed" else f"ask him to look at {name} again: its page has changed")
+        else:
+            yield ok(f"the connection {name}")
+
+
 @part("harness")
 def harness():
     chosen = str(_settings().get("harness") or "claude-code")
@@ -497,7 +507,6 @@ FIXES = [("microphone", "plug in or switch on a microphone, and allow desktop ap
          ("voice engine", "he restarts it himself within a minute; if it stays, restart him from the tray icon"),
          ("is not running", "sign in to the harness in a terminal if you never have, then start his session again: Settings, under Thinking"),
          ("proxy", "start the proxy, or restart him: he goes on without it"),
-         ("first word", "it comes back at the next start; if it goes off again, take \"frontModel\" out of self/settings/settings.json and it follows the harness"),
          ("browser", "install Microsoft Edge or Chrome: his screen, and Settings on it, are drawn by one"),
          ("display folder", "check that his data folder is yours and that the disk is not full"),
          ("own files", "ask him to repair it (\"fix your own files\")")]

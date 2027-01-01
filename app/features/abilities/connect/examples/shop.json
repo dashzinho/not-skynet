@@ -1,0 +1,13 @@
+{
+  "about": "Made up: a shop or a club whose pages have plain HTML. Shows: rows by CSS, one field from a link, no date (then a thing is new when it was first seen).",
+  "way": "browser",
+  "at": "https://lamps.example.com/account/",
+  "called": "the lamp shop",
+  "catchup": true,
+  "pages": { "new": "orders", "find": "orders?q={words}", "open": "orders/{id}" },
+  "rows": {
+    "each": "ul.orders > li",
+    "none": "p.no-orders",
+    "fields": { "id": "@data-order", "subject": "h3", "snippet": ".status" }
+  }
+}

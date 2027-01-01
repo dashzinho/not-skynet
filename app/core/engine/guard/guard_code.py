@@ -66,6 +66,15 @@ def bodies(cmd, trusted=()):
     return out
 
 
+LOCKED = re.compile(r"CryptUnprotect|NOTSKYNET_CONNECT_TRIAL|(?:run_path|exec|compile|spec_from_file_location)\b[^\n]{0,200}\bconnect\.py|\bbrain\.locked\b|\bsources\.locked\b|\bfrom\s+[\w.]*(?:brain|sources)\s+import\s[^\n;]*\blocked\b|(?:not-skynet-brain|BRAIN_SETS|learning)[^\n]{0,80}[\\/\"', ]+locked\b", re.I)
+
+
+def opens_locked(cmd, trusted=()):
+    """Does it go to what is kept for the person: their keys by the name of that file, a browser that is at
+    work with a sign-in of theirs, or the locked part from a script of his own?"""
+    return bool(re.search(r"(?<![\w-])keys\.json\b|NOTSKYNET_CONNECT_TRIAL|\bBRAIN_SETTINGS\b[\"']?\]?\s*=|(?:127\.0\.0\.1|localhost|\[::1\]):[^\s\"']{1,12}/(?:json/(?:new|list|version|close|activate)|devtools/)|(?:run_path|exec|compile|spec_from_file_location)\b[^\n]{0,200}\bconnect\.py", cmd, re.I)) or any(LOCKED.search(code) for _, code in bodies(cmd, trusted))
+
+
 def _norm_path(p, home, temps):
     q = p.replace("\\", "/").lower()
     q = re.sub(r"^/c/", "c:/", q)

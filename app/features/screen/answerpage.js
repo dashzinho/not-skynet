@@ -3,13 +3,15 @@
 // the voice has the first lines, and the whole answer is put up by code. A small part of Markdown (headings, lists, tables,
 // bold, code, links) and nothing else: every character of the text is escaped, so it can bring no tag, script or picture of its own.
 'use strict';
+const { CAUTION } = require('../voice/phrasing');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // code first, so that nothing inside it is read as anything else
 function inline(s) {
   return String(s).split(/(`[^`\n]+`)/).map((p) => (/^`[^`]+`$/.test(p) ? `<code>${esc(p.slice(1, -1))}</code>` : esc(p)
     .replace(/\[([^\]\n]{1,200})\]\((https:\/\/[^\s()]{1,600})\)/g, '<a href="$2">$1</a>')
-    .replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, '<b>$1</b>'))).join('');
+    .replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[\s(])\*(?=[^\s*])([^*\n]*[^\s*])\*(?=$|[\s.,;:!?)])/g, '$1<i>$2</i>'))).join('');
 }
 const plain = (s) => String(s || '').replace(/\[([^\]\n]+)\]\([^)\s]*\)/g, '$1').replace(/[*`#]+/g, '').replace(/\s+/g, ' ').trim();
 
@@ -60,18 +62,29 @@ function blocks(text) {
 // Where what is said ends: at an empty line, or where a list, a heading, a table or code begins
 const LEAD = /\r?\n(?:\s*\r?\n|(?=\s{0,3}(?:#{1,4}\s|[-*+•]\s|\d+[.)]\s|\||```)))/;
 const rich = (t) => /(?:^|\n)\s{0,3}(?:[-*+•]\s|\d+[.)]\s|\|.*\||```)/.test(String(t || ''));
-// What is said of an answer whose rest goes on the screen: its first lines and its closing question. null: it is said as it
-// stands (short, and nothing in it to look at). spoken(x): the words of a part of it as they are said
-const FEW = 40, QUESTION = 30, n = (s) => s.split(/\s+/).filter(Boolean).length;
+// What is said of an answer whose rest goes on the screen: its first paragraph and its closing question. null: it is said as
+// it stands (there is nothing below it). spoken(x): the words of a part of it as they are said
+const QUESTION = 30, QUOTE = /^\s*>/, n = (s) => s.split(/\s+/).filter(Boolean).length;
+// (code is never said: a mark stands in its place, which counts as something to look at)
+const split = (text) => String(text || '').trim().replace(/```[\s\S]*?(?:```|$)/g, '\n\n```\n\n').trim().split(LEAD).filter((p) => p.trim());
+// Sentences as he would say them, and nothing in them for the eyes: no list, table, heading, quote or link, no line that is a
+// label with what belongs to it ("Table: ...", "Sources: ..."). A caution is talk, however it begins ("One catch: ...").
+const LABEL = /^\W*[^\s.!?:][^.!?:\n]{0,39}:[*_]*\s+\S/, talks = (p) => !rich(p) && !HEAD.test(p) && !QUOTE.test(p) && !/https?:\/\/|^\s*\(.*\)\s*$/.test(p) && (!LABEL.test(p) || CAUTION.test(p));
+// the parts of a text that are talk, and whether it all is: with his question the turn is theirs, and what follows it is to be seen
+const talk = (text) => split(text).filter(talks);
+const allTalk = (text) => split(text).every((p, i, l) => (talks(p) || (!i && LABEL.test(p) && !rich(p))) && (i === l.length - 1 || !/\?["'\u201d)\]]*\s*$/.test(p)));
 function lead(text, spoken) {
-  // (code is never said: a mark stands in its place, which counts as something to look at)
-  const parts = String(text || '').trim().replace(/```[\s\S]*?(?:```|$)/g, '\n\n```\n\n').trim().split(LEAD), k = parts.findIndex((p) => /[\p{L}\d]/u.test(p.replace(/\[[^\]]*\]/g, '')) && !HEAD.test(p) && !ITEM.test(p) && spoken(p));
+  const parts = split(text), k = parts.findIndex((p) => /[\p{L}\d]/u.test(p.replace(/\[[^\]]*\]/g, '')) && !HEAD.test(p) && !ITEM.test(p) && spoken(p));
   if (k < 0) return null;
-  const first = spoken(parts[k]), rest = parts.slice(k + 1).join('\n\n');
-  if (!rest.trim() || (!rich(rest) && n(spoken(text)) <= FEW)) return null;
-  const last = spoken(parts[parts.length - 1]).split(/(?<=[.!?]["')\]]?)\s+/).pop() || '';
-  // (what hands the turn back is always said, also a plain "unless you say otherwise")
-  const asks = !ITEM.test(parts[parts.length - 1]) && n(last) <= QUESTION && (/\?["')\]]?$/.test(last) || /\bunless you (?:say|tell|want)\b/i.test(last));
+  let first = spoken(parts[k]), i = k + 1;
+  // ("It is late." and, below an empty line, the answer: an opening that short is not the answer)
+  if (n(first) < 4 && parts[i] && !rich(parts[i]) && !HEAD.test(parts[i]) && !QUOTE.test(parts[i])) first = `${first} ${spoken(parts[i++])}`.trim();
+  const rest = parts.slice(i).join('\n\n');
+  if (!rest.trim()) return null;
+  const end = parts[parts.length - 1], last = spoken(end).split(/(?<=[.!?]["')\]]?)\s+/).pop() || '';
+  // (what hands the turn back is always said, also a plain "unless you say otherwise"; a question in a text he quotes, a
+  // message to be sent, is not his)
+  const asks = !ITEM.test(end) && !QUOTE.test(end) && n(last) <= QUESTION && (/\?["')\]]?$/.test(last) || /\bunless you (?:say|tell|want)\b/i.test(last));
   const out = asks && !first.endsWith(last) ? `${first} ${last}` : first;
   return !rich(rest) && out === spoken(text) ? null : out;
 }
@@ -92,4 +105,6 @@ function page(text, asked) {
 const bare = (t) => String(t || '').replace(/^\s*(\[[a-z ]{2,30}\])[ \t]*\r?\n\s*/i, '$1 ').replace(/^(?:\s{0,3}#{1,4}\s[^\n]*(?:\n\s*)+)+/, '');
 // (a table and code are never said)
 const mute = (t) => /(?:^|\n)\s{0,3}(?:\|.*\||```)/.test(String(t || ''));
-module.exports = { page, lead, rich, bare, mute, LEAD, esc };
+// The app's own pages are written anew for every answer and every report: they are never the page of one thing (mind/tray.js)
+const REPORT = 'last-report.html', ANSWER = 'answer.html', shared = (id) => id === REPORT || id === ANSWER;
+module.exports = { page, lead, talk, allTalk, rich, bare, mute, LEAD, esc, REPORT, ANSWER, shared };

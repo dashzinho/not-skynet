@@ -34,18 +34,23 @@ const TOOL_SLOW = [
   [/tradingview|^chart:|market|stock/i, ['Still pulling the market data.', 'Still checking the markets.']],
   [/drive|docs|sheets|^files:/i, ['Still going through your documents.', 'Still in your files.']],
   [/^(?:Read|Grep|Glob|LS)$/, ['Still going through the files.', 'Still digging through the files.', 'Still reading.']],
-  [/^(?:Edit|Write|MultiEdit|NotebookEdit)$/, ['Still making the changes.', 'Still editing.', 'Still writing it.']],
-  [/^(?:Agent|Task)$/, ['Still working through it.', 'Still on it, it is a big one.']],
+  [/^(?:Agent|Task)$/, ['Still working through it.']],
   [/^(?:Bash|PowerShell)$/, ['Still running that.', 'Still at it.', 'Still working on it.']],
   [/computer|screen|browser|navigate|click/i, ['Still clicking through it.', 'Still working the screen.']],
 ];
-const slowLines = (toolName) => { const hit = TOOL_SLOW.find(([re]) => re.test(named(toolName))); return hit ? hit[1] : null; };
+const FILES = /^(?:Read|Grep|Glob|LS)$/;
+// His own notes, settings and program are nobody's business: no line says that he reads them. (A name with no folder in
+// front is in the folder he works in, his own.)
+const slashed = (d) => String(d || '').replace(/\\/g, '/').replace(/^\/([a-z])(?=\/)/i, '$1:').toLowerCase().replace(/\/+$/, '');
+const OWN = () => [P.BRAIN, P.KNOWLEDGE, P.CONFIG, P.STATE, P.ROOT].filter(Boolean).map(slashed);
+const ownFile = (i) => { const f = slashed(i && (i.file_path || i.path)); return !/^(?:[a-z]:)?\//.test(f) || OWN().some((d) => f === d || f.startsWith(`${d}/`)); };
+const slowLines = (toolName, input) => { const hit = FILES.test(toolName) && ownFile(input) ? null : TOOL_SLOW.find(([re]) => re.test(named(toolName))); return hit ? hit[1] : null; };
 const allSlowLines = () => TOOL_SLOW.flatMap(([, l]) => l);
 
-// The line said when a request takes a moment and the first word (mind/front.js) had none: what he is in fact doing,
-// from the tool at work. (20 Dec 2026: it was drawn at random from a list, "Coming up.", "Good one, let me look.",
-// for 84 of 129 spoken requests that needed a tool: "most of the time they aren't really related".) A fixed set, so
-// each is made ready by the voice like any stock line; null when the tool says nothing about itself.
+// The line said as soon as a tool is known to be at work: what he is in fact doing. A fixed set, so each is made ready
+// by the voice like any stock line; null when there is nothing true and useful to say. ("Writing that down." after a
+// passing remark, "Checking your calendar." while an entry was being made, "Having a look." for his own notes were each
+// untrue.) So nothing for his own files, for helpers, or for what makes, sends or changes something.
 const START = [
   [/^(?:WebSearch|web_search)$/i, 'Searching the web.'],
   [/^(?:WebFetch|web_fetch)$/i, 'Reading that page.'],
@@ -55,30 +60,36 @@ const START = [
   [/^account:/i, 'Checking your account.'],
   [/tradingview|^chart:|market|stock/i, 'Pulling the market data.'],
   [/drive|docs|sheets|^files:/i, 'Looking in your files.'],
-  [/^(?:Read|Grep|Glob|LS)$/, 'Looking through the files.'],
-  [/^(?:Edit|MultiEdit|NotebookEdit)$/, 'Making the changes.'],
-  [/^(?:Agent|Task)$/, 'Starting on that.'],
+  [FILES, 'Having a look.'],
   [/computer|screen|browser|navigate|click/i, 'Working the screen.'],
 ];
-const SCRIPT_START = () => Object.values(TOOL_SCRIPTS).map((x) => `${x}.`);
+const CHANGES = /(?:^|[_-])(?:create|update|delete|send|respond|reply|forward|trash|label|unlabel|mark|move|copy|add|remove|edit|write|draft|cancel|order|pay|upload|publish|share)(?=[_-]|[A-Z]|$)/;
+const SILENT = new Set(['background', 'bg', 'pages', 'nudge', 'remind']);
 function startLine(name, input) {
   const n = named(name), i = input || {};
   if (!n) return null;
-  if (/^(?:Bash|PowerShell)$/.test(n)) { const m = SCRIPT.exec(String(i.command || '')); return m && TOOL_SCRIPTS[m[1]] ? `${TOOL_SCRIPTS[m[1]]}.` : null; }
-  if (n === 'Write') return /[\\/]display[\\/][^\\/]+\.html?$/i.test(i.file_path || '') ? 'Putting that on screen.' : 'Writing that down.';
+  if (/^(?:Bash|PowerShell)$/.test(n)) { const s = scriptOf(i.command); return s && !SILENT.has(s) ? `${TOOL_SCRIPTS[s]}.` : null; }
+  if (n === 'Write') return /[\\/]display[\\/][^\\/]+\.html?$/i.test(i.file_path || '') ? 'Putting that on screen.' : null;
+  if (/^(?:Edit|MultiEdit|NotebookEdit|Agent|Task|ToolSearch|Skill|SendMessage|TaskStop)$/.test(n) || (FILES.test(n) && ownFile(i)) || (/mcp__/.test(n) && CHANGES.test(n.split('__').pop()))) return null;
   const hit = START.find(([re]) => re.test(n));
   return hit ? hit[1] : null;
 }
-const allStartLines = () => [...new Set([...START.map(([, l]) => l), 'Putting that on screen.', 'Writing that down.', ...SCRIPT_START()])];
+// Has what the tool reads to do with what they asked? "What were those two mails?" is not answered with "Checking your
+// calendar.", though he looks there as well. Only where they name one of these and it is another: else the line stands.
+const ABOUT = [[/\b(?:e-?)?mails?\b|\binbox\b/i, /email/], [/\bcalendar\b|\bappointments?\b|\bmeetings?\b|\bschedule\b/i, /calendar/], [/\bweather\b|\brain|\bforecast\b/i, /weather/], [/\bnews\b|\bheadlines\b/i, /news/], [/\bmusic\b|\bsongs?\b/i, /music/]];
+const fitsAsked = (asked, name, input) => { const line = startLine(name, input) || '', named = ABOUT.filter(([w]) => w.test(asked || '')); return !named.length || !ABOUT.some(([, l]) => l.test(line)) || named.some(([, l]) => l.test(line)); };
+const allStartLines = () => [...new Set([...START.map(([, l]) => l), 'Putting that on screen.', ...Object.keys(TOOL_SCRIPTS).filter((k) => !SILENT.has(k)).map((k) => `${TOOL_SCRIPTS[k]}.`)])];
 
 // One short line for what he is doing right now, shown under the orb and in the window ("Searching the web for ...").
 // Scripts are known by file name, wherever their ability lives.
-const TOOL_SCRIPTS = { lookup: 'Searching the web', quotes: 'Getting market prices', remind: 'Setting a reminder', screen: 'Looking at your screen',
+const TOOL_SCRIPTS = { lookup: 'Searching the web', quotes: 'Getting market prices', remind: 'Sorting the reminder', screen: 'Looking at your screen',
   context: 'Checking what you are on', pcctl: 'Working the PC', spotify: 'Sorting the music', background: 'Starting a background job', bg: 'Starting a background job',
   nudge: 'Noting that down', review: 'Reviewing the week', matches: 'Getting the fixtures', football: 'Getting the fixtures', fpl: 'Checking FPL',
   budget: 'Reading your budget', ambient: 'Putting the day together', routines: 'Looking at your routines', news: 'Checking the news',
-  weather: 'Checking the weather', cartwatch: 'Comparing prices', selfreport: 'Checking how I am doing', pages: 'Working the display' };
+  weather: 'Checking the weather', cartwatch: 'Comparing prices', selfreport: 'Checking how I am doing', pages: 'Working the display', agenda: 'Checking your calendar' };
 const SCRIPT = /[\\/](\w+)\.(?:py|ps1)\b/;
+// the script a command runs, when it is one of those (agenda.py is their calendar in features/presence; core/mind has one of that name for his own plan)
+const scriptOf = (cmd) => { const c = String(cmd || ''), m = SCRIPT.exec(c); return m && Object.hasOwn(TOOL_SCRIPTS, m[1]) && (m[1] !== 'agenda' || /[\\/]presence[\\/]/.test(c)) ? m[1] : ''; };
 function statusOf(name, input) {
   name = named(name);
   const i = input || {}, base = (p) => String(p || '').split(/[\\/]/).pop();
@@ -87,8 +98,8 @@ function statusOf(name, input) {
   if (/^(?:WebFetch|web_fetch)$/i.test(name)) { try { return `Reading ${new URL(i.url).hostname.replace(/^www\./, '')}`; } catch { return 'Reading a page'; } }
   if (/^(?:Bash|PowerShell)$/.test(name)) {
     const c = String(i.command || '');
-    const m = SCRIPT.exec(c);
-    if (m && TOOL_SCRIPTS[m[1]]) { const qq = /"([^"]{2,60})"/.exec(c); return m[1] === 'lookup' && qq ? `Searching the web for “${q(qq[1])}”` : TOOL_SCRIPTS[m[1]]; }
+    const s = scriptOf(c);
+    if (s) { const qq = /"([^"]{2,60})"/.exec(c); return s === 'lookup' && qq ? `Searching the web for “${q(qq[1])}”` : TOOL_SCRIPTS[s]; }
     if (/Start-Process|\bstart\s/i.test(c)) return 'Opening it';
     if (/^\s*(?:rtk\s+)?git\b/.test(c)) return 'Working with git';
     // its own words for the step (26 Dec 2026: "I have no clue what he is doing", over "Running a command")
@@ -136,4 +147,4 @@ function toolKind(name, input) {
   return null;
 }
 
-module.exports = { statusOf, toolKind, slowLines, allSlowLines, personal, startLine, allStartLines };
+module.exports = { statusOf, toolKind, slowLines, allSlowLines, personal, startLine, allStartLines, fitsAsked };

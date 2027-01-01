@@ -20,17 +20,16 @@
 //     they are not. A job that fails or is cut short by a restart says so there too: nothing ends in silence;
 //   - what it worked out (figures, sources) is kept in a notes file, so that "and what about X" afterwards is
 //     answered from the notes and not worked out again;
-//   - two at a time, routines included; the rest wait their turn. One list on disk (work.json);
-//   - (21 Dec 2026) before its report is told, it is held against the brief by a small model that did none of the
-//     work (mind/secondlook.js). What that does not find is added to the report in one sentence, and the mind is told
-//     too. The report itself is never held back or changed: the look reads, and can be wrong.
+//   - two at a time, routines included; the rest wait their turn. One list on disk (work.json).
 // Offers J.workers: { start(o), again(id), stop(id), list(), active(), say(), rows(), asks(text), owner(page) } and
 // the route /work (mind/workctl.py).
 'use strict';
 const { asKnown } = require('../engine/settings/paths');      // (their name for the assistant, as the built-in phrases have it)
-const { lineSentences, ASKS_THEM } = require('../../features/voice/phrasing');
+const { lineSentences, ASKS_THEM, theName } = require('../../features/voice/phrasing');
+const { spokenPart } = require('../engine/settings/text'), ANSWER = require('../../features/screen/answerpage');
 const fs = require('fs');
 const path = require('path');
+const SIDE = require('./side');
 const { execFile } = require('child_process');
 
 const MAX = 2;                                   // at work at the same time, a routine beside the conversation included
@@ -60,16 +59,19 @@ function ask(name, brief, who, dir, self, shell, shown, kit) {
     + `The kit's blocks and inline SVG draw everything${kit ? ` (Read ${kit} before you write it)` : ''}, and a link to a source is an ordinary link. `
     + `Keep what you work out in ${dir}/notes.md as you go (the figures, where each came from, what you ruled out and why): questions about this job are answered from it later. `
     + (self ? 'This run is for a change to yourself: your memory is open, so you have no web and no connector here. Work from your own files. '
-      : 'Your memory is closed in this run, as in a routine: what you learn that should be kept goes in your notes and your report. '
+      : 'Your memory is closed in this run, as in a routine: what you learn that should be kept goes in your notes: you save no fact sheet and do not mention that. '
         + (shell ? '' : 'You have no shell here: you read, search the web, use your connectors to look things up, and write your pages and notes with the file tools, in this job\'s folder only. '))
     + 'Where your instructions speak of a routine\'s result (TELL:, or one plain line) and of pages only when a skill asks: for this job, what is said here takes their place. '
+    + `Hold what you find against the limits the brief gives (a budget, dates, "cheap"): say them back in ${who.his} words beside your answer, say so when it breaks one, and name a cheaper or better option you came across. When the point your choice rests on (a price, an hour, that it is free) is not confirmed, say that with the choice. `
     + `Your last message is the report ${who.he} will hear, as you would say it to ${who.him}: the verdict first, at most 45 words in two or three short sentences, no list, no table, no address or code read out. `
     + `A question to ${who.him} comes last, with its reason and its risk said right before it, also when that makes it longer. `
-    + `Everything else goes on the page, so write one whenever there is more to tell: then, on a line of its own, PAGE: and its file name. If it could not be done, say what stopped it, in a sentence.] ${brief}`;
+    + `How you worked, what you checked and where you kept your notes or files are not part of it. Everything else goes on the page, so write one whenever there is more to tell: then, on a line of its own, PAGE: and its file name. If it could not be done, say what stopped it, in a sentence.] ${brief}`;
 }
 // A report too long to be said: its beginning. One that asks them something keeps its question too, with what stands
 // right before it (its reason and its risk): then the cut falls in the middle.
 function shorter(said) {
+  said = spokenPart(said, true) || said;      // (a table is for the page: its rows were joined into a sentence and read out)
+  if (said.length <= SAY_MAX) return said;
   const l = lineSentences(said), end = l.findLastIndex((s) => ASKS_THEM.test(s)), size = (a) => a.join(' ').length;
   if (end >= 0 && l[end].length <= SAY_MAX) {
     let from = end, k = 0;
@@ -111,6 +113,7 @@ module.exports = function workers(J) {
     catch { try { fs.writeFileSync(FILE, text); } catch (e) { J.log(`work: the list was not saved (${e.message})`); } }
   };
   const lower = (s) => String(s || '').replace(/^([A-Z])(?=[a-z]|\b)/, (c) => c.toLowerCase());
+  const The = (name) => theName(name).replace(/^./, (c) => c.toUpperCase());
   const mins = (ms) => { const m = Math.round(ms / 60e3); return m < 1 ? 'under a minute' : m === 1 ? 'a minute' : `${m} minutes`; };
   const sides = (h) => !!(h && typeof h.side === 'function');
   const off = () => !!(J.settings && J.settings.workers === false);
@@ -200,12 +203,13 @@ module.exports = function workers(J) {
     seq = Math.max(Number(d.seq) || 0, jobs.reduce((m, j) => Math.max(m, j.id), 0));
     const cut = [];
     for (const j of jobs) {
-      delete j.starting; delete j.looking;
+      delete j.starting; delete j.looking; delete j.gaps;
+      if (j.untold && j.untold.text) j.untold.text = SIDE.unlooked(j.untold.text);
       if (j.state === 'working') { j.why = 'cut short when I was restarted'; keepRest(j); if (j.pid) endLeftover(j.pid); }
       else if (j.state === 'waiting' && !j.briefFull) j.why = 'lost when I was restarted';
       else continue;
       j.state = 'failed'; j.ended = Date.now(); j.step = ''; delete j.pid;
-      j.untold = { text: `The ${lower(j.name)} was ${j.why}, so it is not finished. Say the word and I'll start it again.`, pages: [], failed: true };
+      j.untold = { text: `${The(j.name)} was ${j.why}, so it is not finished. Say the word and I'll start it again.`, pages: [], failed: true };
     }
     save();
     // what was to be told when the app last stopped, and was not (the app ended between the note of a result and
@@ -229,7 +233,8 @@ module.exports = function workers(J) {
     if (!o.soon) { job.untold = { text, pages: pages || [], failed: !!o.failed }; save(); }
     if (pages && pages.length && !o.soon) { const t = setTimeout(() => tell(job, text, pages, { ...o, soon: true }), 1200); if (t.unref) t.unref(); return; }
     try {
-      if (J.tray && J.tray.result) J.tray.result({ name: job.name, text, full: job.full, pages, worker: job.id, failed: !!o.failed });
+      if (J.tray && J.tray.result) J.tray.result({ name: job.name, text, full: job.full, pages, worker: job.id, failed: !!o.failed, self: !!job.self, req: job.req || 0, how: job.how || '', began: job.at, held: !!job.held, brief: String(job.brief || '').slice(0, 200),
+        more: !!job.req && jobs.some((j) => j !== job && j.req === job.req && (live(j) || j.untold)) });      // (more: another job of the same request is still to come)
       else if (J.turn && J.turn.deliver) J.turn.deliver(job.name, `TELL: ${text}`);
       delete job.untold; save();          // (the queue keeps it from here: mind/tray.js)
     } catch (e) { J.log(`work: the result of "${job.name}" was not delivered (${e.message})`); }
@@ -272,7 +277,7 @@ module.exports = function workers(J) {
     let shown = first;
     // (in use: another result is waiting with it, or it was written in the last six hours by someone else. A page
     // of that name from days ago is replaced, as a daily page is.)
-    const inUse = (f) => { try { const st = fs.statSync(path.join(J.P.DISPLAY, f)); return taken.includes(f) || (Date.now() - st.mtimeMs < 6 * 3600e3 && !(owned.get(f) && owned.get(f).id === job.id)); } catch { return false; } };
+    const inUse = (f) => { try { const st = fs.statSync(path.join(J.P.DISPLAY, f)); return taken.includes(f) || ANSWER.shared(f) || (Date.now() - st.mtimeMs < 6 * 3600e3 && !(owned.get(f) && owned.get(f).id === job.id)); } catch { return false; } };
     for (const f of [...names.filter((f) => !isPage(f)), ...html]) {
       try {
         let as = f;
@@ -311,7 +316,7 @@ module.exports = function workers(J) {
   }
   function begin(job) {
     const h = J.harness, dir = dirOf(job);
-    const fail = (why) => { job.state = 'failed'; job.ended = Date.now(); job.why = why; save(); J.log(`work failed: "${job.name}" (${why})`); if (!fresh.has(job.id)) tell(job, `The ${lower(job.name)} could not be started: ${why}.`, [], { failed: true }); };
+    const fail = (why) => { job.state = 'failed'; job.ended = Date.now(); job.why = why; save(); J.log(`work failed: "${job.name}" (${why})`); if (!fresh.has(job.id)) tell(job, `${The(job.name)} could not be started: ${why}.`, [], { failed: true }); };
     if (!can()) return fail('there are no worker sessions on this setup');
     let promptFile;
     try {
@@ -352,7 +357,7 @@ module.exports = function workers(J) {
         const got = r.started === false ? { pages: [] } : land(job, '');
         if (r.started === false) { rmdir(dir); delete job.started; }      // (it never ran: not one of the day's dozen)
         save();
-        if (!fresh.has(job.id)) tell(job, `The ${lower(job.name)} did not finish: ${job.why.replace(/[.!?]+$/, '')}.${got.pages.length ? ' What it had written so far is on its page.' : ''}`, got.pages, { failed: true });
+        if (!fresh.has(job.id)) tell(job, `${The(job.name)} did not finish: ${job.why.replace(/[.!?]+$/, '')}.${got.pages.length ? ' What it had written so far is on its page.' : ''}`, got.pages, { failed: true });
         return next();
       }
       const rep = report(r.text);
@@ -364,20 +369,9 @@ module.exports = function workers(J) {
       J.log(`work done: #${job.id} "${job.name}" in ${secs} s, ${r.calls || 0} calls, ${Math.round((r.tokens || 0) / 1000)}k tokens${Number.isFinite(r.usd) ? `, $${r.usd.toFixed(2)}` : ''}${got.pages.length ? `, pages ${got.pages.join(', ')}` : ''}`);
       save();
       if (J.found) J.found({ id: `w${job.id}`, title: job.name, text: rep.full, steps: whole && (steps.length || !r.calls || r.calls < 2) ? steps : null });      // (into the record, for the brain)
-      const said = (rep.text || `The ${lower(job.name)} is done.`), shown = got.first ? [...got.pages.filter((p) => p !== got.first), got.first] : got.pages;
-      const L = J.secondlook;
-      if (!L || !L.on()) { tell(job, said, shown); return next(); }
-      // (kept as owed while it is looked at: an app that ends in that half minute tells it at its next start)
-      job.untold = { text: said, pages: shown, failed: false }; job.looking = true; save();
+      const said = (rep.text || `${The(job.name)} is done.`), shown = got.first ? [...got.pages.filter((p) => p !== got.first), got.first] : got.pages;
+      tell(job, said, shown);
       next();
-      let notes = '';
-      try { if (job.notes) notes = fs.readFileSync(job.notes, 'utf8'); } catch {}
-      const out = (v) => {
-        delete job.looking;
-        if (v && v.verdict === 'gaps') { job.gaps = v.missing; tell(job, `${said.replace(/\s+$/, '')} A second look did not find this in it: ${L.words(v.missing)}.`, shown); }
-        else tell(job, said, shown);
-      };
-      L.judge({ what: `#${job.id} "${job.name}"`, asked: job.briefFull || job.brief, notes, result: r.text }).then(out, () => out(null));
     };
     running.set(job.id, { stop: null });
     let handle = null;
@@ -404,10 +398,10 @@ module.exports = function workers(J) {
     const same = jobs.find((j) => live(j) && j.name.toLowerCase() === name.toLowerCase());
     if (same) return { ok: false, id: same.id, line: `"${same.name}" is already ${same.state === 'working' ? 'being worked on' : 'waiting its turn'} (#${same.id}): not started twice.` };
     const model = clean(o.model).toLowerCase();
-    const job = { id: ++seq, name, brief: clean(brief).slice(0, 300), briefFull: brief.slice(0, 20000), state: 'waiting', at: Date.now(), model: MODELS.test(model) ? model : '', long: !!o.long, self: !!o.self, shell: !!o.shell };
+    const job = { id: ++seq, name, brief: clean(brief).slice(0, 300), briefFull: brief.slice(0, 20000), state: 'waiting', at: Date.now(), model: MODELS.test(model) ? model : '', long: !!o.long, self: !!o.self, shell: !!o.shell, how: /^(?:quiet|first)$/.test(o.how || '') ? o.how : '' };
     // What kind of request set it going (engine/run/meter.js: asked | scheduled | auto). 15 Dec 2026: a worker's cost
     // was no part of the day's budget for unasked work; it is now, unless they asked for the job.
-    try { const f = J.meter && J.meter.source ? J.meter.source() : ''; if (f) job.for = f; } catch {}
+    try { const f = J.meter && J.meter.source ? J.meter.source() : ''; if (f) job.for = f; if (f === 'asked') job.req = J.s.lastSubmit || 0; } catch {}      // (req: jobs of one request of theirs are told in one answer, mind/tray.js)
     fresh.add(job.id);
     jobs.push(job);
     jobs = jobs.filter((j) => live(j) || Date.now() - (j.ended || j.at) < KEEP).slice(-40);
@@ -417,7 +411,7 @@ module.exports = function workers(J) {
     if (job.state === 'failed') { job.told = true; save(); return { ok: false, id: job.id, line: `Not started: ${job.why}. Tell them so, or do it another way.` }; }
     const W = J.P.person();
     return { ok: true, id: job.id, line: `Started as #${job.id} "${job.name}"${job.state === 'waiting' ? ' (it waits its turn: two are at work)' : ''}. It runs in a session of its own and outlives this one. `
-      + `Tell ${W.him} in one clause that it is under way, and go on with what ${W.he} ask${W.s}: the app says its report and shows its page when it is done (now if ${W.he} ${W.is} free, else through the queue), and says so if it fails. Do not wait for it and do not report it yourself.` };
+      + `Tell ${W.him} in one clause what you are finding out, without naming a worker and with no verdict of your own yet, and go on with what ${W.he} ask${W.s}. Its report comes to you when ${W.he} ${W.is} free, or the app tells it, and says so if it fails: do not wait for it.` };
   }
   // the same job once more, from the brief that was kept ("say the word and I'll start it again")
   function again(id) {
@@ -425,7 +419,7 @@ module.exports = function workers(J) {
     if (!j) return { ok: false, line: 'There is no such job (workctl.py list shows them).' };
     if (live(j)) return { ok: false, id: j.id, line: `"${j.name}" is still ${j.state === 'working' ? 'being worked on' : 'waiting its turn'}.` };
     if (!j.briefFull) return { ok: false, line: `The brief of "${j.name}" was not kept: start it anew with its brief.` };
-    return start({ name: j.name, brief: j.briefFull, model: j.model, long: j.long, self: j.self, shell: j.shell });
+    return start({ name: j.name, brief: j.briefFull, model: j.model, long: j.long, self: j.self, shell: j.shell, how: j.how });
   }
   function stop(id) {
     const job = jobs.find((j) => j.id === id && live(j));
@@ -438,6 +432,9 @@ module.exports = function workers(J) {
     else { running.delete(job.id); next(); }
     return true;
   }
+  // they want nothing of it before they ask for it: it goes with the job and is obeyed when that ends (mind/tray.js, until)
+  function hold(id, on) { const j = jobs.find((x) => x.id === id); if (j) { j.held = on; save(); } }
+  const due = () => jobs.filter((j) => live(j) || j.untold);
   const active = () => jobs.filter(live);
   const list = () => jobs.map(({ briefFull, ...j }) => ({ ...j }));
 
@@ -445,8 +442,8 @@ module.exports = function workers(J) {
   function say() {
     const now = Date.now(), a = active();
     if (!a.length) return '';
-    return a.map((j) => (j.state === 'waiting' ? `The ${lower(j.name)} is waiting its turn.`
-      : `I'm on the ${lower(j.name)}, ${mins(now - j.started)} in${j.step && now - (j.stepAt || 0) < 5 * 60e3 ? `. Right now: ${lower(j.step).replace(/[.!?]+$/, '')}` : ''}.`)).join(' ');
+    return a.map((j) => (j.state === 'waiting' ? `${The(j.name)} is waiting its turn.`
+      : `I'm on ${theName(j.name)}, ${mins(now - j.started)} in${j.step && now - (j.stepAt || 0) < 5 * 60e3 ? `. Right now: ${lower(j.step).replace(/[.!?]+$/, '')}` : ''}.`)).join(' ');
   }
   // the same, for the floater that shows what is in the background (mind/helpers.js)
   const rows = () => active().map((j) => ({ what: j.name, state: j.state, started: j.started || j.at, step: j.step || '' }));
@@ -471,25 +468,24 @@ module.exports = function workers(J) {
   J.on('session:ready', () => next());
   J.on('request:compose', (req) => {
     if (req.quiet) return;
-    const a = active(), ended = jobs.filter((j) => !live(j) && !j.told && !j.looking && Date.now() - (j.ended || 0) < KEEP);
+    const a = active(), ended = jobs.filter((j) => !live(j) && !j.told && Date.now() - (j.ended || 0) < KEEP);
     const keyA = a.map((j) => `${j.id}${j.state[0]}`).join(',');
     if (!ended.length && keyA === noteKey) return;
     noteKey = keyA;
     if (!a.length && !ended.length) return;
     for (const j of ended) j.told = true;
     if (ended.length) save();
-    const rowsA = a.map((j) => `#${j.id} "${j.name}" ${j.state === 'working' ? `at work, ${mins(Date.now() - j.started)} in` : 'waiting its turn'}`);
+    const rowsA = a.map((j) => `#${j.id} "${j.name}" ${j.state === 'working' ? `at work, ${mins(Date.now() - j.started)} in` : 'waiting its turn'}${j.held ? ', kept until they ask for it' : ''}`);
     const left = (j) => (j.left ? `; files it left that are not on the display are in ${fwd(j.left)}` : '');
     const rowsE = ended.map((j) => (j.state === 'stopped' ? `#${j.id} "${j.name}" was stopped${left(j)}`
       : j.state === 'failed' ? `#${j.id} "${j.name}" FAILED (${j.why || 'no result'}); workctl.py again ${j.id} starts it once more, if they want it${left(j)}`
-        : `#${j.id} "${j.name}" is done${j.notes ? `; what it worked out is in ${fwd(j.notes)} (read it before answering a question about it, do not work it out again)` : ''}${left(j)}`
-          + (j.gaps && j.gaps.length ? `; a second look at its report did not find: ${j.gaps.join('; ')} (they were told so with the report; it read only the report and notes and can be wrong; workctl.py again ${j.id} runs the job once more, if they want that)` : '')));
-    req.prefix.push(`[Your workers, each in a session of its own: ${[...rowsA, ...rowsE].join('; ')}. The app itself tells them each result or failure, now or through the queue; "how is it going" is answered by the app.]`);
+        : `#${j.id} "${j.name}" is done${j.notes ? `; what it worked out is in ${fwd(j.notes)} (read it before answering a question about it, do not work it out again)` : ''}${j.how === 'quiet' ? '; for their screen, not to be read aloud' : ''}${j.held ? '; kept until they ask for it' : ''}${left(j)}`));
+    req.prefix.push(`[Your workers, each in a session of its own: ${[...rowsA, ...rowsE].join('; ')}. Each result is told when they are free: by you when it is handed to you, else by the app, which also tells a failure and answers "how is it going". Do not bring one up before that.${a.length ? ` They want nothing of one until they ask: PY ${fwd(path.join(J.P.ROOT, 'app', 'core', 'mind', 'queuectl.py'))} hold "its name", or it is told all the same.` : ''}]`);
   });
   J.on('shutdown', () => { for (const [id, r] of running) { const j = jobs.find((x) => x.id === id); J.log(`work: "${j ? j.name : id}" stopped with the app, unfinished`); try { r.stop && r.stop(); } catch {} } });
   // "stop", "cancel that" (mind/requests.js): what was set going a moment ago is what they mean. A job that has
   // been at work for a while is not ended by a word meant for his voice: that takes its name, or workctl.py stop.
-  J.on('cancelled:all', () => { for (const j of active()) if (Date.now() - j.at < JUST) { J.log(`work: "${j.name}" ended with their "stop" (set going ${Math.round((Date.now() - j.at) / 1000)} s ago)`); stop(j.id); const t = setTimeout(() => { try { J.say(`I've stopped the ${lower(j.name)} too.`, { interrupt: false }); } catch {} }, 1500); if (t.unref) t.unref(); } });
+  J.on('cancelled:all', () => { for (const j of active()) if (Date.now() - j.at < JUST) { J.log(`work: "${j.name}" ended with their "stop" (set going ${Math.round((Date.now() - j.at) / 1000)} s ago)`); stop(j.id); const t = setTimeout(() => { try { J.say(`I've stopped ${theName(j.name)} too.`, { interrupt: false }); } catch {} }, 1500); if (t.unref) t.unref(); } });
   // (a routine beside the conversation takes one of the two places: look again when it may have ended)
   const beat = setInterval(() => { if (jobs.some((j) => j.state === 'waiting')) next(); }, 30e3);
   if (beat.unref) beat.unref();
@@ -504,7 +500,7 @@ module.exports = function workers(J) {
         const f = path.resolve(String(url.searchParams.get('file') || '')), rel = path.relative(path.resolve(J.P.RUN), f);
         if (rel && !rel.startsWith('..') && !path.isAbsolute(rel) && /^brief-[\w-]+\.txt$/.test(rel)) { brief = fs.readFileSync(f, 'utf8').replace(/^﻿/, ''); fs.rmSync(f, { force: true }); }
       } catch {}
-      return answer(start({ name: url.searchParams.get('name'), brief, model: url.searchParams.get('model') || '', long: url.searchParams.get('long') === '1', self: url.searchParams.get('self') === '1', shell: url.searchParams.get('shell') === '1' }).line);
+      return answer(start({ name: url.searchParams.get('name'), brief, model: url.searchParams.get('model') || '', long: url.searchParams.get('long') === '1', self: url.searchParams.get('self') === '1', shell: url.searchParams.get('shell') === '1', how: url.searchParams.get('how') || '' }).line);
     }
     if (c === 'again') return answer(again(n).line);
     if (c === 'stop') return answer(stop(n) ? `Stopped #${n}.` : 'There is no such job at work (workctl.py list shows them).');
@@ -515,7 +511,7 @@ module.exports = function workers(J) {
     res.writeHead(400).end('unknown command');
   });
 
-  J.workers = { start, again, stop, list, active, say, rows, asks, can, owner };
+  J.workers = { start, again, stop, list, active, say, rows, asks, can, owner, hold, due };
   next();
 };
 Object.assign(module.exports, { ask, report, NEEDS_MIND });

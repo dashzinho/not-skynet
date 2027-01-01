@@ -1,6 +1,6 @@
 // Grains of light: thousands of small round ones a frame, drawn by the graphics card in one go. Each only adds light, so
 // they are gathered while the brain is drawn and laid over it at the end.
-const FIELDS = 7, MOST = 16000, all = new Float32Array(MOST * FIELDS), cv = document.createElement('canvas');
+const FIELDS = 7, MOST = 36000, all = new Float32Array(MOST * FIELDS), cv = document.createElement('canvas');
 let gl = null, size = null, count = 0;
 
 function ready() {
@@ -16,7 +16,11 @@ function ready() {
 }
 cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gl = null; }); cv.addEventListener('webglcontextrestored', ready); ready();
 
-export function grain(x, y, across, [r, g, b], a) { if (count < MOST) all.set([x, y, across, r / 255, g / 255, b / 255, a], count++ * FIELDS); }
+// (written one by one: a list made for each of them was half the work of a picture)
+export function grain(x, y, across, ink, a) {
+  if (count >= MOST || a < .004) return; let i = count++ * FIELDS;
+  all[i++] = x; all[i++] = y; all[i++] = across; all[i++] = ink[0] / 255; all[i++] = ink[1] / 255; all[i++] = ink[2] / 255; all[i] = a;
+}
 // k: how many of its dots a unit of the picture is
 export function lay(g, k) {
   const n = count, { width, height } = g.canvas; count = 0; if (!gl || !n) return;

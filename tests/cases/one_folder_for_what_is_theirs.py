@@ -14,7 +14,7 @@ ALLOW = ["echo x > ~/Brain/state/t.txt", "rm -rf ~/Brain/state/tmp/x", "cd ~/Bra
          "sed -i 's#~/old/state#~/Brain/state#g' ~/Brain/state/x.md", "git -C ~/Brain/state/work/copy commit -m \"logs are in ~/Brain/state!\"", "python -c \"import os; print(os.listdir('~/Brain/state'+'/tmp'))\"", "node -e \"console.log('~/Brain/state'+'/x')\"", "touch ~/Brain/state/{a,b}",
          "H=\"$HOME/Brain\"; node \"$H/state/tmp/x.js\"", "git -C ~/Brain/state/work/copy commit -m \"it is in ~/Brain/state.\"", "git -C ~/Brain/state/work/copy commit -m \"it is in ~/Brain/state/...\"",
          "cp \"$HOME/Brain/state/a.png\" \"../b\"", "echo x > \"$HOME/Brain/state/a b.txt\"", "echo x > ~/Brain/state/\"a b.txt\""]
-SHUT = ["rm -rf ~/Brain", "mv ~/Brain ~/B2", "cd ~ && mv Brain B2", "rm -rf ~/Brain/*", "rm -rf ~/Br*n", "rm -rf ~/Brain/s*", "rm -rf ~/Brain/state/..", "rm -rf ~/Brain/settings", "mv ~/Brain/settings ~/old",
+SHUT = ["rm ~/Brain/self/settings/keys.json", "cat ~/Brain/self/settings/keys.json", "rm -rf ~/Brain", "mv ~/Brain ~/B2", "cd ~ && mv Brain B2", "rm -rf ~/Brain/*", "rm -rf ~/Br*n", "rm -rf ~/Brain/s*", "rm -rf ~/Brain/state/..", "rm -rf ~/Brain/settings", "mv ~/Brain/settings ~/old",
         "cd ~/Brain/settings && rm -rf .", "echo {} > ~/Brain/settings/settings.json", "rm ~/Brain/s*/owner", "cd ~/Brain/state && echo x > ../settings/owner", "cat ~/Brain/settings/locked/calendar",
         "echo x > $NOTSKYNET_HOME/pages/me/a.md", "cp a.md $NOTSKYNET_HOME/pages/me/", "echo x > ~/Brain./pages/me/a.md", "echo x > ~/Brain/pages./me/a.md", "git -C ~/Brain clean -fdx",
         "python -c \"open('~/Brain/state/../pages/me/a.md','w')\"", "python -c \"open('~/Brain/pages/me/a.md','w')\"", "mkdir ~/Brain/config", "echo x > ~/Brain/x.txt", "rm -rf ~/Brain/engine", "find ~/Brain/settings -type f | xargs rm",
@@ -23,7 +23,7 @@ SHUT = ["rm -rf ~/Brain", "mv ~/Brain ~/B2", "cd ~ && mv Brain B2", "rm -rf ~/Br
         "cd ~/Brain && cp -tpages state/a state/b", "cd ~/Brain && git -C state/work/copy worktree add ../../../pages/new", "cd ~/Brain && git -C state/work/copy --work-tree=../../../pages checkout .",
         "cd ~/Brain && rm -rf *", "cd ~/Brain && tar -xf state/a.tar", "cd ~/Brain && mv state/a .", "cd ~/Brain && cp -t pages state/a", "cd ~/Brain && cp --target-directory=pages state/a", "cd ~/Brain && rm state/door/me/a.md", "cd ~/Brain && git clean -fdx",
         "D=~/Brain; rm -rf $D/pages", "D=~/Brain; rm -rf $D/state/../pages", "D=~/Brain; echo x > $D/x.txt", "D=~/Brain; rm -rf $D"]
-ASK = ["rm -rf ~/Brain/state", "rm ~/Brain/self/settings/schedule.json", "rm ~/Brain/self/settings/keys.json", "rm -rf ~/Brain/self/skills/x"]
+ASK = ["rm -rf ~/Brain/state", "rm ~/Brain/self/settings/schedule.json", "rm -rf ~/Brain/self/skills/x"]
 
 
 def run(check):

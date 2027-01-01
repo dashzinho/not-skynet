@@ -1,6 +1,6 @@
-"""19 Dec 2026: the first word, the second lane and the screen pilot are each a small session, and that session
+"""19 Dec 2026: the second lane, the screen pilot and the second look are each a small session, and that session
 could only be Claude Code's. Someone who thinks with another harness, or has no Claude login, had none of the three.
-Their model can now be any program or service that speaks the OpenAI chat protocol ("frontModel": "openai:...",
+Their model can now be any program or service that speaks the OpenAI chat protocol ("laneModel": "openai:...",
 "openrouter:...", "local:...", "server:ADDRESS#MODEL": app/core/mind/helpermodel.js), with the session's own rules
 unchanged. Tried here against a small server on this PC."""
 import json, os, subprocess, tempfile
@@ -41,7 +41,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // ---- a small session on such a model: the same session, no Claude Code ----
   const logs = [], deltas = [], rows = [];
   class S extends MiniSession { _event(ev) { if (ev.k === 'delta') { deltas.push(ev.text); return; } super._event(ev); } }
-  const mk = (extra) => new S({ name: 'front', model: 'server:' + at + '#tiny', system: 'Write one line.', renewAfter: 50, restRetryMs: 3600e3, log: (m) => logs.push(m), env: { NOTSKYNET_HELPERS_KEY: 'k-77', NOTSKYNET_KEY: 'app-secret' }, meter: (r) => rows.push(r), ...extra });
+  const mk = (extra) => new S({ name: 'lane', model: 'server:' + at + '#tiny', system: 'Write one line.', renewAfter: 50, restRetryMs: 3600e3, log: (m) => logs.push(m), env: { NOTSKYNET_HELPERS_KEY: 'k-77', NOTSKYNET_KEY: 'app-secret' }, meter: (r) => rows.push(r), ...extra });
   let s = mk({ deltas: true });
   s.start();
   out.started = !!s.s && s.s.alive();
@@ -64,7 +64,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   bad.start(); bad.start();
   out.bad = { started: !!bad.s, said: logs.filter((l) => l.includes('https')).length };
   // a Claude model with no Claude Code is still nothing (as before)
-  const none = new S({ name: 'front', model: 'haiku', system: 'x', renewAfter: 5, restRetryMs: 1e6, log: () => {} }); none.start(); out.none = !!none.s;
+  const none = new S({ name: 'lane', model: 'haiku', system: 'x', renewAfter: 5, restRetryMs: 1e6, log: () => {} }); none.start(); out.none = !!none.s;
   out.logs = logs.join('|');
   srv.close();
   console.log(JSON.stringify(out));
@@ -104,5 +104,5 @@ def run(check):
     check("what it used is counted in numbers only", o["metered"], "")
     check("a setting that cannot be used is said once and starts nothing", o["bad"] == {"started": False, "said": 1}, str(o["bad"]))
     check("a Claude model without Claude Code is still nothing, as before", o["none"] is False, "")
-    src = {n: open(os.path.join(ROOT, "app", "core", "mind", n), encoding="utf-8").read() for n in ("front.js", "lane.js", "pilot.js")}
-    check("the first word, the lane and the pilot start without Claude Code when their model is somewhere else", all("helper.fill(J, '" in s for s in src.values()), "")
+    src = {n: open(os.path.join(ROOT, "app", "core", "mind", n), encoding="utf-8").read() for n in ("lane.js", "pilot.js", "secondlook.js")}
+    check("the lane, the pilot and the second look start without Claude Code when their model is somewhere else", all("helper.fill(J, '" in s for s in src.values()), "")

@@ -13,7 +13,7 @@ const path = require('path'), crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const HOUR = 3600e3, KEEP = 4 * HOUR, BEHIND = 14, AHEAD = 8;
-const WHAT = { calendar: 'claude_ai_Google_Calendar', mail: 'claude_ai_Gmail', inbox: 'claude_ai_Gmail' };
+const WHAT = { calendar: 'claude_ai_Google_Calendar', mail: 'claude_ai_Gmail', inbox: 'claude_ai_Gmail', others: '' };        // (others: what they connected themselves, the ability connect: no connector's)
 
 // the events that stand on one of those days, with a start (a cancelled one has none)
 function near(events, now = new Date()) {
@@ -25,6 +25,7 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 
 module.exports = function incoming(J) {
   const key = crypto.randomBytes(24).toString('hex'), kept = {}, going = {};
+  let changed = 0;                                             // his own changes to the calendar: a reading one of them overtook is not kept
   function run(args, input, ms) {
     return new Promise((res) => {
       let out = '', p;
@@ -38,10 +39,11 @@ module.exports = function incoming(J) {
   }
   const off = (what) => { try { return !!J.accountsOff && J.accountsOff().includes(WHAT[what]); } catch { return true; } };        // (not known: not read)
   async function read(what) {
-    const t0 = Date.now(); let r = null;
-    try { r = JSON.parse(await run([path.join(J.P.PLUGS, 'incoming.py')], JSON.stringify({ what }), what === 'mail' ? 15 * 60e3 : what === 'inbox' ? 60e3 : 4 * 60e3)); } catch {}
+    const t0 = Date.now(), n = changed; let r = null;
+    try { r = JSON.parse(await run([path.join(J.P.PLUGS, 'incoming.py')], JSON.stringify({ what }), what === 'mail' ? 15 * 60e3 : what === 'inbox' || what === 'others' ? 65e3 : 4 * 60e3)); } catch {}
     if (!r || !r.ok) { J.log(`incoming: ${what} could not be read (${(r && r.why) || 'no answer'})`); return { ok: false, why: (r && r.why) || 'no answer' }; }
     if (off(what)) return { ok: false, why: 'it is switched off' };         // (switched off meanwhile)
+    if (what === 'calendar' && n !== changed) return read(what);
     kept[what] = { at: Date.now(), data: r.data };
     J.log(`incoming: ${what} read, ${r.data.length || (r.data.threads || []).length} things, ${Math.round((Date.now() - t0) / 1000)} s`);
     if (what === 'calendar') {
@@ -52,7 +54,7 @@ module.exports = function incoming(J) {
   }
   // within: how old it may be, in ms. Asked for twice at once, it is read once.
   async function get(what, within = KEEP) {
-    if (!WHAT[what]) return { ok: false, why: 'there is no such thing to read' };
+    if (!(what in WHAT)) return { ok: false, why: 'there is no such thing to read' };
     if (off(what)) { delete kept[what]; return { ok: false, why: 'it is switched off' }; }
     const k = kept[what];
     if (k && Date.now() - k.at < within && new Date(k.at).getDate() === new Date().getDate()) return { ok: true, ...k };
@@ -61,7 +63,7 @@ module.exports = function incoming(J) {
   }
   setInterval(() => { for (const w of Object.keys(kept)) if (Date.now() - kept[w].at > KEEP) delete kept[w]; }, 10 * 60e3).unref?.();
   // he changed something there himself: what was read is not true any more
-  J.on('harness', (ev) => { if (/calendar.*__(?:create|update|delete|respond|move|quick)/i.test(String(ev.name || ''))) delete kept.calendar; });
+  J.on('harness', (ev) => { if (/calendar.*__(?:create|update|delete|respond|move|quick)/i.test(String(ev.name || ''))) { changed++; delete kept.calendar; } });
   const answer = (res, o) => { if (!res.writableEnded) res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(o)); };
   J.route('/calendar', async (req, res, url) => {
     const within = Number(url && url.searchParams.get('within')), r = await get('calendar', within >= 0 && within <= 14400 ? within * 1000 : KEEP);
@@ -70,7 +72,7 @@ module.exports = function incoming(J) {
   J.route('/incoming', (req, res) => {
     const said = Buffer.from(String(req.headers['x-brain-key'] || '')), mine = Buffer.from(key);
     if (req.method !== 'POST' || said.length !== mine.length || !crypto.timingSafeEqual(said, mine)) { res.writeHead(403).end('Forbidden'); return; }
-    J.readBody(req, async (m) => { const r = m && m.what === 'inbox' ? { ok: false, why: 'there is no such thing to read' } : await get(m && m.what); answer(res, r.ok ? { ok: true, data: r.data } : r); });
+    J.readBody(req, async (m) => { const r = m && /^(?:inbox|others)$/.test(m.what) ? { ok: false, why: 'there is no such thing to read' } : await get(m && m.what); answer(res, r.ok ? { ok: true, data: r.data } : r); });
   });
   J.incoming = { get, key };
 };

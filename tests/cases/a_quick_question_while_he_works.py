@@ -111,12 +111,12 @@ const out = {};
   // ---- the way before, for comparison: no lane at all ----
   const old = world({ settings: { lane: false } });
   await old.begin(); old.J.submit(Q); await advance(9000);
-  out.old = { made: old.made.length, sent: old.sent, said: old.said, turns: old.turns };
+  out.old = { made: old.made.length, sent: old.sent, said: old.said.slice(), turns: old.turns.slice() };
 
   // ---- it says DEFER: the way before, exactly ----
   c = world({ reply: () => 'DEFER' });
   await c.begin(); c.J.submit(Q); await advance(9000);
-  out.defer = { asked: c.made[0].sent.length, sent: c.sent, said: c.said, turns: c.turns, events: c.events.filter((e) => /^lane:/.test(e[0])).map((e) => [e[0], e[1].why]) };
+  out.defer = { asked: c.made[0].sent.length, sent: c.sent, said: c.said.slice(), turns: c.turns.slice(), events: c.events.filter((e) => /^lane:/.test(e[0])).map((e) => [e[0], e[1].why]) };
 
   // ---- it is late (5 s): the way before, and what comes after the limit is nobody's ----
   c = world({ delay: 5000 });
@@ -262,8 +262,8 @@ def run(check):
     check("what it wrote cannot close the app's note or open one of its own", o["note"].count("[") == 1 and o["note"].count("]") == 1 and '"' not in o["note"] and "\n" not in o["note"], o["note"])
     check("a turn it could not make is never words", o["failed"] == {"text": "", "why": "error"} and o["none"]["text"] == "", str([o["failed"], o["none"]]))
     main = open(os.path.join(ROOT, "app", "core", "engine", "run", "main.js"), encoding="utf-8-sig").read()
-    check("it is part of the app, after the first word", "'../../mind/front',\n  '../../mind/lane'," in main.replace("\r\n", "\n"), "")
+    check("it is part of the app, after the requests", "'../../mind/requests',\n  '../../mind/lane'," in main.replace("\r\n", "\n"), "")
     req = open(os.path.join(ROOT, "app", "core", "mind", "requests.js"), encoding="utf-8").read()
-    busy = req.split("if (J.s.thinking && (Date.now() - J.s.lastSubmit < 180000")[1]
-    check("every stop, quiet, yes, no and queue word is taken before the lane is thought of", "J.lane" not in req.split("if (J.s.thinking && (Date.now() - J.s.lastSubmit < 180000")[0] and "J.lane.ask(" in busy
-          and busy.index("if (short) { flush(") < busy.index("J.lane.ask("), "")
+    before, busy = req.split("    if (busy()) {", 1)
+    check("every stop, quiet, yes, no and queue word is taken before the lane is thought of", "J.lane" not in before and "J.lane.ask(" in busy
+          and busy.index("if (short && REFUSAL.test(text) && Date.now() >= onTheWay) { overtaken(); flush(") < busy.index("J.lane.ask("), "")

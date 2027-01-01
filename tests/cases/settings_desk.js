@@ -15,7 +15,7 @@ const SECRET = ['sk-or-MADEUPSECRET', 'tts.larkhaven.example', 'C:\\Users\\you',
 const settings = { wake: true, follow: true, talk: 'name', silence: 3, sensitivity: 0.35, volume: 1, speed: 1.05, maxChars: 1400, startTimeout: 8, followTimeout: 6, openMinutes: 5, nudgesPerDay: 3,
   turnModel: 1, harness: 'claude-code', 'claude-code': { provider: 'halden', personal: true, extraArgs: ['--one', '--two'], effort: 'medium' }, opencode: {},
   developer: true, takeBack: false, speaker: 0.45, clickMarker: true, secondLook: true, brain: { home: 'C:\\Users\\you\\not-skynet-brain\\wiki' },
-  voiceEngine: 'server:https://tts.larkhaven.example/v1#m@v', hearingEngine: 'whisper', frontModel: 'openrouter:meta/llama', projectsFolder: 'C:\\Users\\you\\Projects\\secret-plan',
+  voiceEngine: 'server:https://tts.larkhaven.example/v1#m@v', hearingEngine: 'whisper', laneModel: 'openrouter:meta/llama', front: true, frontModel: 'haiku', projectsFolder: 'C:\\Users\\you\\Projects\\secret-plan',
   screenServer: 'wss://hidden.example', noticeOff: ['disk', 'nonsense'], downloadNotices: false, messageWatch: 40, resourceMode: 'game', dictationTidy: 'light', autoBriefing: true,
   abilities: { railtime: false }, local: { model: 'ollama/fennel-small' } };
 const apps = [{ name: 'railtime', dir: 'C:\\Users\\you\\x\\railtime', own: false, on: false, missing: ['only for people in CH (country in config/profile.json)'], manifest: { description: 'Trains', nudges: [{}] } },
@@ -31,7 +31,7 @@ const DOCTOR = { ok: false, say: 'x', rows: [{ part: 'voice', what: 'his Python 
   { part: 'brain', what: 'the brain\'s history', ok: false, why: 'C:\\Users\\you\\not-skynet-brain\\wiki has no .git folder, and nothing is written there without one', fix: 'install git from https://git-scm.example/download, then restart him from the tray icon', cure: '' },
   { part: 'brain', what: 'the brain\'s own program', ok: false, why: 'it is not running, so nothing new is read', fix: 'nothing for you to do: he starts it himself', cure: 'brain-run' }, { part: 'x', what: 'not looked at', ok: null, why: 'skipped', fix: '', cure: '' }] };
 const made = { settings, name: 'Mira', you: 'Sam', city: 'Larkhaven', version: '9.9.9', voices: ['lark', 'wren'], labels: { lark: 'Lark' }, voice: 'lark', muted: false, quiet: 'off', apps,
-  thinks: 'Halden Code', signin: { can: true, needs: 'a paid plan', yes: true }, voiceprint: true, leftOut: 4, keys: { front: true }, accounts, pc: { idle: false, game: true, short: false, busy: false },
+  thinks: 'Halden Code', signin: { can: true, needs: 'a paid plan', yes: true }, voiceprint: true, leftOut: 4, keys: { lane: true }, accounts, pc: { idle: false, game: true, short: false, busy: false },
   effort: true, health: D.healthOf(DOCTOR.rows), runs: [{ id: 'at:news', kind: 'at', name: 'Morning news', when: 'Monday to Friday at 07:30', last: 0, note: '', on: true, now: false, erase: true }, { id: 'brain', kind: 'brain', name: 'The brain reads your day', when: 'Every day at 22:00', last: 0, note: 'missed today', on: true, now: false, erase: false }, { id: 'check:tide', kind: 'check', name: 'Tide check', when: 'Every hour', last: 0, note: '', on: false, now: false, erase: true }], update: 'none' };
 
 const out = {};
@@ -83,7 +83,7 @@ const J = Object.assign(new EventEmitter(), { P, settings: JSON.parse(JSON.strin
   onSave: (fn) => J.saved.push(fn), of: (n) => (J.settings[n] = J.settings[n] || {}), sendTo: (role, m) => sent.push([role, m]), hasRole: () => true, handlers: {}, onMessage: (t, fn) => { J.handlers[t] = fn; },
   handle: (m, ws) => handled.push([m, ws && ws.role]), abilities: { list: () => apps }, voiceChoices: () => made.voices, voiceLabels: () => made.labels, chosenVoice: () => 'lark', isMuted: () => false,
   setVoice: (n) => n === 'wren', setTalk: (how) => (talkOk ? { ok: true, say: '' } : { ok: false, say: 'I need to know your voice first. Say "learn my voice", then ask me again.' }), harnessDescribe: () => 'Halden Code',
-  L: { isQuiet: () => quiet !== null, setQuiet: (on, min) => { if (quietTakes) quiet = on ? min : null; } }, models: { state: () => [{ part: 'front', key: true }] }, s: {}, submit: (t) => submitted.push(t), pcmode: { state: () => pcState }, signin: { state: () => sign, look: () => { looks++; }, open: () => { opened++; } },
+  L: { isQuiet: () => quiet !== null, setQuiet: (on, min) => { if (quietTakes) quiet = on ? min : null; } }, models: { state: () => [{ part: 'lane', key: true }] }, s: {}, submit: (t) => submitted.push(t), pcmode: { state: () => pcState }, signin: { state: () => sign, look: () => { looks++; }, open: () => { opened++; } },
   harnessChosen: () => harnessNow, doctor: { run: (cb) => { doctorRuns++; cb(DOCTOR); } }, cure: { heal: (rows) => { healed.push(rows.map((r) => r.cure)); return rows.map((r) => r.cure); } }, newversion: { state: () => 'ready' },
   harness: { accounts: () => accounts, accountOff: (n) => { offed.push(n); accounts = accounts.map((a) => (a.name === n ? { ...a, on: false } : a)); return true; } } });
 require(path.join(ROOT, 'app/core/engine/settings/settingsdesk.js'))(J);

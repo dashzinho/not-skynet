@@ -64,6 +64,17 @@ def run(check):
     check("with a game in front he lets go sooner (24 Nov: a game short of card memory stutters before the card reads full): "
           "1.2 GB free, the voice goes for the game and only the other languages otherwise; it comes back at 4 GB, not 3.2",
           lv_game == 2 and g6.level == 1 and g5.level == 2, f"{lv_game} {g6.level} {g5.level}")
+    def gaming(*readings):
+        g = R.Governor(now=lambda: clock[0])
+        for busy, free, n in readings:
+            for _ in range(n):
+                clock[0] += 2
+                g.feed(busy, free, game=True)
+        return g.level
+    check("a game that leaves most of the card idle does not take his voice (1.3 GB free, 35% busy)", gaming((35, 1.3, 15)) < 2, "")
+    check("...a full card does, whatever the game", gaming((35, 0.6, 15)) == 2, "")
+    check("...so does a game that begins to need the card, and one halfway busy again changes nothing", gaming((35, 1.3, 15), (95, 1.3, 15)) == 2 and gaming((35, 1.3, 15), (70, 1.3, 30)) < 2, "")
+    check("...and his voice, let go, is back in such a game at 3.3 GB free", gaming((95, 1.3, 15), (35, 3.3, 60)) == 1, str(gaming((95, 1.3, 15), (35, 3.3, 60))))
     g4 = R.Governor(now=lambda: clock[0])
     for _ in range(10):
         clock[0] += 2

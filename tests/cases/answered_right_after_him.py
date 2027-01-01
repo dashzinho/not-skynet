@@ -55,10 +55,20 @@ step("over his end, a yes", over, 27, 41, "Yes, okay.")
 step("over his end, a yes with his name", over, 27, 41, "Assistant, yes, go ahead.")
 step("after his end, a yes", over, 44, 49, "Yes, okay.")
 step("over his end, still in the microphone", over, 36, 70)
+early = [(0, "open 300 live"), (16, "speaking 1"), (60, "speaking 0")]
+step("over, begun before him", early, 5, 30, "What time does the ferry leave?")
+step("over, a yes before his question", early, 5, 14, "Yes, go ahead.")
+step("over, telling somebody", early,      # (well after the last thing they asked him)
+     5, 14, "I think the soup needs more salt.")
+L.openconv.people = lambda: {"robin"}
+for name, cmd in (("follow, a guest", "listen"), ("follow, his question", "listen 20"), ("follow, dictation", "listen dictation 20")):
+    step(name, [(0, cmd)], 10, 25, "Robin, can you pass the salt?")
+step("over, on a call", early, 5, 30, "What time does the ferry leave?")
 def mic():
     for name, cmds, begins, ends, text, score in script:
         L.ECHO = types.SimpleNamespace(ok=not name.endswith("microphone"), last_ref=time.monotonic() + 600) if name.startswith("over") else None
-        say.update(text=text, score=score)
+        say.update(text=text, score=score, call=name.endswith("a call"))
+        if name == "over, telling somebody": L.openconv.JUST_SECS = 0
         out.clear(); heard.clear(); asked.clear()
         for i in range(ends + 60):
             at["i"] = i
@@ -67,7 +77,7 @@ def mic():
             time.sleep(0.004)
             yield np.full(1280, 1000 + i if begins <= i < ends else 0, np.int16)
         texts = [d for e, d in out if e == "text"]
-        results[name] = {"texts": len(texts), "bare": bool(texts and texts[0].get("bareyes")), "wait": texts[0]["i"] - ends + 1 if texts else None, "waited": texts[0].get("waited") if texts else None,
+        results[name] = {"texts": len(texts), "bare": bool(texts and texts[0].get("bareyes")), "begun": bool(texts and texts[0].get("begun")), "wait": texts[0]["i"] - ends + 1 if texts else None, "waited": texts[0].get("waited") if texts else None,
                          "whole": bool(heard) and heard[-1] == list(range(1000 + begins, 1000 + ends)), "asked": asked[:], "stops": sum(e == "stop" for e, d in out),
                          "ended": [d["i"] for e, d in out if e in ("cancelled", "rejected")]}
     raise End
@@ -108,9 +118,9 @@ def run(check):
         p = subprocess.run([sys.executable, f], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90)
         line = next((l for l in p.stdout.splitlines() if l.startswith("RESULT")), None)
         o = json.loads(line[6:]) if line else {}
-        check("the listener's loop runs with it", len(o) == 31, (p.stderr or p.stdout)[-600:])
+        check("the listener's loop runs with it", len(o) == 38, (p.stderr or p.stdout)[-600:])
         j = subprocess.run(["node", "-e", JS, ROOT, td], capture_output=True, text=True, encoding="utf-8")
-    if len(o) != 31:
+    if len(o) != 38:
         return
     for k in ("short", "sentence", "patient"):
         a, b = o["follow " + k], o["open " + k]
@@ -137,6 +147,12 @@ def run(check):
     check("...one begun after his last word is a yes as ever, and other words carry no mark", x["texts"] == 1 and not x["bare"] and not o["over his end, a word"]["bare"], str(x))
     x = o["over his end, still in the microphone"]
     check("...and with his own voice in the microphone what was heard while he spoke stays out", x["texts"] == 1 and not x["whole"], str(x))
+    x = o["over, begun before him"]
+    check("begun before he starts: it cuts him off and is marked as older than what he says", x["texts"] == 1 and x["begun"], str(x))
+    check("...not a yes to a question that had not been asked, nor what was told to somebody else, nor on a call",
+          [o[k]["texts"] for k in ("over, a yes before his question", "over, telling somebody", "over, on a call")] == [0, 0, 0], str([o[k] for k in o if k.startswith("over, ")]))
+    check("...nor, listened to after a line of his own, what they put to somebody else by name", o["follow, a guest"]["texts"] == 0, str(o["follow, a guest"]))
+    check("...but what answers his question, or is dictated, may begin with a name", o["follow, his question"]["texts"] == o["follow, dictation"]["texts"] == 1, str((o["follow, his question"], o["follow, dictation"])))
     x = o["he speaks again"]
     check("the listening ends when he speaks again", x["texts"] == 0 and x["ended"] and 30 <= x["ended"][0] <= 32, str(x))
     for k in ("he speaks as they begin", "he speaks in the middle"):

@@ -110,7 +110,7 @@ def standing(path, rs=None):
 
 
 OTHERS_TOOL = re.compile(r"(?i)^mcp__.*(?:gmail|mail|outlook|calendar|drive|docs|slack|teams|chat|whatsapp|telegram|discord|message)")
-OTHERS_CMD = re.compile(r"(?i)\b(?:whatsapp|telegram|discord|signal|messenger|mail|inbox)\w*\.py[\"']?\s+(?:read|unread|peek|find|starred|chat|chats|messages|show|list|inbox|open)\b")
+OTHERS_CMD = re.compile(r"(?i)\b(?:whatsapp|telegram|discord|signal|messenger|mail|inbox)\w*\.py[\"']?\s+(?:read|unread|peek|find|starred|chat|chats|messages|show|list|inbox|open)\b|\bconnect\.py[\"']?\s+(?:look|set|send|add|again)\b")
 
 
 def read_others(transcript, limit=400_000):

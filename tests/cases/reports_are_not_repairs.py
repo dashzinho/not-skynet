@@ -73,8 +73,14 @@ def run(check):
         d = json.loads(p.stdout.strip().splitlines()[-1])
     except Exception:
         check("the day report ran", False, (p.stderr or p.stdout)[-400:]); return
-    check("the day report lists and says only what was repaired: 2 problems of his own, not 5",
-          d["parts"] == ["hearing", "voice"] and "2 problems of my own" in str(d["words"]), str(d)[:300])
+    check("the day report lists only what was repaired, and what he puts right in himself is not counted out loud",
+          d["parts"] == ["hearing", "voice"] and "of my own" not in str(d["words"]), str(d)[:300])
+    code = ("import sys, dayreport as D\nD.P.page = lambda *a: None\nD.page = lambda g: ''\nD.gather = lambda d: {}\nout = []\n"
+            "for line in ('Today it was only what you asked me for.', 'Today I ran 2 scheduled jobs on my own.'):\n"
+            "    D.words = lambda g, line=line: (line, 'Nothing is waiting on you.'); out += [D.main(['today', '--or-mind']), D.main(['today'])]\n"
+            "print(out)")
+    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, encoding="utf-8", errors="replace", cwd=ROOT, timeout=120)
+    check("a day of nothing but what they asked for is told by the mind, not by an empty line", p.stdout.strip().endswith("[1, 0, 0, 0]") and p.stdout.count("only what you asked") == 1, (p.stdout + p.stderr)[-300:])
     src = {f: open(os.path.join(ROOT, *f.split("/")), encoding="utf-8").read() for f in ("app/core/mind/side.js", "app/core/mind/replies.js")}
     check("a routine that could not read what it needs is a report too, wherever it ran",
           all("'they are told, once', { repair: false })" in s for s in src.values()), "")

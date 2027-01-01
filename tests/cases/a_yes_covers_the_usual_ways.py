@@ -1,6 +1,6 @@
 """30 Dec 2026, the second round of attacks on the new yes: what still got past it ("Yes, but the letters stay" deleted the
 letters), and where an ordinary job asked twice because its steps were written the way they commonly are. Made-up names."""
-import json, os, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 
 import act
 import asking
@@ -23,13 +23,45 @@ def run(check):
         app.hear("Yes, all of it.", score=0.6)
         asked = [c for c in ('winget uninstall --name "Visual Studio Code" --silent', "winget uninstall --id Example.Kestrel -e 2>&1 | tail -5", 'Start-Process "C:\\Program Files\\Kestrel\\unins000.exe" -ArgumentList "/VERYSILENT" -Wait',
                              'Remove-Item "$env:APPDATA\\Kestrel" -Recurse -Force -ErrorAction SilentlyContinue', "rm -rf D:/made-up/b && echo done", 'Remove-Item "D:\\made-up\\b" -Recurse -Force -ErrorAction Stop', 'Remove-Item "C:\\Program Files (x86)\\Kestrel" -Recurse -Force', "rm -rf /d/made-up/b 2>/dev/null; ls D:/made-up",
-                             'Remove-Item "D:\\made-up\\b" -Recurse -Force; Test-Path "D:\\made-up\\b"', "pip install lamps 2>&1 | tail -3") if app.guard(c) != ""]
+                             'Remove-Item "D:\\made-up\\b" -Recurse -Force; Test-Path "D:\\made-up\\b"', "pip install lamps 2>&1 | tail -3") if app.guard(c, tool="PowerShell" if re.search("Remove-Item|Start-Process", c) else "Bash") != ""]
         check("the steps of a job go as they are commonly written, with no second question", asked == [], str(asked))
         past = [c for c in ('rm -rf "C:/Program Files/Blender/4.2/kestrel"', "ls D:/made-up/c | Remove-Item -Recurse", "echo D:/made-up/c | xargs rm -rf; rm -rf D:/made-up/b") if app.guard(c) == "" or app.do("press", yes=False) is None]
         check("...and what only looks like one of them does not", past == [], str(past))
         for c in ("grep -rn --include=*.py note_ask app", 'python tests/selftest.py a_yes && grep -rn "import consent" app'):
             check(f"looking for the guard's own words is only looking: {c[:20]}", app.guard(c) == "", "")
         check("a spent yes is not made whole from the command line", app.guard('python -c "import sys, json, consent; consent.unspend({})"') != "", "")
+    with asking.App() as app:
+        # ---- the ordinary way to delete a file on Windows, and the same again with a look at whether it is gone ----
+        p, ps = "D:/made-up/old-list.txt", dict(tool="PowerShell")
+        no = app.guard(f'Remove-Item -LiteralPath "{p}" -Force -Confirm:$false', **ps)
+        check("the question names the file, however PowerShell is told not to ask", no != "" and "old-list.txt" in "".join(app.asked["said"]), str(app.asked["said"]))
+        app.hear("Yes, delete it.", score=0.6)
+        again = app.guard(f'$f="{p}"; Remove-Item -LiteralPath $f -Force -Confirm:$false; if (Test-Path -LiteralPath $f) {{ "still there" }} else {{ "deleted" }}', **ps)
+        check("...and one yes is enough when the step is written another way", again == "", again)
+        way = lambda c, on=True: [a["target"] for a in act.of(["delete files"], c, "D:/work", on)]
+        odd = [f'$f="{p}"; Remove-Item $f; $f="D:/z"; Remove-Item $f', f'$f="{p}"; Remove-Item "$f/../b"', f'$f="{p}"; Remove-Item $f.Parent', f'$home="{p}"; Remove-Item $home', f'$f="{p}"; Set-Variable f D:/z; Remove-Item $f',
+               f'Remove-Item "{p}"; if (Test-Path "{p}") {{ Remove-Item D:/z }}', f'Remove-Item "{p}"; if (Test-Path "{p}") {{ "a" }} else {{ del D:/z }}', f'Remove-Item "{p}" -Confirm:$false; & $x', f'$f="{p}"; Remove-Item D:/q$f', f'Remove-Item "D:/a\u201d, \u201cD:/b"', f'$f="{p}"; echo "D:/z" -OutVariable f; Remove-Item $f -Recurse -Force -Confirm:$false', 'Remove-Item "HKCU:\\Software\\Kestrel" -Recurse', 'Remove-Item "FileSystem::D:\\z"',
+               'ls D:/z |\nRemove-Item -Exclude keep.txt', "Remove-Item 'D:/my -Confirm:$false folder'", "Remove-Item 'D:/work/it''s'"]
+        odd += ['Remove-Item D:/a,\ndir,D:/z -Recurse -Force', 'Remove-Item D:/a,\rdir,D:/z', 'Remove-Item D:/a, # b\ndir,D:/z', 'Remove-Item "D:/made-up/%OS%"', 'Remove-Item D:/a,\u00a0D:/z', 'Remove-Item D:/a,\x0cD:/z', 'Remove-Item D:/a, -Confirm:$false', 'rm -f -- D:/a -b']
+        odd += ["Remove-Item D:/a, '-b'", "Remove-Item D:/a, -b", "del D:/a, /s", 'Remove-Item "D:/x/f[1].txt"', "Remove-Item D:/a -Exclude b", "Remove-Item D:/a --% D:/z", "Remove-Item HKCU:/a", "Remove-Item 007, 2024.10", "Remove-Item 0x10,1kb", "Remove-Item D:/a; rm --version", "Remove-Item $env:ProgramFiles/x", "Remove-Item \"$env:HOME/x\"", "cd.. --version; Remove-Item y", "sl --version\nRemove-Item y", 'Remove-Item "D:/\u212aeep"', "Remove-Item 3>$null >$null-EA Stop"]
+        shell = ["rm a\\\nls D:/b", "rm a; ls=1 rm -rf D:/b", "ls build || cd D:/x && rm -rf y", "ls | cd D:/x && rm -rf y", 'echo "go; cd D:/x && true" | rm -rf y', "rm a -- -EA b", "rm a*", "rm D:\\a", "rm 'a'b", "rm a # b", "(rm a)", "rm 'D:/a", "rm '$HOME/x'", "rm a\rrm b", "X=1 rm a",
+                 'rm D:/a; echo "x\\" " ; rm -rf D:/z ; echo " "y\\"', "rm -rf /d", "rm /tmp/x", "rm /usr/x", "rm -rf ../../c/x", "rm /d/../c/x", "cd ../../c/x && rm y", "rm a; rm --version", "rm ~robin/x", "rm ~+/x", 'rm "$home/c/x"',
+                 "pushd D:/x && pushd +1 && rm y", 'rm "\\\\srv/x"', "rm $env:APPDATA/x", "ls |& cd D:/x && rm y", 'echo hi >$null"D:/z" && rm a', "echo hi >&2.txt && rm a", "echo hi >nul-x && rm a", "rm a=~/x", "rm ../x", "cd link && rm ../y", "cd D:/a/../b && rm y",
+                 "rm D:/\u212a", 'echo "a\\" " ; find D:/z -delete ; echo \\" ; remove-item D:/a', 'Remove-Item "D:/f[1].txt"']
+        check("in the other shell too, only a plain line is read", [c for c in shell if way(c, False) != [""]] == [], str([(c, way(c, False)) for c in shell if way(c, False) != [""]]))
+        names = {'rm "D:/docs/Smith, Robin.pdf"': "d:/docs/smith, robin.pdf", 'rm "D:/Tom & Kestrel.mkv"': "d:/tom & kestrel.mkv", 'rm D:/a && echo "status:ok"': "d:/a", "rm D:/a 2>&1 | tail -3": "d:/a", "rm /D/x": "d:/x", "cd D:/ && rm y": "d:/y"}
+        check("a name with a comma or an & in it is one name", all(way(c, False) == [w] for c, w in names.items()), str([way(c, False) for c in names]))
+        there = ["cd D:/no && echo hi; rm y", "cd D:/no && rm a & rm y", "cd D:/no && ls || rm y", "cd D:/no && echo hi; cd b && rm y", "cd D:/no && rm a\nrm y"]
+        check("a delete that runs even when the folder it goes to is not there is not read as one in that folder", [c for c in there if way(c, False) != [""]] == [], str([way(c, False) for c in there]))
+        plain = {"cd D:/no && ls && rm a && rm b": ["d:/no/a", "d:/no/b"], "cd D:/no && rm -f -- a; echo done": ["d:/no/a"], "ls | head -3; cd D:/no && rm a | tail -1": ["d:/no/a"]}
+        check("...and one that only runs there is", all(way(c, False) == w for c, w in plain.items()), str([way(c, False) for c in plain]))
+        check("told not to ask, two files at once are still two names", way("Remove-Item D:/a, D:/b -Force -Confirm:$false") == ["d:/a", "d:/b"], str(way("Remove-Item D:/a, D:/b -Force -Confirm:$false")))
+        hid = ['Remove-Item "D:/a"; echo hi & del "D:/z"', 'Remove-Item "D:/a"; echo hi -EA\ndel "D:/z"', 'Remove-Item "D:/a"; echo hi\rdel "D:/z"']
+        check("a second delete behind something harmless is named as well", all(way(c) == ["d:/a", "d:/z"] for c in hid), str([way(c) for c in hid]))
+        check("...but what is not plain is not read, and goes on no other step's yes", [c for c in odd if way(c) != [""]] == [], str([c for c in odd if way(c) != [""]]))
+        check("...nor is that way of writing it read in the other shell, where it means something else", way(f'$f="{p}"; rm $f', False) == [""], "")
+        no = [app.guard('Remove-Item (Get-Item D:/made-up/x*)', **ps) for _ in range(2)][1]      # (the first time he is told to write it plainly)
+        check("a step that could not be read: he is told the yes is to that very step", "letter for letter" in no, no[-300:])
     with asking.App() as app:
         # ---- he asked in his own words: one yes, one mail ----
         def mail(tool, inp):

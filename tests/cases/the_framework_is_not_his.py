@@ -91,7 +91,7 @@ def run(check):
     a = items("seen", "slow-start", "It starts slowly", "--evidence", "4 of 5 days, app/x.js:12", "--framework")
     items("seen", "tide-tool", "The tide tool prints nothing")
     f, whole = items("framework"), items("list")
-    check("what the framework needs stands on its own list with the evidence, and he does not promise when", a.get("ok") is True and "do not promise" in a.get("say", "")
+    check("what the framework needs stands on its own list with the evidence, and he does not promise when", a.get("ok") is True and "no day known" in a.get("for_you", "") and "say" not in a
           and [x["key"] for x in f["framework"]] == ["slow-start"] and "app/x.js:12" in f["framework"][0]["evidence"][0] and len(whole["open"]) == 2, str([a, f]))
     raw = os.path.join(home, "brain", "tracking", "open-items.json")
     rows = json.load(open(raw, encoding="utf-8"))
@@ -105,5 +105,5 @@ def run(check):
     check("a no stays a no until they take it back", "refused" in no and back.get("ok") is True and "tide-tool" in [x["key"] for x in items("list")["open"]], str([no, back]))
 
     text = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
-    told = {n: text("starter", "brain", *n.split("/")) for n in ("instructions.md", "skills/self-improve/SKILL.md", "skills/arrival-briefing/SKILL.md", "BRAIN.md")}
+    told = {n: text("starter", "brain", *n.split("/")) for n in ("instructions.md", "skills/self-improve/SKILL.md", "BRAIN.md")}
     check("no text of his still sends him into the framework", not [n for n, t in told.items() if any(x in t for x in ("change.py", "fixguard", "fixes.py", "developer mode", "proposals/"))], str([n for n in told]))

@@ -90,9 +90,10 @@ function learnWords(text, prevText) {
   const prevWords = String(prevText).match(/[A-Za-zÀ-ÿ'’-]{3,}/g) || [];
   const prevSet = new Set(prevWords.map((w) => w.toLowerCase()));
   const out = { words: [], pairs: [] };
+  const named = /^(?:it|the)/i.test(m[0]);       // ("I said everything": a name only when it is written as one, or they say that it is one)
   for (const w of m[1].match(/[A-Za-zÀ-ÿ'’-]{4,}/g) || []) {
     const lw = w.toLowerCase();
-    if (COMMON.has(lw) || prevSet.has(lw)) continue;                // already heard right, or an everyday word
+    if (COMMON.has(lw) || prevSet.has(lw) || (w === lw && !named)) continue;              // already heard right, or an everyday word
     const heard = prevWords.find((p) => alike(p, w));
     if (!heard) continue;                                            // nothing in his last request sounds like it
     out.words.push(/^[a-z]/.test(w) && /[A-Z]/.test(m[1]) ? w : w.charAt(0).toUpperCase() + w.slice(1));

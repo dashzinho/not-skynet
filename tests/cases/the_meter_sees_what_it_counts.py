@@ -1,11 +1,11 @@
 """15 Dec 2026: the meter was blind in three places. What a step read at full price, what it read from the prompt
 cache (a tenth of that) and what it wrote into the cache (more than full price) were added into one number, and what
-he wrote was not counted: whether a session reads from its cache could not be seen in his own record. The two small
-sessions that answer on every request (the first word, the second lane) were on no meter. And a worker's cost was
+he wrote was not counted: whether a session reads from its cache could not be seen in his own record. The small
+sessions that answer on every request (the second lane, the screen pilot) were on no meter. And a worker's cost was
 no part of the day's budget for unasked work, so a briefing he started by himself and gave to a worker cost it nothing.
 
 Now a row has input, cache_read, cache_write and output apart (and `tokens` as it was, for every reader), the small
-sessions write rows of their own ("front", "lane": numbers only), and a worker counts in the budget unless they
+sessions write rows of their own ("lane"; "front" in old ones: numbers only), and a worker counts in the budget unless they
 asked for the job. The budget's threshold and its words are as they were."""
 import json, os, subprocess, sys, tempfile, time
 
@@ -62,10 +62,10 @@ const R = [{ t, src: 'scheduled', usd: 1 }, { t, src: 'auto', usd: 0.5 }, { t, s
 out.unasked = M.unaskedByDay(R)[day];
 out.budget = [M.budgetOf(undefined, { a: 1, b: 2, c: 3, d: 4, [day]: 99 }, day), M.budgetOf(3, {}, day), M.budgetOf(undefined, { a: 1 }, day)];
 
-// ---- a small session (the first word, the second lane): what it uses is handed to its user, in numbers ----
+// ---- a small session (the second lane, the screen pilot): what it uses is handed to its user, in numbers ----
 const fake = () => { const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.stdin = { write: () => true, end: () => {}, writable: true }; p.pid = 0; return p; };
 let proc = null; const metered = [];
-const s = new MiniSession({ name: 'front', model: 'haiku', system: 'x', renewAfter: 2, restRetryMs: 1e6, exe: 'none', log: () => {}, spawn: () => (proc = fake()), meter: (row) => metered.push(row) });
+const s = new MiniSession({ name: 'lane', model: 'haiku', system: 'x', renewAfter: 2, restRetryMs: 1e6, exe: 'none', log: () => {}, spawn: () => (proc = fake()), meter: (row) => metered.push(row) });
 s.start();
 const say = (lines) => proc.stdout.emit('data', lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
 (async () => {
@@ -116,8 +116,8 @@ def run(check):
     check("...and when it is stopped; a new session's running total starts at nothing; never a word of what was asked or written",
           len(ms) == 1 and ms[0].get("turns") == 1 and abs(ms[0].get("usd") - 0.002) < 1e-9 and o["miniNoWords"], str(ms))
     src = lambda *q: open(os.path.join(ROOT, *q), encoding="utf-8").read()
-    check("the first word and the second lane write theirs as \"front\" and \"lane\"",
-          "J.meter.record({ ...row, src: 'front' })" in src("app", "core", "mind", "front.js") and "J.meter.record({ ...row, src: 'lane' })" in src("app", "core", "mind", "lane.js"), "")
+    check("the second lane writes its own as \"lane\"",
+          "J.meter.record({ ...row, src: 'lane' })" in src("app", "core", "mind", "lane.js"), "")
     w = src("app", "core", "mind", "workers.js")
     check("a worker's row says what kind of request set it going, and has its parts", "job.for = f" in w and "src: 'worker', ...(job.for ? { for: job.for } : {})" in w and "...(r.parts || {})" in w
           and "...(r.parts || {})" in src("app", "core", "mind", "side.js"), "")

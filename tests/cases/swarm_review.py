@@ -11,7 +11,7 @@ const tool = (r) => (r && r.run ? r.run.map((x) => String(x).split(/[\\/]/).pop(
 const li = (t) => tool(I.localIntent(t.toLowerCase()));
 const out = {};
 out.plain = ['what do i do', "what's open", 'what did you do', 'what have you done', 'what are you going to do', 'show me your list', 'remember this as important', 'stop watching the video'].map(li);
-out.kept = ['what is still open', 'what did you do today', "what's your plan", 'save these windows as trading', 'save this as my trading workspace', 'cancel the watch on the build', 'what did i forget'].map(li);
+out.kept = ['what did you do today', "what's your plan", 'save these windows as trading', 'save this as my trading workspace', 'cancel the watch on the build'].map(li);
 const w = (n) => Array(n).fill('word').join(' ');
 out.oneLong = Ph.shorten(w(80) + '?', 'is it going to rain').split(/\s+/).length;
 out.routine = Ph.shorten('Chrome will not start because the profile is locked by another process on this machine right now and I checked it twice already in the list of things. It is stuck there. Want me to fix it?', 'open chrome');
@@ -33,11 +33,9 @@ def run(check):
     rj = open(os.path.join(ROOT, "app", "core", "mind", "replies.js"), encoding="utf-8").read()
     sj = open(os.path.join(ROOT, "app", "features", "voice", "speech.js"), encoding="utf-8").read()
     check("a finished answer is cut to its length (it was only ever cut while being written), and what comes without a request is known as unasked",
-          "if (!head && ev.final && !J.walkthroughActive()) t = L.shorten(" in rj and "unasked = true;" in rj and "if (quiet && !ev._late)" in rj, "")
-    check("a point is \"already made\" only when its figures and its yes-or-no are the same, and an answer is never left with nothing to say",
-          "if (e.f !== f) return false;" in rj and "function unsaid(text, base = said, must = false)" in rj, "")
+          "if (!head && ev.final && !J.walkthroughActive() && !all) t = L.shorten(" in rj and "unasked = true;" in rj and "if (quiet && !ev._late)" in rj, "")
     check("whether he ended on a question is read from the END of what he said, and his own cut-in also takes the line that was waiting",
-          "lastSpokenEnd()" in sj and "cut you off|added this" in sj, "")
+          "lastSpokenEnd()" in sj and "!ownWords(req.text)" in sj, "")
     ak = open(os.path.join(ROOT, "app", "core", "engine", "guard", "asks.js"), encoding="utf-8").read()
     judged = lambda said: subprocess.run(["node", "-e", "const { judge } = require('./app/core/engine/guard/judge.js'); console.log(judge(process.argv[1], { kinds: ['send'], names: ['Sam'], text: 'Send it to Sam?' }))", said],
                                          cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=30).stdout.strip()

@@ -18,7 +18,6 @@ function world(o = {}) {
     isDisplayPath: () => false, brain: { record: () => {}, recentTurns: () => [], logTurn: () => {} } };
   require(path.join(root, 'app/core/mind/replies.js'))(J);
   require(path.join(root, 'app/core/mind/place.js'))(J);
-  if (o.front) { J.settings.front = false; require(path.join(root, 'app/core/mind/front.js'))(J); }
   c.J = J;
   c.ask = (q) => { c.said.length = 0; J.emit('heard', q); J.s.lastUserText = q; J.emit('request', { text: q, raw: q }); J.emit('harness', { k: 'user' }); };
   c.narrate = (text) => J.emit('harness', { k: 'text', text, final: false, id: `b${++c.n}` });

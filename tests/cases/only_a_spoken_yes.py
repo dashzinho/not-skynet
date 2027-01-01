@@ -60,7 +60,7 @@ const FLIGHTS = 'The morning flight is the cheapest by forty francs and the even
   await sleep(15);
   c.J.submit('no');
   c.J.emit('harness', { k: 'end' }); c.J.s.thinking = false; c.J.s.turnOpen = false;
-  c.result({ name: 'Flight prices', text: FLIGHTS, worker: 1 });
+  c.result({ name: 'Flight prices', text: `${FLIGHTS} ${FLIGHTS}`, worker: 1 });          // (long: a short one is told, not offered)
   c.J.say('Okay.'); c.lastSay = Date.now() - 60e3;                   // (a minute on: the queue does not offer over a question just asked)
   c.T.tick();
   out.offer = c.said[c.said.length - 1];
@@ -118,9 +118,14 @@ const FLIGHTS = 'The morning flight is the cheapest by forty francs and the even
   await sleep(15);
   const n = c.sent.length;
   c.J.submit("no don't");
-  c.J.submit('uh huh');                                              // (a fragment that is no refusal is still dropped)
+  c.J.submit('uh huh'); c.J.submit('mm, the');                                              // (a fragment that is no refusal is still dropped)
   await sleep(50);
   out.refused = { rec: c.rec, mine: c.mine().map((e) => [e.text, e.via || '']), sent: c.sent.slice(n) };
+  // 7. one new number seconds after they asked, in a voice that scores little; the same much later, and one that is no voice of theirs
+  out.number = await Promise.all([[0.34, 4000], [0.34, 60000], [0.12, 4000]].map(async ([voice, ago]) => {
+    const d = world(); d.J.s.thinking = true; d.J.s.turnOpen = true; d.J.s.turnOpenAt = Date.now() - ago; d.J.s.lastSubmit = Date.now() - ago;
+    d.J.submit('Eighteen', { voice }); await sleep(2000); return d.mine().some((e) => /eighteen/i.test(e.text));
+  }));
   console.log(JSON.stringify(out));
   process.exit(0);
 })().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack || e) })); process.exit(0); });
@@ -173,6 +178,7 @@ def run(check):
         check("a tap and a spoken afterthought merged into one line: recorded as tapped",
               m["mine"] == [["yes go ahead with it and add the other file too", "tap"]] and m["sent"] == 1, str(m))
         check("two spoken pieces are one spoken line, as before", o["spokenMerge"] == [["use the blue one instead and make it larger", ""]], str(o["spokenMerge"]))
+        check("a word that changes what they asked seconds ago is not thrown away for its low voice score", o["number"] == [True, False, False], str(o["number"]))
         rf = o["refused"]
         check("\"no don't\" while a turn is open is written as his words; a fragment that refuses nothing is dropped as before",
               rf["mine"] == [["yes", ""], ["no don't", ""]], str(rf["mine"]))

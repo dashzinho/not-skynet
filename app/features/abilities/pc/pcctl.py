@@ -359,6 +359,10 @@ def act(a):
             print("could not open " + arg + ": Windows could not start it"); return 1
         if not dry and not str(t).lower().startswith("http"):
             note("opened", f"opening {arg}", name=arg, before=before)
+            try:                                              # (wanted now: not closed as one that was only looked into, apps/leave.py)
+                os.remove(os.path.join(P.STATE, "apps", arg.replace(" ", "-") + ".looked"))
+            except OSError:
+                pass
         print("opened " + arg); return 0
     return 2
 

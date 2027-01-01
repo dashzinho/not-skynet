@@ -1,0 +1,25 @@
+{
+  "name": "connect",
+  "description": "Connects him to any account or service of yours: by a connector, a key, or a browser with no window. You sign in or hand over the key yourself; he never sees it.",
+  "tools": [
+    "connect.py"
+  ],
+  "nudges": [
+    {
+      "name": "changes where you are connected",
+      "run": [
+        "connect.py",
+        "news"
+      ],
+      "every": 15,
+      "hours": [
+        8,
+        22
+      ],
+      "repeatHours": 48
+    }
+  ],
+  "usage": [
+    "- To look in any account, club or service you have no tool for, FIRST and yourself, no helper, browser or new tool: PY {DIR}/connect.py (alone: what is connected, how to add one). They sign in or copy a key. Also for their mail."
+  ]
+}

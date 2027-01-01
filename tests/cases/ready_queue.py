@@ -136,7 +136,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   J.emit('session:start');
   const q1 = { text: 'thanks, what else', prefix: [] }; J.emit('request:compose', q1);
   out.mindNote = [/never say it to/.test(q1.prefix[0] || ''), /do not bring one up yourself/.test(q1.prefix[0] || ''), /not offered yet/.test(q1.prefix[0] || '')];
-  for (const i of T.list()) call0(`do=drop&n=${i.id}`);
+  out.unheard = [/one that answers what .{2,5} speaks? of now/.test(q1.prefix[0] || '')]; for (const i of T.list()) out.unheard.push(call0(`do=drop&n=${i.id}`));
 
   // ---- "queue the brief": the overview they are in is put aside as it stands, and comes back the same ----
   let ended = '', resumed = null;
@@ -167,7 +167,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // ---- 9 Dec 2026, three testers and six hundred phrases ----
   {
     const fresh = () => { for (const i of T.list()) call0(`do=drop&n=${i.id}`); said.length = 0; held.length = 0; };
-    const add3 = () => { call0('do=add&name=Evening%20briefing&say=' + encodeURIComponent(BRIEF)); call0('do=add&name=Flight%20prices&say=' + encodeURIComponent(FLATS)); call0('do=add&name=League%20rankings&say=' + encodeURIComponent(FLATS + ' More.')); };
+    const add3 = () => { const real = Date.now; Date.now = () => real() - 11 * 60e3; call0('do=add&name=Evening%20briefing&say=' + encodeURIComponent(BRIEF)); call0('do=add&name=Flight%20prices&say=' + encodeURIComponent(FLATS)); call0('do=add&name=League%20rankings&say=' + encodeURIComponent(FLATS + ' More.')); Date.now = real; };      // (what he queues himself is offered ten minutes later: they have passed)
     const offer = () => { lastEnd = 'Done.'; lastSay = Date.now(); T.tick(); return said.length; };
     fresh(); overview = null; J.explore.active = () => !!overview; exploreSpoke = false;
     await sleep(3100);
@@ -202,7 +202,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (const nm of ['Build the evening briefing page', 'API status check', 'Your server check', 'the flat search']) call0('do=add&name=' + encodeURIComponent(nm) + '&say=' + encodeURIComponent(FLATS));
     T.hear("What's in the queue?"); out.sNames = said[said.length - 1];
     // asked about once: the same page again takes over what was already answered
-    fresh(); call0('do=add&name=Evening%20briefing&page=briefing.html'); offer(); T.hear('No, later.');
+    fresh(); { const real = Date.now; Date.now = () => real() - 11 * 60e3; call0('do=add&name=Evening%20briefing&page=briefing.html'); Date.now = real; } offer(); T.hear('No, later.');
     call0('do=add&name=Evening%20briefing&page=briefing.html&say=' + encodeURIComponent(BRIEF));
     out.sOnce = T.list().map((i) => [i.offered, i.declined]);
     // what the app presented is told to the mind; then the queue is empty
@@ -243,6 +243,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   require(path.join(root, 'app/core/mind/helpers.js'))(J2);
   J2.helpers.scan();
   out.wrote = [J2.helpers.wrote('briefing.html'), J2.helpers.wrote('riefing.html'), J2.helpers.around().map((h) => h.id)];
+  // offered and left lying for more than an hour: no answer to "anything else?" any more, and still there when they ask what waits
+  const lain = (mins, text) => {
+    const at = Date.now() - mins * 60e3, on = {};
+    fs.writeFileSync(P.data('queue.json'), JSON.stringify({ at, items: [{ id: 1, at, firstAt: at, offeredAt: at, offered: 1, declined: false, pages: [], text: 'The kite list is not in yet.', name: 'Kite list', helper: 'k1', asks: false }] }));
+    require(path.join(root, 'app/core/mind/tray.js'))({ ...J, on: (e, f) => { (on[e] = on[e] || []).push(f); }, emit: () => {} });
+    const r = { text, prefix: [] }; on['request:compose'].forEach((g) => g(r)); return /Kite list/.test(r.prefix.join(' '));
+  };
+  out.lain = [lain(10, 'anything else?'), lain(120, 'anything else?'), lain(120, "what's in the queue")];
+  // a long result nobody has opened yet: told at once when they asked for it themselves, offered when they did not
+  const own = (asked) => {
+    const at = Date.now(), lines = [];
+    fs.writeFileSync(P.data('queue.json'), JSON.stringify({ at, items: [{ id: 1, at, firstAt: at, offered: 0, declined: false, pages: [], text: 'The ferry firm wrote twice. ' + 'The second letter moves the summer sailing by one hour and changes nothing else. '.repeat(6), name: 'Ferry letters', helper: 'k1', asks: false }] }));
+    const J3 = { ...J, askedFor: () => asked, say: (t) => { lines.push('offer: ' + t); return true; }, on: () => {}, emit: (e, ev) => { if (ev && ev.k === 'text') lines.push('told: ' + ev.text); } };
+    require(path.join(root, 'app/core/mind/tray.js'))(J3); J3.tray.tick(); return lines.map((x) => x.slice(0, 32));
+  };
+  out.own = [own(true), own(false)];
   console.log(JSON.stringify(out));
   process.exit(0);
 })().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack || e) })); process.exit(0); });
@@ -275,6 +291,8 @@ def run(check):
           o["offer"] == [["The evening briefing is ready. Shall I show it in place of this, or later?"], 1] and o["once"] == 1, str([o["offer"], o["once"]]))
     check("a no keeps it, says how to get it, and it is not asked again",
           o["no"][0] is True and "Ask for it" in o["no"][1] and "queue" not in o["no"][1] and o["no"][2] == [["Evening briefing", True]] and o["notAgain"] == 0, str([o["no"], o["notAgain"]]))
+    check("a report that lay for an hour is no answer to \"anything else?\", and is there when they ask what waits", o["lain"] == [True, False, True], str(o["lain"]))
+    check("a long result they asked for is told, not announced; one that came by itself is offered", o["own"][0][:1] and o["own"][0][0].startswith("told: The ferry firm wrote") and o["own"][1][:1] and o["own"][1][0].startswith("offer:"), str(o["own"]))
     check("the mind is told once what they have not heard yet, and never in a request of the app's own", o["note"] == [1, True, 0, 0], str(o["note"]))
     check("an ordinary request, a question about it and a stray yes are not taken for the queue", o["other"] == [False, False, False], str(o["other"]))
     check("its name brings it up: the report as written and its page, with no model",
@@ -293,6 +311,9 @@ def run(check):
           o["empty"][0] is True and "Nothing's waiting" in o["empty"][1] and o["empty"][2] is False, str(o["empty"]))
     check("his own tool lists, presents and refuses a number that is not there",
           re.match(r"#\d+ Flight comparison", o["ctl"][0]) and o["ctl"][1] is True and "no such item" in o["ctl"][2], str(o["ctl"]))
+    u = o["unheard"]
+    check("one that answers what they speak of is the mind's to tell; dropped unheard, its words come back to be told",
+          u[0] is True and len(u) > 1 and all("NOT heard it" in x for x in u[1:]) and any("eight percent" in x for x in u[1:]), str(u))
     check("the mind's own closing question that names an item is the offer: their yes is answered by the app",
           o["mindOffer"][0] is True and o["mindOffer"][1] == ["flights.html"] and o["mindOffer"][2] == 0, str(o["mindOffer"]))
     check("the mind can put something of its own there, and is told the word is the app's and the offer is the app's",
@@ -321,7 +342,7 @@ def run(check):
     check("with no question open, another thing that shares a word with a queued one is not taken for it", o["sQuiet"] == [False] * 6, str(o["sQuiet"]))
     check("the natural ways of saying yes, no and \"what's waiting\" are understood", o["sYes"] == [] and o["sNo"] == [] and o["sList"] == [], str([o["sYes"], o["sNo"], o["sList"]]))
     check("after one of several is chosen, a bare okay is not a yes to the next", o["sNext"] == [False, 2], str(o["sNext"]))
-    check("a report they said yes to is said in full, as an answer they asked for", o["sWhole"] is True and "ev._asked ? 'explain it in full' : asked(), ev._asked ? QUEUE_CHARS : settings.maxChars" in src("app", "core", "mind", "replies.js"), str(o["sWhole"]))
+    check("a report they said yes to is said in full, as an answer they asked for", o["sWhole"] is True and "ev._asked ? 'explain it' : asked(written), ev._asked ? QUEUE_CHARS : settings.maxChars" in src("app", "core", "mind", "replies.js"), str(o["sWhole"]))
     check("muted, it cannot be said: it stays in the queue", o["sMuted"] == [False, 3], str(o["sMuted"]))
     check("names are said as things (\"the evening briefing\", \"the API status check\"), never \"the your\" or \"the build\"",
           "the evening briefing" in o["sNames"] and "the API status check" in o["sNames"] and "the server check" in o["sNames"] and "the the" not in o["sNames"], str(o["sNames"]))

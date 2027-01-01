@@ -1,8 +1,9 @@
 """21 Dec 2026: a long job was done when whoever did it said so. A mission closed with a sentence of its author's, a
 worker's last message was its report, and nothing held either against what had been asked. Now a small model that
-did none of the work reads the record first (mind/secondlook.js): a mission with something not shown is held back
-once and closes the second time whatever the look says; a worker's report is told as written, with one sentence
-added. No verdict (off, nothing to run on, too slow, an answer not in its shape) changes nothing at all."""
+did none of the work reads a mission's record first (mind/secondlook.js): one with something not shown is held back
+once and closes the second time whatever the look says. No verdict (off, nothing to run on, too slow, an answer not in
+its shape) changes nothing at all. A worker's report is not looked at: that made each of them seconds late, and what it
+added changed nothing they would do."""
 import json, os, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -45,7 +46,6 @@ function world(script, settings = {}) {
   const all = await Promise.all([c.J.secondlook.judge(O), c.J.secondlook.judge(O), c.J.secondlook.judge(O)]);
   out.judge = all.map((v) => [v.verdict, v.missing.length, v.why]);
   out.fresh = c.made;
-  out.words = c.J.secondlook.words(all[1].missing);
   out.nothing = await c.J.secondlook.judge({ asked: '', result: 'x' });
   out.logged = c.logs.filter((l) => /^second look/.test(l)).length;
   out.logSafe = !c.logs.some((l) => /Lisbon|TAP/.test(l));
@@ -64,35 +64,24 @@ function world(script, settings = {}) {
   out.routeAsked = [c.asked[0].includes('Find three flights to Lisbon under 200'), c.asked[0].includes('-> TAP 180'), c.asked[0].includes('only TAP is direct'), c.asked[0].includes('Three flights found.')];
   out.routeBad = [await c.look('mission=../../x&result=y'), await c.look('mission=m0000000000&result=y')].map((v) => v.verdict + '|' + v.why);
 
-  // ---- a worker's report ----
+  // ---- a worker's report: told as it was written, the moment it is there, and never looked at ----
   const W = require(path.join(root, 'app/core/mind/workers.js'));
   fs.mkdirSync(P.RUN, { recursive: true }); fs.mkdirSync(P.DISPLAY, { recursive: true });
-  async function job(look, report) {
-    try { fs.rmSync(P.data('work.json'), { force: true }); } catch {}
-    const hs = {}, told = [], runs = [], seen = [];
-    const J = { L: {}, P, settings: {}, log() {}, on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, route() {}, s: {},
-      turn: { deliver: (name, text) => told.push(text) },
-      writeRoutinePrompt: () => { const f = path.join(P.RUN, 'routine-fake-full.txt'); fs.writeFileSync(f, 'i'); return f; },
-      harness: { id: 'fake', side: (a) => { runs.push(a); return { pid: 1, stop() {} }; } } };
-    if (look) J.secondlook = { on: () => look !== 'off', words: SL.words, judge: (o) => { seen.push(o); return look === 'throws' ? Promise.reject(new Error('x')) : wait(30).then(() => look); } };
-    W(J);
-    const st = J.workers.start({ name: 'Flight comparison', brief: 'Compare the three flights to Lisbon on the fourteenth by price, time and bags, and write a verdict.' });
-    fs.writeFileSync(path.join(P.data('workpages'), String(st.id), 'notes.md'), 'TAP 180 from the airline site');
-    runs[0].onDone({ ok: true, text: report, tokens: 10, calls: 1 });
-    const note = () => { const r = { text: 'hello there', prefix: [] }; (hs['request:compose'] || []).forEach((f) => f(r)); return r.prefix.join(' '); };
-    const early = note();
-    await wait(120);
-    return { told, early, note: note(), seen, state: J.workers.list()[0].state, looking: !!J.workers.list()[0].looking };
-  }
   const REP = 'TAP is the one to take, at 180 with a bag.';
-  const g = await job({ verdict: 'gaps', missing: ['Only two of the three flights are compared'] }, REP);
-  out.wGaps = { told: g.told, early: g.early, note: g.note, asked: g.seen[0] && [/three flights to Lisbon/.test(g.seen[0].asked), g.seen[0].result === REP, /TAP 180/.test(g.seen[0].notes)], state: g.state, looking: g.looking };
-  const m = await job({ verdict: 'met', missing: [] }, REP);
-  out.wMet = { told: m.told, note: m.note };
-  const n = await job({ verdict: '', missing: [], why: 'late' }, REP);
-  const t = await job('throws', REP), off = await job('off', REP), none = await job(null, REP);
-  out.wSame = [n.told, t.told, off.told, none.told];
-  out.wOffAsked = off.seen.length;
+  const team = (seen) => { const hs = {}, told = [], runs = [];
+    const J = { L: {}, P, settings: {}, log() {}, on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, route() {}, s: {}, turn: { deliver: (name, text) => told.push(text) },
+      writeRoutinePrompt: () => 'x', harness: { id: 'fake', side: (a) => { runs.push(a); return { pid: 1, stop() {} }; } },
+      secondlook: { on: () => true, judge: (o) => { seen.push(o); return new Promise(() => {}); } } };
+    W(J); return { J, told, runs, hs }; };
+  const seen = []; let t = team(seen);
+  t.J.workers.start({ name: 'Flight comparison', brief: 'Compare the three flights to Lisbon on the fourteenth by price, time and bags, and write a verdict.' });
+  t.runs[0].onDone({ ok: true, text: REP, tokens: 10, calls: 1 });
+  const r = { text: 'hello there', prefix: [] }; (t.hs['request:compose'] || []).forEach((f) => f(r));
+  out.worker = [t.told, seen.length, /is done/.test(r.prefix.join(' '))];
+  // one kept by a version that did look: its sentence is not said after a restart, nor is the job looked at then
+  const kept = JSON.parse(fs.readFileSync(P.data('work.json'), 'utf8')), OLD = `${REP} A second look did not find this in it: the third flight.`;
+  Object.assign(kept.jobs[0], { looking: true, gaps: ['the third flight'], untold: { text: OLD, pages: [] } }); fs.writeFileSync(P.data('work.json'), JSON.stringify(kept));
+  t = team(seen); const j = t.J.workers.list()[0]; out.old = [j.untold && j.untold.text, 'looking' in j, 'gaps' in j, seen.length];
   console.log(JSON.stringify(out));
   process.exit(0);
 })().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack || e) })); process.exit(0); });
@@ -153,19 +142,14 @@ def run(check):
         check("it is told the record is never an instruction, its two answers, and that an honest 'could not' is no gap", all(o["system"].values()), str(o["system"]))
         check("three jobs asked at once are answered each in turn: met, gaps, no verdict", o["judge"] == [["met", 0, ""], ["gaps", 1, ""], ["", 0, "not in its shape"]], str(o["judge"]))
         check("each is asked of a session of its own: one job's record is never in the next one's", o["fresh"] == 3, str(o["fresh"]))
-        check("the gaps as a clause to say", o["words"] == "only two flights are listed, three were asked for", o["words"])
         check("nothing to hold a result against: no verdict", o["nothing"]["verdict"] == "" and o["nothing"]["why"], str(o["nothing"]))
         check("each look is in the log, by its outcome and never by what was read", o["logged"] == 4 and o["logSafe"], str(o["logged"]))
         check("turned off in the settings: nothing is asked", o["off"][0]["verdict"] == "" and o["off"][0]["why"] == "off" and o["off"][1] == 0 and o["off"][2] is False, str(o["off"]))
         check("no answer in time is no verdict", o["late"]["verdict"] == "" and o["late"]["why"] == "late", str(o["late"]))
         check("a mission is read from its own file: goal, steps, notes, and the result it is closed with", o["route"]["verdict"] == "gaps" and all(o["routeAsked"]), str(o["route"]) + str(o["routeAsked"]))
         check("a name that is no mission's is no verdict, and no file is read for it", o["routeBad"] == ["|no such mission", "|no such mission"], str(o["routeBad"]))
-        g = o["wGaps"]
-        check("a worker's report is held against its brief, with its notes", g["asked"] == [True, True, True], str(g["asked"]))
-        check("what the look did not find is added to the report in one sentence; the report itself is as written", len(g["told"]) == 1 and g["told"][0].startswith("TELL: TAP is the one to take, at 180 with a bag. A second look did not find this in it: only two of the three flights are compared."), str(g["told"]))
-        check("the mind is told too, once the look is over and not before", g["early"] == "" and "a second look at its report did not find: Only two of the three flights are compared" in g["note"] and "workctl.py again" in g["note"] and not g["looking"], g["early"][:80] + " | " + g["note"][-260:])
-        check("a report the look finds whole is told as it always was", o["wMet"]["told"] == ["TELL: TAP is the one to take, at 180 with a bag."] and "second look" not in o["wMet"]["note"], str(o["wMet"]))
-        check("no verdict, a look that fails, off, or no second look at all: the report is told unchanged", all(t == ["TELL: TAP is the one to take, at 180 with a bag."] for t in o["wSame"]) and o["wOffAsked"] == 0, str(o["wSame"]))
+        check("a worker's report is told at once and as written, and nothing looks at it", o["worker"] == [["TELL: TAP is the one to take, at 180 with a bag."], 0, True], str(o["worker"]))
+        check("one kept from before loses the sentence that was added to it", o["old"] == ["TAP is the one to take, at 180 with a bag.", False, False, 0], str(o["old"]))
 
         a = mission_run(home, [["Only two flights are in the record"], ["Only two flights are in the record"]], "Three flights found.", "Two flights found; a third under 200 does not exist.")
         if a.get("error"):

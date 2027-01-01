@@ -25,8 +25,11 @@ def run(check):
     check("without the person's list only the name itself wakes", W.addressed("Nover", "Nova", [])[0] is False and W.addressed("Nova", "Nova", [])[0] is True)
     check("the list is the person's own, read from their settings", "wakeHeard" in open(os.path.join(ROOT, "app", "features", "ears", "wakename.py"), encoding="utf-8").read())
     check("a near miss is checked", W.near_miss(0.1, 0.35) and not W.near_miss(0.02, 0.35) and not W.near_miss(0.4, 0.35))
+    check("...told to sleep, a fainter one too", W.near_miss(0.02, 0.35, True) and not W.near_miss(0.004, 0.35, True))
     src = open(os.path.join(ROOT, "app", "features", "ears", "listener.py"), encoding="utf-8").read()
     # 22 Dec 2026: the check read 1.6 s, so "are you coming on Friday, or" reached it as "Friday, or"
+    after = {"Nova what time is it?": "what time is it?", "is the kite dry. Nova, open the map.": "open the map.", "What time is it?": "What time is it?", "Hey what time is it": "Hey what time is it", "Robin told Nova": "Robin told Nova"}
+    check("a request in one breath with the name keeps its first words, and what stood before the name is not in it", all(W.after_call(t, "Nova", H) == x for t, x in after.items()), str({t: W.after_call(t, "Nova", H) for t in after}))
     check("the words before the name are heard too: over a second of them", W.BLOCKS * 0.08 - 8 * 0.08 - 0.6 >= 1.2 and "else wakename.BLOCKS):], None, time.monotonic()" in src)
     import wakeengine as E
     low = 0.1                                    # the most sensitive the settings allow (engine/settings/settings.js)

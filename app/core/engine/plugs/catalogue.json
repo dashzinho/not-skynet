@@ -11,10 +11,9 @@
   "parts": {
     "hearing": { "setting": "hearingEngine", "label": "Hearing", "about": "What turns your speech into words", "does": "hear", "key": "hearing", "builtin": { "whisper": "Whisper on this PC" }, "default": "whisper", "example": { "openai": "openai:whisper-1", "elevenlabs": "elevenlabs:scribe_v2", "server": "server:http://127.0.0.1:8000#whisper-1" } },
     "voice": { "setting": "voiceEngine", "label": "Voice", "about": "What speaks the replies", "does": "say", "key": "voice", "builtin": { "kokoro": "Kokoro on this PC", "chatterbox": "The natural voice on this PC" }, "default": "kokoro", "example": { "openai": "openai:tts-1@alloy", "elevenlabs": "elevenlabs:VOICE_ID", "server": "server:http://127.0.0.1:8880#kokoro@af_heart" } },
-    "front": { "setting": "frontModel", "label": "First word", "about": "The short line said while the answer is being worked out", "does": "chat", "key": "helpers", "weight": "light" },
     "lane": { "setting": "laneModel", "label": "Second lane", "about": "Answers a quick question while a long job runs", "does": "chat", "key": "helpers", "weight": "full" },
     "pilot": { "setting": "pilotModel", "label": "Screen pilot", "about": "Plans the steps of work on the screen", "does": "chat", "key": "helpers", "weight": "light" },
     "eyes": { "setting": "pilotEyes", "label": "Pilot's eyes", "about": "Reads a picture of the screen for the pilot", "does": "chat", "key": "helpers", "weight": "full", "sees": true },
-    "look": { "setting": "lookModel", "label": "Second look", "about": "Checks a long job's result against what was asked", "does": "chat", "key": "helpers", "weight": "light" }
+    "look": { "setting": "lookModel", "label": "Second look", "about": "Checks a mission's result against what was asked", "does": "chat", "key": "helpers", "weight": "light" }
   }
 }

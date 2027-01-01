@@ -26,6 +26,9 @@ If no helper can be started, do sections 1 to 4 here, as briefly as you can.
 ## 1. What is new
 - Search received mail only: `newer_than:1d -in:sent -label:Processed` (on a Monday before noon: `newer_than:3d`).
   Summary view, every page. Work from sender, category, subject and snippet.
+- Mailboxes the connector does not have, if they connected any: PY {PRODUCT}/app/features/abilities/connect/connect.py (no arguments: which),
+  then `look NAME` for each. Sections 2 and 3 hold for them too, but nothing is labelled or marked read there: what you told before is in
+  your own notes. One that cannot be read is said in your report.
 - Nothing in the list: report NEW: 0 and stop. Do not look at anything else.
 - The Gmail label "Processed" means "a run has seen it" (other routines of yours may use the same
   label). Every thread in the list gets it at the end of this run. Never label mail outside the window, never touch

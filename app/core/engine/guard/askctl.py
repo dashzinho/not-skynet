@@ -5,13 +5,14 @@
                   Kinds: uninstall, install, delete (the whole path), send (the address, or the name as the app shows it),
                   publish, pay ("20 CHF, lamps.example": the most it may cost, and where). After their yes do all of it,
                   what follows from it too. Only what goes beyond it is asked again.
+                  Entries of their calendar too, several in one question: --act "delete: calendar EVENT_ID" (or its exact title)
     askctl.py wait    for a helper: waits for their answer to the question it caused (90 s), and says it
     askctl.py show    what is waiting (nothing printed means nothing is)
-    askctl.py drop    it is no longer waiting: they changed the subject, or it no longer applies
+    askctl.py drop    it is no longer waiting, because it no longer applies. Not because they spoke of something else: the app sees to that
 
 Dropping removes the notice on their screen and the prepared action behind it (a message an app's tool had ready),
 so nothing can still be confirmed later by a stray yes. It deletes nothing of theirs."""
-import glob, json, os, sys, time
+import glob, json, os, re, sys, time
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import notskynet_paths as P                      # noqa: E402  (app/core: found through notskynet.pth or PYTHONPATH)
@@ -21,9 +22,14 @@ import consent                                # noqa: E402
 def job(a):
     import act
     lines = [a[i + 1] for i, x in enumerate(a[:-1]) if x == "--act"]
-    acts = [act.said(x) for x in lines]
+    def one(x):
+        m = re.fullmatch(r"(?i)\s*delete\s*:\s*calendar[\s:]+(.+?)\s*", x)
+        return consent.entry(m[1], by_name=True) if m else act.said(x)
+    got = [one(x) for x in lines]
+    dates = [x for x in got if x and "act" in x]
+    acts = [{**x["act"], "job": True} if x and "act" in x else x for x in got]
     if not acts or None in acts or len(acts) > 12:
-        bad = [x for x, y in zip(lines, acts) if y is None]
+        bad = [x for x, y in zip(lines, got) if y is None]
         print("Not asked. " + (f"This cannot be read: {'; '.join(bad)}. " if bad else "") + "Each --act is one kind and one thing, as shown here:\n" + __doc__.split("\n\n")[1])
         return 2
     w = consent.waiting()
@@ -31,7 +37,14 @@ def job(a):
         print("Another question is with them. End your turn; you are told the answer, then ask this one.")
         return 2
     whole = "; ".join(f"{x['kind']}: {x['target']}" for x in acts)
-    if not consent.note_ask("ask", what="a whole job", key="job " + whole, acts=acts, shown=whole.replace("; ", "\n")):
+    # (a date in the calendar is asked about with its day, in words of its own; the rest of the job as ever)
+    rest, text, shown = [a for a in acts if not a["target"].startswith("calendar:")], "", whole.replace("; ", "\n")
+    if dates:
+        text, shown = consent.entries(dates), "\n".join([*(x["said"].strip(",") for x in dates), *(f"{a['kind']}: {a['target']}" for a in rest)])
+    if dates and rest:
+        other = act.words(rest)
+        text = f"{text[:-1]} and {other[0].lower()}{other[1:-1]}, all of it?"
+    if not consent.note_ask("ask", text, what="a whole job", key="job " + whole, acts=acts, shown=shown):
         print("The question could not be put to them: do not do it.")
         return 2
     print(f"The app is asking them now: \"{consent.waiting()['text']}\" Say nothing about it and end your turn. You are told the answer; one yes covers all of it.")

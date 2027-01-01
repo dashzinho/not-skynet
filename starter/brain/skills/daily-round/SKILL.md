@@ -61,7 +61,7 @@ can be put back becomes an intention (`agenda.py intend ...`, your instructions 
 ## 3. Act yourself, without a yes
 Looking, preparing, reminding and what can be put back need no yes. What goes to someone else, costs money or deletes
 for good does: that goes into the note as "needs your yes".
-- Every item with a time today gets its warning armed, if it has none: `PY {PRODUCT}/app/features/reminders/nudge.py add "what"
+- Every item with a time today that is not in their calendar (the app announces what is) gets its warning armed, if it has none: `PY {PRODUCT}/app/features/reminders/nudge.py add "what"
   --at "YYYY-MM-DD HH:MM" --lead 60,10` (for a last day with no time, 18:00 of that day). Look at
   `nudge.py list` first: never arm the same thing twice, in other words either.
 - Something they are waiting for that you can watch (a download, a result, a status page): a watch (`watch.py`).

@@ -2,10 +2,24 @@
   "name": "weather",
   "description": "Weather now and for the next days, with a weather card.",
   "tools": [
-    "weather.py"
+    "weather.py",
+    "temperature.py"
   ],
   "usage": [
-    "- Weather: PY {DIR}/weather.py [city] [--days 3] (no city = their home city). Writes a weather card."
+    "- Weather: PY {DIR}/weather.py [city] [--days 3] (no city = their home city)."
+  ],
+  "watches": [
+    {
+      "kind": "temperature",
+      "usage": "[CITY] below|above DEGREES (Celsius: convert Fahrenheit first)",
+      "run": [
+        "temperature.py"
+      ],
+      "done": "degrees",
+      "every": 900,
+      "for": "7d",
+      "what": "it gets colder or warmer than a number in a town (their home city when none is given); looked at for a week"
+    }
   ],
   "default": true
 }

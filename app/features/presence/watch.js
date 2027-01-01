@@ -82,7 +82,7 @@ module.exports = function watch(J) {
       });
     }
   }
-  const show = (line) => { shown.add(line); J.emit('reply:final'); J.emit('reply', { text: line, final: true }); };
+  const show = (line) => { shown.add(line); J.emit('reply:final'); J.emit('reply', { text: line, final: true, aside: true }); };
   // Results of watches that piled up while nothing could be said (six scores in a row, once): the newest two are said, all
   // of them are on the screen. Only what a watch saw: a reminder, or a line that asks something, is always said.
   const PILE = 3;

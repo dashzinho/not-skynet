@@ -18,6 +18,7 @@ out.asked = go(long, 'what is the weather', {});
 out.short = go('The backup has finished without errors.', 'x', { unasked: true });
 out.full = go(long, 'explain it in full', {});
 out.two = go('Lisbon is the largest. Porto comes second.', 'x', { unasked: true });
+out.meant = [true, 45].map((unasked) => go(long, 'what is the weather', { unasked, whole: true })[0]);
 console.log(JSON.stringify(out));
 """
 
@@ -36,6 +37,7 @@ def run(check):
     check("...also when forty words of the reply were said before it", 0 < u[0] <= 30 and u[1] is True, str(u))
     u = o["asked"]
     check("...and as the answer to a question, to seventy-five", 30 < u[0] <= 75 and u[1] is True, str(u))
+    check("marked by the mind as one they want all of, it is said whole also when it comes back by itself", o["meant"] == [120, 120], str(o["meant"]))
     check("a short single sentence is said whole, with no cut noted", o["short"][0] == 6 and o["short"][1] is False, str(o["short"]))
     check("asked to explain, the one long sentence is said whole", o["full"][0] == 120 and o["full"][1] is False, str(o["full"]))
     check("two short sentences are said whole", o["two"][0] == 7 and o["two"][1] is False, str(o["two"]))

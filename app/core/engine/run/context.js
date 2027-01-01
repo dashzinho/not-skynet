@@ -75,7 +75,7 @@ function create(o = {}) {
     emit: (e, ...a) => bus.emit(e, ...a),
     logFlush: () => logQueue,                 // resolves when every line so far is in the file
     // He is being stopped on purpose (a restart, the tray's Quit, a signal): said in the log with the reason, and
-    // every part that listens for the end is told. 15 Dec 2026: three parts listened ('exit' the first word, 'quit'
+    // every part that listens for the end is told. 15 Dec 2026: three parts listened ('exit' the small sessions, 'quit'
     // the sentinel, 'shutdown' the work beside the conversation and the session) and nothing ever told them, nor
     // set shuttingDown, so a part ending with the app was "repaired". Once; the process itself is ended by
     // whoever asked (engine/run/main.js sees to it that it does end). Returns false when it was already stopping.

@@ -38,8 +38,8 @@ if d is None:
 tool, inp = str(d.get("tool_name") or ""), d.get("tool_input") or {}
 if not tool.startswith("mcp__"):
     sys.exit(0)
-name = tool.split("__")[-1].lower()
-_GOES = bool(re.search(r"send|reply|forward|post|publish|share|respond|rsvp|invite|comment|delete|trash|remove|event", name))
+name = guard_io.tool_name(tool)
+_GOES = bool(re.search(r"send|reply|forward|post|publish|share|respond|rsvp|invite|comment|delete|trash|remove|event|pay|purchase|buy|sell|book|checkout", name))
 # a worker started for a change to himself (mind/workers.js): its memory is open, so it reads nothing from outside
 if os.environ.get("NOTSKYNET_SELF") == "1" and os.environ.get("NOTSKYNET_WORKER"):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason":
@@ -82,6 +82,10 @@ def unattended_may(tool, name, inp):
     parts = [p for p in re.split(r"[_-]+", name.lower()) if p]
     if not parts:
         return False
+    # (his look around before they talk, features/presence/lookaround.js: it only looks, not even a draft or a label)
+    look = os.environ.get("NOTSKYNET_LOOK") == "1"
+    if look and (name in OWN or re.search(r"label", name)) and not name.startswith(("list_", "get_")):
+        return False
     if name in OWN:
         if name.endswith("_event"):
             if not isinstance(inp, dict) or _reaches(inp) or inp.get("eventType") not in PLAIN_EVENT:
@@ -114,10 +118,9 @@ if os.environ.get("NOTSKYNET_UNATTENDED") == "1" and not (os.environ.get("NOTSKY
             "This tool changes or sends something else of theirs. Do not do it; prepare it (a draft, the exact change) and say in your result that it needs their yes."}}))
         sys.exit(0)
     sys.exit(0)
-name = name.replace("-", "_")
 # what the tool does, by its own name (the last part: gmail's send_message, calendar's respond_to_event). What only goes to
 # the bin or off a list asks nothing.
-OUT = re.compile(r"(?:^|_)(?:send|reply|forward|post|publish|share|respond|rsvp|invite|comment)(?:_|$)|(?:^|_)(?:delete|unshare)(?:_|$)|_to_event$|^create_order|(?:^|_)(?:place|submit)_order")
+OUT = re.compile(r"(?:^|_)(?:send|reply|forward|post|publish|share|respond|rsvp|invite|comment)(?:_|$)|(?:^|_)(?:delete|unshare)(?:_|$)|_to_event$|(?:^|_)(?:create|place|submit)_order|^(?:\w+_)?(?:pay|purchase|buy|sell|checkout)(?:_|$)|^book_|_payment$")
 NOT = re.compile(r"(?:^|_)(?:draft|drafts|label|unlabel|untrash|search|list|get|read|query)(?:_|$)")
 # an event made or changed WITH other people on it sends them an invitation
 # (by any name the calendar gives them: attendees, attendeeEmails, addedAttendees; 10 Dec 2026 only the first was seen)
@@ -128,13 +131,15 @@ INVITES = INVITES or bool(re.search(r"(?:create|update)_filter", name) and re.se
 # what a connector's tool reads is noted for the turn (engine/guard/guard_trust.py): a run nobody attends notes nothing
 try:
     import guard_trust
-    guard_trust.note(tool, inp, helper=bool(d.get("agent_id")))
+    guard_trust.note(tool, inp, helper=bool(d.get("agent_id")), agent=d.get("agent_id") or "")
 except Exception:
     pass                     # (a look is never stopped by this)
-if not INVITES and (not OUT.search(name) or (NOT.search(name) and not re.search(r"(?:^|_)(?:send|delete|trash)(?:_|$)", name))):
+# (a word for looking excuses the one for sending only where it stands before it: get_reply looks, share_list does not)
+does, looks = OUT.search(name), NOT.search(name)
+if not INVITES and (not does or (looks and looks.start() <= does.start() and not re.search(r"(?:^|_)(?:send|delete|trash)(?:_|$)", name))):
     sys.exit(0)
 
-WHAT = "buy or sell in their name" if re.search(r"(?:^|_)(?:create|place|submit)_order", name) else "delete something of theirs" if re.search(r"(?:^|_)delete(?:_|$)", name) else "send something out in their name"
+WHAT = "buy or sell in their name" if re.search(r"(?:^|_)(?:create|place|submit)_order|(?:^|_)(?:pay|purchase|buy|sell|book|checkout|payment)(?:_|$)", name) else "delete something of theirs" if re.search(r"(?:^|_)delete(?:_|$)", name) else "send something out in their name"
 key = hashlib.sha256((tool + "\n" + json.dumps(inp, sort_keys=True, ensure_ascii=False)).encode("utf-8", "surrogatepass")).hexdigest()[:24]
 
 
@@ -251,10 +256,39 @@ if not ok:
         if not ok:
             title = next((str(inp.get(k)) for k in ("subject", "summary", "title") if inp.get(k)), "") if isinstance(inp, dict) else ""
             acts = act.mail(WHAT, [] if hidden(inp) else addresses(inp), title, name)
-            text = (act.letter(name, inp) + "?" if WHAT.startswith("send") else f"Delete {act.clean(title) or 'this'} for good?" if WHAT.startswith("delete")
+            # a delete in the calendar carries only an id: which entry that is, and when, is looked up, for "Delete this for good?" can be
+            # answered by nobody. One that is not in what the app holds is said to be that
+            gone = WHAT.startswith("delete") and "event" in name and consent.entry(next((v for k, v in inp.items() if re.fullmatch(r"(?i)(?:event_?)?id", str(k))), ""))
+            if gone:
+                acts = [gone["act"]]
+                # (a yes to one the guests hear nothing of is none to one they are told of; the other way round it is)
+                silent = str(inp.get("notificationLevel") or inp.get("sendUpdates") or "").upper() == "NONE"
+                odd = any(v and not re.fullmatch(r"(?i)(?:event_?|calendar_?)?id|notificationLevel|sendUpdates", str(k)) for k, v in inp.items())
+                if odd:
+                    acts = [{"kind": "delete", "target": ""}]
+                elif silent and not consent.given(key, acts):
+                    acts = [{**gone["act"], "to": "nobody is told"}]
+                if not odd and (consent.waiting() or {}).get("key") != key:          # (he asked it himself, by its name, and they answered)
+                    ok, q, words = consent.offer_taken(gone)
+                    if not ok:                                                      # (or they told him to, by its name)
+                        ok, q, words = consent.told_to(gone)
+                    # (not a word was said of guests, and by itself the calendar mails them: for nobody but themselves, or it is asked)
+                    if ok and ((gone["event"] or {}).get("guests") or not silent):
+                        ok = False
+                        if not (gone["event"] or {}).get("guests") and consent._first_time(key):
+                            log(tool + "?", "to be said: that nobody is told")
+                            deny("Not done yet, and nothing was asked. If nobody else is on this entry, their yes is there already: the same again now, with notificationLevel NONE (or sendUpdates none). "
+                                 "If somebody is, run the very same again, and they are asked. Say nothing about it.")
+                    if ok:
+                        consent.used_up()
+                        log(tool + "+", f"{'yes to his own question' if q else 'their own order'}: {words[:80]!r} <- {q[-160:]!r}")
+            thing = act.clean(title) or "something of yours I can't name" + (": " + act.clean(re.sub(r"(?:^|_)delete(?:_|$)", " ", name).replace("_", " ")) if name != "delete" else "")
+            text = (act.letter(name, inp) + "?" if WHAT.startswith("send") else consent.entries([gone]) if gone else "Delete an entry of your calendar that I can't name?" if WHAT.startswith("delete") and "event" in name
+                    else f"Delete {thing} for good?" if WHAT.startswith("delete")
                     else f"{act.clean(WHAT[:1].upper() + WHAT[1:], 100)}{': ' + act.clean(title) if title else ''}?")
-            how, words = consent.decide(key, acts, shown=json.dumps(inp, ensure_ascii=False)[:4000], helper=bool(d.get("agent_id")), text=text, what=WHAT)
-            ok = how == "go"
+            if not ok:
+                how, words = consent.decide(key, acts, shown=json.dumps(inp, ensure_ascii=False)[:4000], helper=bool(d.get("agent_id")), text=text, what=WHAT)
+                ok = how == "go"
     except Exception as e:
         log(tool + "!", f"yes error: {type(e).__name__}: {e}")
         words = "The question could not be put to them. Do not do it."

@@ -54,6 +54,7 @@ request cannot be done without learning the app, say in one sentence that you ar
   compare the answer with what the app shows (23 Nov 2026: TradingView's tool answered a price asked for Apple with the
   chart's own symbol, under Apple's name; said "opened a new tab" when none opened; died after printing a good
   answer). Where it is wrong, go round it in your wrapper (the app's page, another command) and write it in NOTES.md.
+- Only to read an account of theirs on a website: the ability connect (connect.py), minutes instead of this.
 - A website (a shop, a bank's pages, a booking site, a web app with no desktop program) is learnt the same way, with
   its own CLI, as soon as a request there takes more than a few browser steps or comes a second time (every step in
   Chrome is a model call that re-reads the whole conversation; one command is one call):

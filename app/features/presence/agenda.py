@@ -3,9 +3,10 @@ Their calendar, kept at hand: what Assistant last read of it today, so "what's o
 model round trip, and a timed event is announced a quarter of an hour before it starts.
 
   agenda.py refresh [--now]
-        the core reads their main calendar (engine/plugs/incoming.js; once for everybody, so not again within ten minutes unless
-        --now) and keeps two weeks back to eight days ahead here. Prints those from today on, and to-dos of the last two
-        weeks that are still open. Use this to look at the calendar; set is for days it does not cover.
+        the core reads their main calendar (engine/plugs/incoming.js; once for everybody, so not again within a minute unless
+        --now; for a routine, ten) and keeps two weeks back to eight days ahead here. Prints those from today on, and to-dos of the last two
+        weeks that are still open; before them what they told you yourself (nudge.py, remind.py), read or not. Use this to
+        look at the calendar; set is for days it does not cover.
   agenda.py set --from YYYY-MM-DD --through YYYY-MM-DD
         every event of those days, just listed from the calendar, as a JSON list on stdin (UTF-8):
         [{"title": "Dentist", "start": "2026-11-25T15:00:00+01:00", "end": "2026-11-25T15:30:00+01:00", "where": "Rue du Lac 4"},
@@ -14,17 +15,19 @@ model round trip, and a timed event is announced a quarter of an hour before it 
         "location", "start": {"dateTime": ...} or {"date": ...}.) Only the days from --from (default today) to
         --through (default --from) are replaced; other days already read today stay. Never from a keyword search:
         that is not every event of a day.
-  agenda.py today | tomorrow | next | week    the line to say, and a page (agenda.html)
+  agenda.py today | tomorrow | next | week    the line to say, and a page (agenda.html); what they told you and
+                                              the calendar does not have is said beside it
   agenda.py status                            which days were read, and when
 
-Only what was read today is answered from. A day that was not read, or nothing read today, exits with code 3 and the
-request goes to the mind, which lists the calendar and sets it again. An answer read more than an hour ago says
-when ("As of nine this morning")."""
+Only what was read today is answered from, and the app is asked to read it again first when that was not just now. A day that
+was not read, or nothing read today, exits with code 3 and the request goes to the mind, which lists the calendar and sets it
+again. Where no new reading came in time, the answer says when the last one was ("As of nine this morning")."""
 import datetime as dt, html, json, os, re, sys, time
 import notskynet_paths as P  # noqa: E402  (app/core: found through notskynet.pth or PYTHONPATH)
 
 F = P.data("agenda.json")
 DEADLINES = P.data("deadlines.json")
+REMINDERS = P.data("reminders.json")
 LEAD = [15]                      # minutes before a timed event that he is told
 AHEAD = 24 * 3600                # a timed event this near is handed to the nudger (further ones wait for the next read: plans change)
 STALE = 3                        # exit code: not read today, or that day was not read
@@ -125,10 +128,92 @@ def clean(events):
         end = when(e.get("end"))
         if end and end[0] < w[0]:
             end = None                                # an end before its start: only the start is believed
-        out.append({"title": title or "Busy", "start": w[0].isoformat(timespec="minutes"), "allday": w[1],
+        if not w[1] and not task and any(words(o["title"]) == words(title) and o["start"] == w[0].isoformat(timespec="minutes") and not o["task"] and not o["allday"] for o in out):
+            continue                                  # (in the calendar twice: one appointment, announced and told once)
+        # (others on it: taking it out may tell them, so that is always asked, engine/guard/guard_send.py. None named is not none there)
+        others = sum(1 for g in e.get("attendees") or [] if isinstance(g, dict) and not g.get("self")) if isinstance(e.get("attendees"), list) else 0
+        out.append({**({"id": str(e["id"])[:200]} if e.get("id") else {}), **({"guests": others} if others else {}), "title": title or "Busy", "start": w[0].isoformat(timespec="minutes"), "allday": w[1],
                     "end": end[0].isoformat(timespec="minutes") if end else None,
                     "where": " ".join(str(e.get("where") or e.get("location") or "").split())[:100], "task": task})
     return sorted(out, key=lambda e: (e["start"], e["title"])), bad
+
+
+CANCELLED = re.compile(r"(?i)^\W*(?:cancell?ed|called off|abgesagt|annul\u00e9e?|cancelad[oa])\s*(?:[:|)\]\u2013\u2014-]|$)|^\W*(?-i:CANCELL?ED)\b|[(\[:|,\u2013\u2014-]\s*(?:cancell?ed|called off|abgesagt|annul\u00e9e?|cancelad[oa])\W*$")
+
+
+def cancelled(e):
+    """Marked as cancelled in its title, and left standing ("CANCELLED: Lunch", "Lunch (cancelled)"): there, but nothing to be reminded of."""
+    return bool(CANCELLED.search(str(e.get("title") or "")))
+
+
+SMALL = set("the and with for from your you our their about".split())
+
+
+def words(text):
+    return set(re.findall(r"\w+", str(text or "").lower())) - SMALL
+
+
+def same(a, b):
+    """One thing written twice ("Dentist", "Dentist, Dr Moura"): within ten minutes, and every word of one is in the other.
+    (One word they share is not enough: a double mention does less harm than a hidden appointment.)"""
+    if abs(a["at"] - b["at"]) > 600:
+        return False
+    x, y = ({w for w in re.findall(r"[^\W_]{3,}", e["text"].lower()) if w not in SMALL} for e in (a, b))
+    return a["text"].lower() == b["text"].lower() or bool(x and y) and (x <= y or y <= x)
+
+
+def ahead(t, until):
+    """Everything with a time after t until then, in order, each thing once: the calendar as read today, the plans they told him
+    (nudge.py) and the reminders. [{at, text, kind: calendar | plan | reminder, often: one that comes back by itself}]"""
+    d, out = load(t.date()) or {"read": {}, "events": []}, []
+    for e in d["events"]:
+        if not e["allday"] and not e["task"] and not cancelled(e):
+            out.append({"at": dt.datetime.fromisoformat(e["start"]).timestamp(), "text": e["title"], "kind": "calendar", "often": False})
+    for f, kind in ((DEADLINES, "plan"), (REMINDERS, "reminder")):
+        for r in P.read_json(f, []) or []:
+            if not isinstance(r, dict) or not isinstance(r.get("due"), (int, float)):
+                continue
+            own = r.get("src") == "agenda"             # (the calendar's own, from an earlier read: it stands for a day that was not read today)
+            if own and dt.datetime.fromtimestamp(r["due"]).date().isoformat() in d["read"]:
+                continue
+            x = {"at": r["due"], "text": " ".join(str(r.get("text") or "").split())[:100], "kind": "calendar" if own else kind, "often": bool(r.get("every"))}
+            if kind == "reminder" or not any(same(x, o) for o in out):
+                out.append(x)
+    return sorted((x for x in out if t.timestamp() < x["at"] <= until.timestamp()), key=lambda x: x["at"])
+
+
+def done_with(text, due, t=None):
+    """They have done with this: the calendar does not say it in its place, when it is the same thing at the same hour (the entry itself stays).
+    What only shares a word with it that day is named, for whoever asked to decide: "buy wine for dinner with Clara" is not the dinner.
+    -> (titles now silent, lines on the others)"""
+    t = t or now()
+    day, old = dt.datetime.fromtimestamp(due).date(), P.read_json(DEADLINES, [])
+    old = [d for d in (old if isinstance(old, list) else []) if isinstance(d, dict)]
+    gone = {(d.get("text"), int(d.get("due") or 0)) for d in old if d.get("src") == "agenda" and d.get("fired")}
+    quiet, near, mine = [], [], words(text)
+    for x in ahead(t, dt.datetime.combine(day, dt.time(23, 59, 59))):
+        if dt.datetime.fromtimestamp(x["at"]).date() != day or x["often"]:
+            continue
+        if x["kind"] == "calendar":
+            # (as it stands in the file, by its whole title: ahead gives the calendar's own)
+            if (x["text"], int(x["at"])) in gone:
+                continue
+            if same(x, {"at": due, "text": text}):
+                quiet.append(x)
+                continue
+        if {w for w in mine if len(w) > 3} & words(x["text"]):
+            tool = {"calendar": "nudge.py", "plan": "nudge.py", "reminder": "remind.py"}[x["kind"]]
+            near.append(f"{dt.datetime.fromtimestamp(x['at']):%H:%M} {x['text']} ({tool} remove \"{x['text']}\")")
+    if quiet:
+        keys = {(x["text"], int(x["at"])) for x in quiet}
+        write(DEADLINES, [d for d in old if not (d.get("src") == "agenda" and (d.get("text"), int(d.get("due") or 0)) in keys)]
+              + [{"text": x["text"], "due": x["at"], "lead": LEAD, "fired": LEAD, "src": "agenda", "off": True} for x in quiet])
+    return [x["text"] for x in quiet], near
+
+
+def told(t, first, last, kinds=("plan",)):
+    """What they told him himself of those days, for the lines below."""
+    return [x for x in ahead(t, dt.datetime.combine(last, dt.time(23, 59, 59))) if x["kind"] in kinds and dt.datetime.fromtimestamp(x["at"]).date() >= first]
 
 
 def sync_deadlines(events, at, read=None):
@@ -138,18 +223,45 @@ def sync_deadlines(events, at, read=None):
     old = P.read_json(DEADLINES, [])
     old = [d for d in (old if isinstance(old, list) else []) if isinstance(d, dict)]
     num = lambda v: int(v) if isinstance(v, (int, float)) else 0
+    events = [e for e in events if not cancelled(e)]
     fired = {(d.get("text"), num(d.get("due"))): d.get("fired") or [] for d in old if d.get("src") == "agenda"}
+    off = {(d.get("text"), num(d.get("due"))) for d in old if d.get("off")}          # (taken off by them: nothing is said of it, the greeting included)
     day = lambda d: dt.datetime.fromtimestamp(num(d.get("due"))).date().isoformat()
     # (an event of a day that was not read today keeps the heads-up an earlier read gave it)
     keep = [d for d in old if d.get("src") != "agenda" or (read is not None and day(d) not in read and num(d.get("due")) > at)]
+    # A plan they told him that is an event of the calendar (its "cal": the event's id, title and hour) goes where the event
+    # goes: else it says the old hour as their own word.
+    start = lambda e: dt.datetime.fromisoformat(e["start"]).timestamp()
+    for d in [d for d in keep if d.get("src") != "agenda" and num(d.get("due")) > at]:
+        c = d.get("cal")
+        if c:
+            # (by its id; else the one of that name and hour: written anew, or the other half of one that was there twice)
+            l = [e for e in events if (e["id"] == c[0] if e.get("id") and c[0] else e["title"] == c[1])] or [e for e in events if e["title"] == c[1] and start(e) == c[2]]
+            if not l and day(d) in (read or ()):
+                keep.remove(d)
+            elif len(l) == 1 and not l[0]["allday"] and start(l[0]) != c[2]:
+                # (they moved it themselves and the calendar follows: it stands where they put it)
+                if abs(d["due"] - c[2]) <= 600 and abs(d["due"] - start(l[0])) > 60:
+                    d.update(due=d["due"] + start(l[0]) - c[2], fired=[])
+                    half = d.pop("half", None)                 # (nudge.py: a warning for that one time only)
+                    if half:
+                        d["lead"] = [x for x in d["lead"] if x != half]
+                d["cal"] = [*c[:2], start(l[0])]
+        else:
+            e = next((e for e in events if not e["allday"] and not e["task"] and same({"at": start(e), "text": e["title"]}, {"at": num(d.get("due")), "text": str(d.get("text") or "")})), None)
+            if e:
+                d["cal"] = [e.get("id") or "", e["title"], start(e)]
     mine = {(d.get("text"), num(d.get("due"))) for d in keep}
     for e in events:
         if e["allday"] or e["task"]:
             continue
         due = dt.datetime.fromisoformat(e["start"]).timestamp()
-        if not at < due < at + AHEAD or (e["title"], int(due)) in mine:
+        # (one they have done with is kept as that, however far off: it came back when its day was near)
+        if not at < due or (due >= at + AHEAD and (e["title"], int(due)) not in off) or (e["title"], int(due)) in mine:
             continue
-        keep.append({"text": e["title"], "due": due, "lead": LEAD, "fired": fired.get((e["title"], int(due)), []), "src": "agenda"})
+        if any(d.get("src") != "agenda" and same({"at": due, "text": e["title"]}, {"at": num(d.get("due")), "text": str(d.get("text") or "")}) for d in keep):
+            continue                                   # (they told him of it too: announced once, as they asked for it)
+        keep.append({"text": e["title"], "due": due, "lead": LEAD, "fired": fired.get((e["title"], int(due)), []), "src": "agenda", **({"off": True} if (e["title"], int(due)) in off else {})})
     write(DEADLINES, keep)
 
 
@@ -173,12 +285,12 @@ def clock(t):
     return f"{h}:{m:02d}"
 
 
-def read_at(at, t):
-    """"As of nine this morning, " once the read is an hour old: the calendar may have changed since."""
+def read_at(at, t, late=False):
+    """"As of nine this morning, " when the read is not of just now, or a newer one was waited for in vain (late): the calendar may have changed since."""
     r = dt.datetime.fromtimestamp(at)
-    if (t - r).total_seconds() < 3600:
+    if not late and (t - r).total_seconds() < 180:
         return ""
-    r = r.replace(minute=r.minute - r.minute % 5)
+    r = r.replace(minute=r.minute - (0 if late else r.minute % 5))
     return f"As of {clock(r).replace(' in the morning', ' this morning').replace(' in the afternoon', ' this afternoon').replace(' in the evening', ' this evening')}, "
 
 
@@ -220,9 +332,16 @@ def say_day(events, day, label, t):
     return " ".join(parts)
 
 
+def say_told(t, day):
+    """What the calendar does not have: denied by the line above, though they had told him of it themselves."""
+    at = lambda x: clock(dt.datetime.fromtimestamp(x["at"]))
+    plans, rem = told(t, day, day), [x for x in told(t, day, day, ("reminder",)) if not x["often"]]
+    return (f" Not in it, but you told me: {join([x['text'] + ' at ' + at(x) for x in plans[:3]])}." if plans else "") + "".join(f" And I remind you at {at(x)}: {x['text']}." for x in rem[:2])
+
+
 def say_next(events, t, last):
     """The next timed event within the days read, or None: beyond them nothing is known."""
-    nxt = next((e for e in events if not e["allday"] and not e["task"] and dt.datetime.fromisoformat(e["start"]) > t
+    nxt = next((e for e in events if not e["allday"] and not e["task"] and not cancelled(e) and dt.datetime.fromisoformat(e["start"]) > t
                 and dt.datetime.fromisoformat(e["start"]).date() <= last), None)
     if not nxt:
         return None, None
@@ -231,7 +350,7 @@ def say_next(events, t, last):
     day = "today" if days == 0 else "tomorrow" if days == 1 else f"on {s:%A}" if days < 7 else f"on {s:%A} the {s.day}"
     mins = int(round((s - t).total_seconds() / 60))
     soon = "" if mins > 90 else ", in a minute" if mins <= 1 else f", in {mins} minutes"
-    return f"Next is {nxt['title']}, {day} at {clock(s)}{soon}." + (f" It's at {nxt['where']}." if nxt["where"] else ""), s.date()
+    return f"Next is {nxt['title']}, {day} at {clock(s)}{soon}." + (" You told me that one, it is not in your calendar." if nxt.get("told") else f" It's at {nxt['where']}." if nxt["where"] else ""), s.date()
 
 
 def page(events, t, first, last, title, at):
@@ -251,7 +370,7 @@ def page(events, t, first, last, title, at):
                     end = dt.datetime.fromisoformat(e["end"]) if e.get("end") else s
                     state = "" if e["allday"] or e["task"] else ' data-state="done"' if end < t else ' data-state="now"' if s <= t else ""
                     tm = "To do" if e["task"] else "All day" if e["allday"] else f"{s:%H:%M}"
-                    where = f' <span class="muted">{html.escape(e["where"])}</span>' if e["where"] else ""
+                    where = f' <span class="muted">{html.escape("you told me" if e.get("told") else e["where"])}</span>' if e["where"] or e.get("told") else ""
                     h.append(f'<li data-time="{tm}"{state}>{html.escape(e["title"])}{where}</li>')
                 h.append("</ol>")
         d += dt.timedelta(days=1)
@@ -269,13 +388,23 @@ def arg_date(a, name, default):
 
 
 def refresh(a):
-    r = P.call_app("/calendar", {"within": 0 if "--now" in a else 600}, timeout=250, as_json=True)
-    if not isinstance(r, dict) or not r.get("ok"):
+    # (asked by them, it is asked for an answer: what was put in a few minutes ago has to be in it)
+    r = P.call_app("/calendar", {"within": 0 if "--now" in a else 600 if os.environ.get("NOTSKYNET_UNATTENDED") == "1" else 3}, timeout=250, as_json=True)
+    t = now(); today = t.date()
+    mine = [x for x in ahead(t, t + dt.timedelta(days=8)) if x["kind"] != "calendar"]
+    if mine:                                           # (also when the calendar cannot be read)
+        print("Told to you, not in the calendar (nudge.py, remind.py):")
+        print("\n".join(f"{dt.datetime.fromtimestamp(x['at']):%a %d %b %H:%M}  {'reminder: ' if x['kind'] == 'reminder' else ''}{x['text']}" for x in mine))
+    d, failed = load(today), not isinstance(r, dict) or not r.get("ok")
+    if failed:
         why = (r or {}).get("why") or "the app does not answer"
-        print(f"not read: {why}." + ("" if "switched off" in why else " List the calendar yourself and give it to agenda.py set."))
-        return STALE
-    today = now().date()
-    d = load(today) or {"events": []}
+        # (an hour from memory was given as if this had confirmed it)
+        print(f"not read: {why}. So nothing in their calendar was checked: give no hour, place or free time from memory as a fact, say that you could not look." + ("" if "switched off" in why else " First try it yourself: list the calendar and give it to agenda.py set."))
+        if "switched off" in why or not d or today.isoformat() not in d["read"]:
+            return STALE
+        # (one look that failed hid a good reading of a minute before)
+        print(f"Else only this is known, as it stood at {dt.datetime.fromtimestamp(d['read'][today.isoformat()]):%H:%M} (say that hour with whatever you tell from it):")
+    d = d or {"events": []}
     lines = {"late": [], "ahead": []}
     for e in d["events"]:
         at, end = dt.datetime.fromisoformat(e["start"]), dt.datetime.fromisoformat(e["end"] or e["start"])
@@ -287,7 +416,7 @@ def refresh(a):
     print("\n".join(lines["ahead"]) or "nothing")
     if lines["late"]:
         print("Still open from the last two weeks:\n" + "\n".join(lines["late"]))
-    return 0
+    return STALE if failed else 0
 
 
 def main(a):
@@ -295,8 +424,16 @@ def main(a):
         return refresh(a)
     if not a or a[0] not in ("set", "today", "tomorrow", "next", "week", "status"):
         print(__doc__); return 0
+    # (the app answers at once while it holds a reading of the last two minutes; it holds none after a change he made there himself, and then the
+    # new one is waited for. What does not come is told with the hour it was read, however short ago: it may be from before that change.
+    # Then a moment for what others moved since; if that takes longer, the app hands it on, catchup.js)
     t = now()
     today = t.date()
+    late = False
+    if a[0] in ("today", "tomorrow", "next", "week") and P.endpoint():
+        late = not (P.call_app("/calendar", {"within": 120}, timeout=7, as_json=True) or {}).get("ok")
+        if not late:
+            P.call_app("/calendar", {"within": 3}, timeout=1.5)
     if a[0] == "set":
         odd = [x for x in a[1:] if x.startswith("-") and x.split("=")[0] not in ("--from", "--through")]
         if odd:
@@ -352,21 +489,23 @@ def main(a):
     if want > last or (a[0] == "week" and (last - today).days < 2):
         print("that day was not read"); return STALE
     ev = d["events"]
+    mine = [{"title": x["text"], "start": dt.datetime.fromtimestamp(x["at"]).isoformat(), "end": None, "allday": False, "task": False, "where": "", "told": True} for x in told(t, today, last)]
+    every = sorted(ev + mine, key=lambda e: e["start"])
     if a[0] == "next":
-        line, upto = say_next(ev, t, last)
+        line, upto = say_next(every, t, last)
         if not line:
             print("nothing timed in the days that were read"); return STALE
     elif a[0] == "week":
-        n = sum(1 for e in ev if days_of(e, today, last))
-        line = say_day(ev, today, "today", t) + (f" {n} thing{'s' if n != 1 else ''} in all through {last:%A}." if n else "")
+        n = sum(1 for e in every if days_of(e, today, last))
+        line = say_day(ev, today, "today", t) + say_told(t, today) + (f" {n} thing{'s' if n != 1 else ''} in all through {last:%A}." if n else "")
     else:
-        line = say_day(ev, want, a[0], t)
+        line = say_day(ev, want, a[0], t) + say_told(t, want)
     lo, hi = (today, last) if a[0] == "week" else (today, upto) if a[0] == "next" else (want, want)
     at = min(d["read"][x] for x in d["read"] if lo.isoformat() <= x <= hi.isoformat())      # the oldest read the answer rests on
-    pre = read_at(at, t)
+    pre = read_at(at, t, late)
     print(pre + (line[0].lower() + line[1:] if pre else line))
     title = "Your week" if a[0] == "week" else "Tomorrow" if a[0] == "tomorrow" else "Today"
-    P.page("agenda.html", page(ev, t, want, last if a[0] == "week" else want, title, at))
+    P.page("agenda.html", page(every, t, want, last if a[0] == "week" else want, title, at))
     return 0
 
 

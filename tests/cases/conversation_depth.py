@@ -96,8 +96,8 @@ def clean_cuts(check):
           len(o["log"]) == 1 and __import__("re").match(r"^shortened 152 to 64 words; 1 caution-shaped sentence among what was not said$", o["log"][0]) is not None, str(o["log"]))
     check("what was said ends with a whole sentence", o["said"].endswith("holds the right file.") and "Be careful" not in o["said"], o["said"][-80:])
     check("the mind is told with his next request that the end was not said, once, in a clause",
-          o["note"][0].startswith("[Your last reply was cut for length: they heard it up to \"") and "NOT what came after" in o["note"][0] and len(o["note"][0]) < 220 and o["note"][1] == "", str(o["note"]))
-    check("...with his own words only: a routine's request and a note of the app's leave it waiting", o["waits"][0] == "" and o["waits"][1] == "" and "cut for length" in o["waits"][2], str(o["waits"]))
+          o["note"][0].startswith("[Of your last reply they heard up to \"") and "NOT what came after" in o["note"][0] and len(o["note"][0]) < 240 and o["note"][1] == "", str(o["note"]))
+    check("...with his own words only: a routine's request and a note of the app's leave it waiting", o["waits"][0] == "" and o["waits"][1] == "" and "Of your last reply" in o["waits"][2], str(o["waits"]))
     check("an answer said whole: no note, nothing logged", o["whole"] == ["", 0], str(o["whole"]))
     src = open(os.path.join(ROOT, "app", "features", "voice", "phrasing.js"), encoding="utf-8").read()
     check("the comment on the limits says the limits the code has", "a routine request 40 words, anything else 120" not in src and "a routine request 30 words, anything else 75" in src, "")

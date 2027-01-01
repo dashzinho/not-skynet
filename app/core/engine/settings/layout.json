@@ -121,6 +121,7 @@
   "health-told.json": "state/marks/health-told.json",
   "groups-told.json": "state/marks/groups-told.json",
   "caught-up.json": "state/marks/caught-up.json",
+  "looked.json": "state/marks/looked.json",
   "watches.json": "brain/tracking/watches.json",
   "tracking": "brain/tracking",
   "upkeep": "brain/upkeep"

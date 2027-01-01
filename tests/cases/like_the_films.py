@@ -17,7 +17,7 @@ out.offer = T.fromSaid("I'll fix it if you want.");
 out.notLeft = ["If it isn't actually beside me now, tell me and I'll look into it properly.", "Checking the tracking mail, then I'll follow up on the calendar entry.",
   'Here is my draft: "Hi love, I will tell you when each one is delivered and I\'ll let you know." Should I send that as it is?'].map((s) => T.fromSaid(s).open.length);
 out.theirs = [T.fromHeard("No, so I'm going to update my recipe app later tonight and tell you."), T.fromHeard("I'm going to play a game now"), T.fromHeard('Can you dock Spotify?')];
-out.intents = ['what is still open', 'what did i forget', 'how is the mission going', 'stop the mission', 'what is open in chrome'].map((s) => { const r = I.localIntent(s); return r && r.run ? r.run.slice(0, 2).map((x) => String(x).split(/[\\/]/).pop()).join(' ') : null; });
+out.intents = ['what is still open', 'what did i forget', "what's still open between us", 'how is the mission going', 'stop the mission', 'what is open in chrome'].map((s) => { const r = I.localIntent(s); return r && r.run ? r.run.slice(0, 2).map((x) => String(x).split(/[\\/]/).pop()).join(' ') : null; });
 console.log(JSON.stringify(out));"""
 
 
@@ -88,7 +88,7 @@ def run(check):
     sj = open(os.path.join(ROOT, "app", "features", "presence", "sentinel.js"), encoding="utf-8").read()
     nj = open(os.path.join(ROOT, "app", "features", "reminders", "nudger.js"), encoding="utf-8").read()
     check("what is noticed reaches them like a watch that came true, nothing twice, and can be turned off; a meeting in minutes is said even over a film",
-          "J.announce(o.say, o.kind" in sj and "told.has(o.key)" in sj and "J.settings.notice === false" in sj and "sensible(urgent, left" in nj and "this.route(lead <= 15 ||" in nj, "")
+          "J.announce(o.say, o.kind" in sj and "told.has(o.key)" in sj and "J.settings.notice === false" in sj and "sensible(urgent, left" in nj and "const urgent = lead <= 15 ||" in nj, "")
 
     # ---- threads, missions ----
     r = subprocess.run(["node", "-e", JS], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", env=env)
@@ -103,8 +103,8 @@ def run(check):
           [x["kind"] for x in o["tellme"]["open"]] == ["theirs"] and o["tellme"]["question"].startswith("Shall I open the folder") and o["small"]["question"] == "", str(o["tellme"]))
     check("\"I'm going to update my recipe app later tonight and tell you\" is kept; \"I'm going to play a game now\" and a request are not",
           o["theirs"][0] and o["theirs"][0]["kind"] == "theirs" and o["theirs"][1] is None and o["theirs"][2] is None, str(o["theirs"]))
-    check("\"what is still open\", \"what did I forget\", \"how is the mission going\", \"stop the mission\" need no model",
-          o["intents"] == ["threads.py list", "threads.py list", "mission.py show", "mission.py stop", None], str(o["intents"]))
+    check("\"how is the mission going\", \"stop the mission\" need no model; what is still open or forgotten is his to answer: the list alone said \"nothing\" over four things that waited",
+          o["intents"] == [None, None, None, "mission.py show", "mission.py stop", None], str(o["intents"]))
     T = os.path.join(ROOT, "app", "core", "mind", "threads.py")
     py(env, T, "add", "asked", "Shall I open the budget inbox folder?")
     c, out2, _ = py(env, T, "add", "asked", "Shall I open the budget inbox folder for you?")

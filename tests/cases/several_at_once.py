@@ -24,7 +24,7 @@ function world(withRequests) {
     say: (t) => { c.said.push(t); c.lastSay = Date.now(); c.lastEnd = t; return true; }, isSpeaking: () => c.speaking, isMuted: () => false,
     lastSayAt: () => c.lastSay, lastSpokenEnd: () => c.lastEnd, lastSpoken: () => c.lastEnd, route: (p, f) => { c.routes[p] = f; },
     walkthroughActive: () => false, send: () => {}, harness: { interrupt: () => {} }, hush: () => {},
-    sessionUp: () => true, sessionReady: () => true, sendToHarness: (t) => c.sent.push(t), recentSaid: () => [], queueRequest: () => {}, readBody: () => {}, runLocal: () => {},
+    sessionUp: () => true, sessionReady: () => !!withRequests, sendToHarness: (t) => c.sent.push(t), recentSaid: () => [], queueRequest: () => {}, readBody: () => {}, runLocal: () => {},
     brain: { record: () => {}, recentTurns: () => [], logTurn: () => {} },
     pageTitle: () => '', pageNarrated: () => false, takeHeldAlone: () => [], holdPages: (ids) => { c.held.push(...ids); return ids; }, presentPage: (id) => { c.shown.push(id); return true; },
     helpers: { scan: () => {}, list: () => c.helpers, active: () => c.helpers.filter((h) => h.state === 'working') } };
@@ -74,7 +74,7 @@ const FLATS = 'The flat search is done: seventeen new flats fit what you want an
   c.result({ name: 'Hotel list', text: 'Three hotels fit.', worker: 2 });
   c.T.tick();
   out.cut = c.last();
-  // ---- nothing to say of any of them: the question as it was; one alone: as it was ----
+  // ---- nothing to say of any of them: the question as it was; a short one alone is told ----
   c = world();
   c.result({ name: 'Flight prices', worker: 1 }); c.result({ name: 'Flat search', worker: 2 });
   c.T.tick();
@@ -149,8 +149,8 @@ def run(check):
           o["mixed"] == "Three things are waiting. The hotel list: Three hotels fit. The price check did not finish. The budget 2026 is ready. Which one shall I open?", str(o["mixed"]))
     check("a long first sentence is cut to about fifteen words",
           o["cut"] == "Two things are ready. The parcel tracking: One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen. The hotel list: Three hotels fit. Which one do you want to hear?", str(o["cut"]))
-    check("with no report to quote, and for one result alone, the question is the one it was",
-          o["bare"] == "Two things are ready: the flight prices and the flat search. Want one now?" and o["one"] == "The flight prices is ready. Want to go through it now?", str([o["bare"], o["one"]]))
+    check("with no report to quote, the question is the one it was; one short answer alone is told, not announced",
+          o["bare"] == "Two things are ready: the flight prices and the flat search. Want one now?" and o["one"].startswith("The morning flight"), str([o["bare"], o["one"]]))
     check("\"stop\" ends the job started a moment ago and the one the stopped request started; one at work for five minutes carries on, and the log says so",
           o["stop"] == [["4002", "4003"], ["backup"], 1, False, True], str(o["stop"]))
     check("a second stop within ten seconds stops that one too", o["second"] == [["4001"], []], str(o["second"]))

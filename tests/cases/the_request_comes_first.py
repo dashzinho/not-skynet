@@ -24,13 +24,16 @@ function make(dir) {
     say: (t) => { said.push(t); st.last = Date.now(); return true; }, isMuted: () => false, isSpeaking: () => false, hasMain: () => false, present: () => st.idle < 300, lastSayAt: () => st.last, speechEndedAt: () => st.last, lastSpokenEnd: () => said[said.length - 1] || '', lastSpoken: () => '',
     harness: { handleError: () => false }, lastRequest: () => ({}), isDisplayPath: () => false, walkthroughActive: () => false, explore: null, healer: { incident: () => {} }, helpers: { scan: () => {}, list: () => [] },
     presentPage: () => true, takeHeldAlone: () => [], holdPages: () => {}, pageTitle: () => '', pageNarrated: () => false, brain: { record: () => {}, recentTurns: () => [], logTurn: () => {} }, abilities: { notifier: () => null }, sessionUp: () => true, sessionReady: () => true };
+  // (a single line of a routine is the mind's to tell: this one tells it as it stands)
+  J.P.STATE = dir; J.P.writeJson = (f, v) => { fs.writeFileSync(f, JSON.stringify(v)); return true; };
+  J.sendRequest = (t) => { h.sent = t; const m = /perhaps many hours ago.*?: (.*?) \/ These are/.exec(t); J.s.turnOpen = true; J.emit('harness', { k: 'text', text: m ? m[1] : '-', final: true }); J.emit('harness', { k: 'end' }); J.s.turnOpen = false; J.emit('turn:end'); };
   J.L.isQuiet = () => false; J.L.busyNow = () => '';
   for (const f of ['app/core/mind/replies.js', 'app/core/mind/tray.js', 'app/core/engine/run/schedule.js', 'app/features/presence/watch.js']) { delete require.cache[require.resolve(path.join(root, f))]; require(path.join(root, f))(J); }
   const run = (name, text) => { J.emit('request', { text: `[Scheduled task "${name}", not asked just now.] ...`, quiet: true }); J.emit('harness', { k: 'text', text, final: true }); J.emit('harness', { k: 'end' }); J.emit('turn:end'); };
   const compose = (text) => { const req = { text, prefix: [], wait: [] }; J.emit('request:compose', req); return req.prefix.join(' '); };
   const asks = (text) => { J.s.lastUserText = text; J.emit('heard', text); const p = compose(text); J.emit('request', { text }); J.s.turnOpen = true; return p; };
   const answers = (text) => { J.emit('harness', { k: 'text', text, final: true }); J.emit('harness', { k: 'end' }); J.s.turnOpen = false; J.emit('turn:end'); };
-  return { J, said, logs, st, run, asks, answers, compose, dir };
+  return { J, said, logs, st, h, run, asks, answers, compose, dir };
 }
 const PARCEL = 'TELL: The parcel with the garden hose is at the pickup point until Thursday.';
 const out = {};
@@ -69,6 +72,7 @@ const out = {};
   out.one = { during, first, all: A.said.slice(), after: A.asks('and turn it up a little') };
   A.answers('Louder now.'); later(120e3);
   out.oneOnce = A.said.filter((t) => /garden hose/.test(t)).length;
+  out.judged = /look first; what is over by now you drop/.test(A.h.sent || '');
   // on their return with nothing asked: the queue starts nothing out of nothing (the homecoming tells it)
   let B = make();
   B.run('Parcel tracking', PARCEL);
@@ -134,6 +138,7 @@ def run(check):
     a = o["one"]
     check("...the answer is said first, with nothing before it", a["during"] == 0 and a["first"] == ["The next episode is on."], str(a))
     check("...then, in the pause, what was kept, once", len(a["all"]) == 2 and "garden hose" in a["all"][1] and o["oneOnce"] == 1 and "hose" not in a["after"].replace("was presented", ""), str(a))
+    check("...by the mind, which looks first whether it still holds", o["judged"] is True, "")
     check("nobody is spoken to out of nothing for it", o["unasked"] == [0, 1, 0], str(o["unasked"]))
     s = o["several"]
     check("several, from a routine, a note and the schedule: one item, one question, nothing with the request",

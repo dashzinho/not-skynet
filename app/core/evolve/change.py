@@ -150,7 +150,10 @@ def remove(name):
         if links:
             raise RuntimeError(f"{len(links)} links are still inside {d} (e.g. {links[0]}); it was left in place")
         import shutil, stat
-        shutil.rmtree(d, onerror=lambda f, path, _: (os.chmod(path, stat.S_IWRITE), f(path)))
+        try:
+            shutil.rmtree(d, onerror=lambda f, path, _: (os.chmod(path, stat.S_IWRITE), f(path)))
+        except OSError:                      # (a program has a file of it open: what is merged is merged, and "left" says what stands there)
+            pass
     git("worktree", "prune", check=False)
 
 

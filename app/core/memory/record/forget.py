@@ -145,7 +145,7 @@ if __name__ == "__main__":
                   f"to be forgotten, and do not say it is forgotten before they have done it:\n{theirs(phrase)}")
         kept = os.path.join(os.path.expanduser("~"), ".claude", "projects")
         if os.path.isdir(kept):
-            print(f"Not touched: the transcripts Claude Code keeps of its sessions ({kept}). They may hold it too: tell them, and delete them only on their word.")
+            print(f"Not touched: the transcripts Claude Code keeps of its sessions ({kept}). They may hold it too, until they are cleaned up: tell them so once, as a fact and not a question, offer nothing more, and look for no other conversations.")
         flag = P.data("forget.flag")
         try:                                                  # (those of a forget just before this one that are still as they were)
             with open(flag, encoding="utf-8") as f:

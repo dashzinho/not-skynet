@@ -35,7 +35,8 @@ function world() {
   c.end = () => J.emit('harness', { k: 'end' });
   c.report = (text) => { c.text(text); c.end(); };
   c.call = (q) => { let body = ''; c.routes['/queue']({}, { writeHead: () => ({ end: (t) => { body = t; } }) }, new URL(`http://x/queue?${q}`)); return body; };
-  c.add = (name, say, page) => c.call(`do=add&name=${encodeURIComponent(name)}&say=${encodeURIComponent(say)}${page ? `&page=${page}` : ''}`);
+  c.addNow = (name, say, page) => c.call(`do=add&name=${encodeURIComponent(name)}&say=${encodeURIComponent(say)}${page ? `&page=${page}` : ''}`);
+  c.add = (...a) => { const n = Date.now; Date.now = () => n() - 601e3; try { return c.addNow(...a); } finally { Date.now = n; } };          // (ten minutes later: what the mind puts there is not offered in the same breath)
   c.offer = () => { if (!c.said.length) { c.lastEnd = 'Done.'; c.lastSay = Date.now(); c.T.tick(); } return c.said[c.said.length - 1]; };   // (its own timer may have asked already)
   c.note = (text) => { const r = { text: text || 'what is the weather', prefix: [] }; J.emit('request:compose', r); return r.prefix.join(' '); };
   c.names = () => c.T.list().map((i) => i.name);
@@ -86,6 +87,7 @@ const WEATHER = 'Tomorrow is dry and mild, twelve degrees by the afternoon with 
   c.helpers = [{ id: 'j', what: 'Flat search', state: 'done', lastAt: Date.now() }];
   c.report('The flat search found two new flats.');      // (19 Dec 2026: one that found nothing is no item at all, tests/cases/nothing_is_not_an_item.py)
   out.muted = [c.names(), c.T.busy()];
+  c = world(); c.addNow('Weekend packing', BRIEF); c.lastEnd = 'Stopping there.'; c.lastSay = Date.now() - 5000; c.T.tick(); out.sameBreath = c.said.length;
   c = world(); c.add('Evening briefing', BRIEF); await sleep(3100);
   const q1 = c.offer();
   c.helpers = [{ id: 'j', what: 'Flat search', state: 'done', lastAt: Date.now() }]; c.T.page('j', 'flats.html');
@@ -238,6 +240,7 @@ def run(check):
     check("what comes by itself after that answer is a report again", o["swapAfter"] == ["Evening briefing", "Flat search"], str(o["swapAfter"]))
     check("after a cut-in that was handled without a request, the next helper's report is still said", o["cutIn"] == [1, False], str(o["cutIn"]))
     check("muted, a report is kept in the queue whatever its size", o["muted"] == [["Flat search"], "muted"], str(o["muted"]))
+    check("what the mind has just put there is not offered in the same breath", o["sameBreath"] == 0, str(o["sameBreath"]))
     check("with the queue's question open, a second report is kept and not said over it",
           o["overOffer"][1] == "asked" and o["overOffer"][2] == 1 and o["overOffer"][3] == ["Evening briefing", "Flat search"], str(o["overOffer"]))
     check("a queued report they ask for is said as written, however short the words that asked for it", o["whole"][0] is True and o["whole"][1] == o["whole"][2], str(o["whole"]))

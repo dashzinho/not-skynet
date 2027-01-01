@@ -10,7 +10,7 @@ Everything of yours is outside the product folder and never in the repository. I
 
 | Where | What |
 |---|---|
-| `self/` | The record of what was said (`raw/`), his journal (`days/`) and fact sheets (`sheets/`), your goals, his plan, the abilities he wrote for you. Without a brain of its own (below) also your profile and his notes |
+| `self/` | The record of what was said, and what of it you cut off (`raw/`), his journal (`days/`) and fact sheets (`sheets/`), your goals, his plan, the abilities he wrote for you. Without a brain of its own (below) also your profile and his notes |
 | `self/settings/` | Your settings, schedule and shortcuts |
 | `state/` | Logs, the pages he showed, saved audio clips of requests (for tuning his hearing), the activity record |
 
@@ -42,7 +42,7 @@ What his routines and his work with you leave behind, all in `~/not-skynet-brain
 | `self/tracking/admin.json` | Your paperwork: what is due, when, how much, how it is paid (never a card or account number) |
 | `self/tracking/desk.json` | Decisions waiting for you, with what he would do; answered ones for a month |
 | `self/tracking/trust.json` | Your answers to "shall I ...?", counted by kind, and what you told him to simply do |
-| `self/tracking/catch-up.jsonl` | The last 300 things he told you when you came back, in his words (they may come from a mail), and the first words you said to each |
+| `self/tracking/catch-up.jsonl` | Only from versions before 0.58: what he told you when you came back. Nothing reads or writes it any more; it is yours to delete |
 | `self/tracking/week.json` | The week's plan |
 | `state/logs/unattended.jsonl` | The last words of each scheduled run (up to 400 characters: this can be a summary of a mail) |
 | `state/marks/inbox-needs.json` | Mail that needs your answer: who wrote, what they ask, and the reply he drafted, until it is dealt with |
@@ -122,7 +122,9 @@ whatever you answer, and `self` and `state` unless you say yes to deleting them.
    conversations you wrote in yourself, for the last two years, Claude gets the list as Gmail gives it, with addresses and the first words of each. Only the subject, the day and the names of who you wrote with go on to be read;
    never what a mail says, and none that looks like health, bank, tax, pay, a lawyer or identity. Nothing is sent, changed or marked as read. `python -m brain sources mail show` prints it. It can miss one.
 3. **Tools you use.** A web search, the news, the weather, a price, your mail or calendar: the request goes to that
-   service, as it would from your browser. The weather of the city in your profile is also fetched by itself through
+   service, as it would from your browser. For the catch-up, and every ten minutes while you talk with him, he reads by himself what came into
+   your inbox in the last three days and your calendar, through the connection your Claude has (Claude gets them as Google gives them), unless you
+   switched that account off. What is new goes to him with your next request: sender, subject and first words; of what looks private only that it is there. `"homecoming": false` stops both. The weather of the city in your profile is also fetched by itself through
    the day (`docs/THIRD-PARTY.md`).
 4. **Downloads at install and update.** Packages from PyPI and npm, models from their publishers
    (`docs/THIRD-PARTY.md`), the product itself from GitHub.
@@ -137,7 +139,8 @@ be opt-in, off by default, and written here first.
 The assistant hears whoever is in the room, but only acts on the enrolled voice; speech he rejects is transcribed into his
 log for tuning and saved as a short clip in `state/`. In Open conversation (off until you choose it) what is said near him
 is looked at for some minutes after each exchange: another voice is dropped before its words are made out, and what your
-own voice says to someone else is dropped after; neither is written down or kept. If you share a room, tell the people in it. Messages and mail
+own voice says to someone else is dropped after; neither is written down or kept. What your own voice said stays in memory for two minutes at most, and is passed on only if you then ask whether he
+heard you. While he leads you step by step and no other voice is about, all that your voice says goes to him, unless it is plainly to somebody else. If you share a room, tell the people in it. Messages and mail
 from other people that he reads for you are kept as far as your own tasks need: a task or a reminder, the sender and
 what they ask while it waits for your answer (`state/marks/inbox-needs.json`), and a line in the record of what a routine
 found. The message watch shows the model the last unread message of a chat (who, and its words) so that it can

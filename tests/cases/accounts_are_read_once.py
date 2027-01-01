@@ -1,7 +1,7 @@
 """29 Dec 2026: the wiki listed the calendar at night, the daily round morning and evening, each in a way of its own. The core
 reads it once for everybody (app/core/engine/plugs/incoming.js): the wiki's program asks it, the days ahead are put at hand
 (features/presence/agenda.py). The real incoming.js, server.js, agenda.py and app/core/memory/learn/worker.py; only the account is made up."""
-import datetime as dt, json, os, subprocess, sys, tempfile
+import datetime as dt, json, os, subprocess, sys, tempfile, threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -27,7 +27,7 @@ def run(check):
     count = os.path.join(core, "count.txt")
     # (in the place of incoming.py: how often the account is asked, and what it holds)
     with open(os.path.join(core, "incoming.py"), "w", encoding="utf-8") as f:
-        f.write(f"import json,sys,time\nw=json.load(sys.stdin)['what']\nopen({count!r},'a').write(w+'\\n')\ntime.sleep(0.4)\n"
+        f.write(f"import json,sys,time\nw=json.load(sys.stdin)['what']\nopen({count!r},'a').write(w+'\\n')\ntime.sleep(1.2)\n"
                 f"print(json.dumps({{'ok':True,'data':json.loads({json.dumps(events)!r}) if w=='calendar' else {{'threads':[{{'id':'t'}}],'older':False}}}}))\n")
     env = {**{k: v for k, v in os.environ.items() if k not in ("NOTSKYNET_KEY", "NOTSKYNET_UNATTENDED", "BRAIN_DIRECT")}, "NOTSKYNET_HOME": home, "BRAIN_HOME": tempfile.mkdtemp(), "BRAIN_SETTINGS": sets, "PYTHONUTF8": "1", "PYTHONPATH": os.path.join(ROOT, "app", "core", "memory") + os.pathsep + os.path.join(ROOT, "app", "core", "engine", "settings")}
     p = subprocess.Popen(["node", "-e", JS, core], cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=env)
@@ -53,11 +53,21 @@ def run(check):
         check("a second round soon after asks nobody again", asked().count("calendar") == 1, str(asked()))
         tell("changed"); agenda("refresh")
         check("...but once he changed something there it is read anew, and --now always is", asked().count("calendar") == 2 and agenda("refresh", "--now").returncode == 0 and asked().count("calendar") == 3, str(asked()))
+        # a change of his while a reading is under way: that reading is made again
+        n = asked().count("calendar"); tell("changed"); late = threading.Timer(0.6, lambda: tell("changed")); late.start()
+        slow = agenda("refresh", "--now"); late.join()
+        check("a reading that a change of his overtook is made again", slow.returncode == 0 and asked().count("calendar") == n + 2, str(asked()))
+        # the quick answer to "what's on tomorrow?" looks for itself when the picture is not of just now; a look that fails hides nothing that was read before
+        n = asked().count("calendar"); tell("changed"); said = agenda("tomorrow").stdout
+        check("\"what's on tomorrow?\" is read again first, and not when it was read a moment ago", said.startswith("Tomorrow you have Choir") and asked().count("calendar") == n + 1 and "Choir" in agenda("tomorrow").stdout and asked().count("calendar") == n + 1, said + str(asked()))
+        reader = os.path.join(core, "incoming.py"); good = open(reader, encoding="utf-8").read(); open(reader, "w", encoding="utf-8").write("print('{}')")
+        r = agenda("refresh", "--now"); open(reader, "w", encoding="utf-8").write(good)
+        check("a look that fails says so, and gives what was read before with its hour", r.returncode == 3 and r.stdout.startswith("not read:") and "as it stood at " in r.stdout and "Choir, Town hall" in r.stdout, r.stdout + r.stderr[-300:])
         write(read="0" * 48)
         check("without the key nothing is handed out", wiki("calendar") == "null", wiki("calendar"))
         write()
         tell("off"); r = agenda("refresh")
-        check("switched off, it is read for nobody, not even what was read before", r.returncode == 3 and "switched off" in r.stdout and "yourself" not in r.stdout and wiki("calendar").startswith("refused:") and asked().count("calendar") == 3, r.stdout + wiki("calendar"))
+        check("switched off, it is read for nobody, not even what was read before", r.returncode == 3 and "switched off" in r.stdout and "yourself" not in r.stdout and wiki("calendar").startswith("refused:") and "Choir" not in r.stdout and asked().count("calendar") == 6, r.stdout + wiki("calendar"))
         tell("on"); logs = tell("logs")
         check("what stands there is in no log", "Choir" not in logs and "library" not in logs, logs[:300])
         p.kill(); p.wait()

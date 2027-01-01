@@ -1,8 +1,11 @@
 // The ear: voice/listener.py (wake word, his voiceprint, local transcription) as a child process. Its events go out
 // on the bus (ear:state, heard, ...) and to the windows; requests he speaks go to J.submit.
-// Offers J.tellEar(cmd), J.ear (its state, for the orb and the watchdog), J.startEar() and J.openTalk().
+// Offers J.tellEar(cmd), J.ear (its state, for the orb and the watchdog), J.startEar(), J.openTalk(), J.toldToSay(text) and J.midStep().
 'use strict';
 const { asKnown } = require('../../core/engine/settings/paths');      // (their name for the assistant, as the built-in phrases have it)
+const { hushes } = require('../../core/mind/requests');
+const { judge } = require('../../core/engine/guard/judge');
+const { awaits } = require('../../core/engine/settings/text');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -27,13 +30,13 @@ function pausesLine(m) {
 module.exports = function ear(J) {
   const settings = J.settings;
   const E = { proc: null, deaths: [], lastMsg: 0, healing: false, level: 0, bands: [], ready: false, mic: '', mics: [], lost: false, error: '', lastWakeAt: 0, rest: '', restAt: 0, voice: { score: 0, at: 0 } };
-  const HUSH_RE = /^\s*(?:(?:ok|okay|no|hey)[,.]?\s+)?(?:assistant[,.]?\s+)?(?:wait|hold on|hang on|one (?:sec|second|moment)|enough|that'?s enough|quiet|silence)\W*(?:assistant\W*)?$/i;
   const shortDevice = (n) => String(n || 'the new microphone').replace(/\s*\((?:[^()]*\([^()]*\))*[^()]*\)\s*$/, '').trim() || String(n);
   const voiceBar = () => { const v = Number(settings.speaker); return Number.isFinite(v) && v >= 0 ? v : 0.45; };   // (ears/listener.py CFG: 0 is off)
   const tellEar = (cmd) => { if (E.proc && E.proc.stdin.writable) E.proc.stdin.write(cmd + '\n'); };
 
   const AWAKE = require('../voice/phrasing').AWAKE;
-  const CALLED = ['Yes?', "I'm here.", 'Yes?', 'Go ahead.']; let called = 0;
+  // (their name or how they are addressed in it: called thirty times a day, a bare "Yes?" is a machine's answer)
+  const hello = () => J.L.pickFresh(J.L.greetings(J.P.firstName ? J.P.firstName() : '', J.P.title ? J.P.title() : ''));
   const UNSURE = -0.68;
   const PLAIN_YES = /^\W*(?:(?:uh+|um+|oh|ok|okay|hey|assistant)\b[\s,.!]*)*(?:yes|yeah|yep)\b(?:[\s,.!]+(?:yes|yeah|yep|please|assistant|send it|do it|go ahead|i said yes))*\W*$/i;
   // 26 Dec 2026, a week of logs: five times he asked a yes-or-no question, they answered in two or three words, and
@@ -71,6 +74,13 @@ module.exports = function ear(J) {
     E.other = null;
     req.prefix.push(`[Listened to a second time, the same words sounded like: "${o.other}". One of the two may be nearer to what they said, or both together: go by what makes sense here and carry on, without mentioning it. It is no yes to anything.]`);
   });
+  // "Did you hear me?": what the listener had let go a moment before (openconv.py, missed)
+  J.on('request:compose', (req) => {
+    const o = E.missed;
+    if (!o || Date.now() - o.at > 15000 || !String(req.text || '').includes(o.text.slice(0, 40))) return;
+    E.missed = null;
+    req.prefix.push(`[Shortly before they said this, and it was not taken for you: "${o.words}". If it was for you, answer it now. It is no yes to anything.]`);
+  });
   J.on('request:compose', (req) => {
     const u = E.unsure;
     if (!u || Date.now() - u.at > 15000 || !String(req.text || '').includes(u.text.slice(0, 40))) return;
@@ -80,7 +90,7 @@ module.exports = function ear(J) {
     if (answer === 'yes') req.prefix.push('[Heard unclearly, but it answers your question: take it as that answer, without asking them to say it again. '
       + 'Never take unclear words as a yes to something that needs their yes (sending, deleting, buying, installing, restarting): for that, ask once more.]');
     if (answer) return;
-    req.prefix.push('[Heard unclearly: these words may not be what they said. If they fit what you were just talking about, carry on. If they make no sense here, '
+    req.prefix.push('[Heard unclearly: these words may not be what they said. If they fit what you were just talking about, carry on; a few words that change one thing in what they just asked (a colour, a name, a time) are a correction: make it now, and name the new one in your answer. If one part is clear and another is not, answer the clear part. If they make no sense here, '
       + 'do not answer them and do not just say "say it again": work out from the conversation what they most likely said and ask "Did you say ...?" with that guess, one short question. '
       + 'Never take unclear words as a yes to something waiting for their yes.]');
   });
@@ -98,32 +108,60 @@ module.exports = function ear(J) {
     const late = m.late === true, since = Date.now() - stopAt;
     if (since < 3000 && (late || stopLate)) { J.log('voice stop: heard twice, the second left out'); return; }
     J.log(`voice stop: ${m.text}`);
-    const quiet = HUSH_RE.test(asKnown(m.text || '')) || /\b(?:talking|speaking)\b/i.test(String(m.text));     // (only his voice: a question that waits is said later)
+    const quiet = hushes(asKnown(m.text || '')) || /\b(?:talking|speaking)\b/i.test(String(m.text));     // (only his voice: a question that waits is said later)
     if (J.asking && !quiet) J.asking.typed(m.text);               // (else it is over with it: engine/guard/asks.js)
-    if (HUSH_RE.test(asKnown(m.text || ''))) { J.hush(); if (J.turn && J.turn.hushed) J.turn.hushed(); }      // (15 Dec 2026: and the rest of that reply, mind/replies.js)
+    if (hushes(asKnown(m.text || ''))) {
+      // (mind/requests.js: his voice, or the work he does in silence. That only in a voice known to be theirs: "hang on" is said to anybody in the room)
+      if (!late && m.theirs === true) J.holdOn(m.text);
+      else { J.hush(); if (J.turn && J.turn.hushed) J.turn.hushed(); if (J.dropLooking && /\b(?:enough|quiet|silence)\b/i.test(m.text)) J.dropLooking(); }
+    }
     else if (late && since < 10000) { J.log('voice stop: a late one after another stop, his voice only'); J.hush(); }
     else J.cancelJob();
     stopAt = Date.now(); stopLate = late;
   }
   // Open conversation (ears/openconv.py): after an exchange he can be spoken to without his name for some minutes, and
-  // each exchange starts them again. In By name with "openTrial" the same is counted and nothing is answered. In Open
-  // conversation "openSoon" takes any words for the first minute, and "openTrial" logs what that would have taken.
-  const talkKind = () => (settings.talk !== 'open' ? (settings.openTrial === true ? 'trial' : '')
-    : settings.openSoon === true ? 'live soon' : settings.openTrial === true ? 'live trial' : 'live');
-  let openUntil = 0, openAt = 0;
-  // unasked: after a line nobody asked for (a greeting), never the minute in which any words are taken
-  function openTalk(unasked) {
-    const kind = unasked === true && talkKind() === 'live soon' ? 'live' : talkKind(), secs = Math.round((Number(settings.openMinutes) || 5) * 60);
+  // each exchange starts them again. In By name with "openTrial" the same is counted and nothing is answered but a word
+  // he told them to say.
+  const talkKind = () => (settings.talk === 'open' ? 'live' : settings.openTrial === true ? 'trial' : '');
+  let openUntil = 0, openAt = 0, told = { words: [], until: 0, at: 0 };
+  function openTalk() {
+    const left = Math.round((told.until - Date.now()) / 1000), kind = talkKind() || (left > 0 ? 'said' : '');
     if (!kind) return;
+    const secs = kind === 'said' ? left : Math.max(left, Math.round((Number(settings.openMinutes) || 5) * 60));
     openAt = Date.now(); openUntil = openAt + secs * 1000;
     tellEar(`open ${secs} ${kind}`);
   }
+  // "Say next when it's boiling.": those words are to him without his name, in By name too, for ten minutes from the line
+  // and from each time they are said (a recipe takes longer than one wait). He asks for "next" with the first step only: what a later
+  // step asks for ("tell me when it's golden") comes beside it, and while "next" is awaited a remark of theirs starts the ten minutes again
+  // too, for half an hour after the last such word at most (a talk that goes on after the recipe would hold back his own news all evening)
+  const waits = () => told.until > Date.now();
+  // ("I'm done." and "That's it." are what one says of a step)
+  const leaves = (t) => GOODBYE.test(asKnown(String(t || ''))) && !(waits() && /\b(?:i'?m done|that'?s it)\b(?! for )/i.test(t));
+  function awaitWords(words, remark) {
+    if (!words.length || (remark && (!words.includes('next') || Date.now() - told.at > 1800e3))) return;
+    told = { words: waits() ? [...new Set([...told.words, ...words])] : words, until: Date.now() + 600e3, at: remark ? told.at : Date.now() };
+    if (!fs.existsSync(J.P.data('voiceprint.npy'))) return;
+    openTalk(); tellEar(`expect 600 ${told.words.join('|')}`);
+  }
+  J.midStep = waits;       // (their hands are full: nothing he would bring up himself comes in between)
+  J.on('spoken', (m) => awaitWords(awaits(m && m.text)));
+  J.on('heard', (t) => { if (waits() && !leaves(t)) awaitWords(told.words, !J.toldToSay(t)); });       // (spoken or typed)
+  // (also with his name, or typed: mind/requests.js; the same words behind it as in openconv.py, CLOSING)
+  const TAIL = '(?:\\W+(?:one|step|bit|please|then|now|thanks|thank you|cheers|mate|man|bro|dude|u+m+|u+h+))*\\W*$';
+  const awaited = (text) => {
+    const t = asKnown(String(text || '')).trim();
+    return told.until > Date.now() && t.split(/\s+/).length <= 12 && new RegExp(`(?:^|[^\\w'\u2019])(?:${told.words.join('|')})${TAIL}`, 'i').test(t);
+  };
+  // ("Next. Oh, and I'm out of parsley, what else could I use?": a sentence of its own is that word too)
+  J.toldToSay = (text) => awaited(text) || (told.until > Date.now() && asKnown(String(text || '')).split(/(?<=[.!?])\s+/)
+    .some((s) => new RegExp(`^\\W*(?:(?:ok|okay|right|and|yes)\\W+)*(?:${told.words.join('|')})${TAIL}`, 'i').test(s)));
   J.closeTalk = (why) => closeTalk(why);
-  function closeTalk(why) { if (openUntil > Date.now()) { J.log(`open conversation: closed (${why})`); tellEar('open 0'); } openUntil = 0; }
+  function closeTalk(why) { if (openUntil > Date.now()) { J.log(`open conversation: closed (${why})`); tellEar('open 0'); } openUntil = told.until = 0; }
   J.on('speech:started', () => { if (openUntil > Date.now() && Date.now() - openAt > 10e3) openTalk(); });     // (sent four times a second while he speaks)
   // he asked them something: for a minute the next words in their voice are the answer, whatever their form
   J.on('asked', () => { if (openUntil > Date.now()) tellEar('answer 60'); });
-  J.on('ear:exit', () => { openUntil = 0; });
+  J.on('ear:exit', () => { openUntil = told.until = 0; });
   // -> what he says to it. Without a voiceprint anyone in the room would be answered, so it is not turned on.
   // Which microphone he listens to: '' the one Windows uses, or one of those there are, by its name (Settings), or by
   // what they call it ("use the webcam mic"). -> what he says to it
@@ -147,16 +185,20 @@ module.exports = function ear(J) {
   };
   function onEvent(m, line) {
     E.lastMsg = Date.now();
+    // what they said to somebody else goes to the mind alone: in no log, to no window
+    const missed = m.missed;
+    if (missed) { m = { ...m }; delete m.missed; line = JSON.stringify(m); }
     // (a heartbeat every 10 s was 95% of the log; only the ones where something came near to waking him are tuning data)
     if (m.e !== 'level' && m.e !== 'pauses' && !(m.e === 'heartbeat' && !(m.best_score >= 0.2))) J.log(`ear ${line}`);
     if (m.e === 'pauses') J.log(pausesLine(m));
+    if (m.e === 'company' && J.company) J.company(true);           // (somebody else is in the room: what is private stays unsaid, core/mind)
     if (m.e === 'micchange') J.healer.incident('mic', `default microphone changed to ${m.name}`, 'switched to it', { tell: `Switched to ${shortDevice(m.name)}.` });
     if (m.e === 'resumed') { J.log(`the PC woke from sleep (${m.gap} s away): warming up`); J.ttsWrite({ op: 'wake' }); J.emit('resumed'); }
     if (m.e === 'micsilent') J.healer.incident('mic', 'the microphone sends only silence', 'reopened it', { tell: m.again ? 'Your microphone is only sending silence. Is it muted?' : '' });
     if (m.e === 'gpufail') J.healer.incident('hearing', `speech recognition on the graphics card failed: ${m.message || ''}`.trim(), 'switched to the processor');
     if (m.e === 'clip') J.emit('ear:clip', m);
     // (stopOn: a recording throws away what it is told meanwhile, "stopwatch" too, so the half second below tells it again)
-    if (m.e === 'state') { J.s.earState = m.s; E.left = 1; if (m.s === 'standby') stopOn = null; J.emit('ear:state', m.s); }
+    if (m.e === 'state') { J.s.earState = m.s; E.left = 1; if (m.s === 'standby') stopOn = roomNow = null; J.emit('ear:state', m.s); }
     if (m.e === 'level') { E.level = m.v || 0; E.left = m.left ?? 1; if (m.b) E.bands = m.b; }
     if (m.e === 'wake') { E.lastWakeAt = Date.now(); J.fx('wake'); }
     if (m.e === 'text') { E.lastWakeAt = 0; J.fx('heard'); }
@@ -168,7 +210,8 @@ module.exports = function ear(J) {
     if (m.e === 'idle') { E.rest = m.on ? (m.rests ? 'off' : '') : (m.loads ? 'back' : ''); E.restAt = Date.now(); }
     if (m.e === 'back') E.rest = '';
     // called by name, and nothing more: he answers (not while something waits for a yes: his own must not be near it)
-    if (m.e === 'called' && !(J.pendingAsk && J.pendingAsk()) && !(J.catchUp && J.catchUp('called'))) J.say(m.woken ? AWAKE.now : CALLED[called++ % CALLED.length], { now: true, part: true });
+    if (m.e === 'called' && (m.thanks || m.night)) J.say(m.night ? 'Good night.' : 'Any time.', { now: true, part: true });
+    else if (m.e === 'called' && !(J.pendingAsk && J.pendingAsk()) && !(J.catchUp && J.catchUp('called'))) J.say(m.woken ? AWAKE.now : hello(), { now: true, part: true });
     if (['mic', 'model', 'ready', 'error', 'gamemode', 'idle'].includes(m.e)) J.emit('ear:event', m);   // engine/run/running.js
     if (m.e === 'mic') { E.mic = m.name; E.lost = false; if (Array.isArray(m.all)) E.mics = [...new Set(m.all.map(String))]; J.emit('mic:changed'); }
     if (m.e === 'error') { E.error = m.message; if (/^microphone (unavailable|stopped)/.test(m.message)) E.lost = true; J.healer.note('hearing', m.message); }
@@ -180,7 +223,6 @@ module.exports = function ear(J) {
     if (m.e === 'enrolling') J.log(`learning his voice (${m.seconds} s at most)`);
     if (m.e === 'enrolled' || m.e === 'enrollfailed') { J.log(`voiceprint: ${m.e === 'enrolled' ? `made from ${m.seconds} s (steadiness ${m.consistency})` : `not made: ${m.why}`}`); J.emit('ear:enrolled', m); }
     if (m.e === 'early' && J.pilot && J.pilot.prepare) { try { J.pilot.prepare(m.text); } catch (e) { J.log(`pilot: ${e.message}`); } }
-    if (m.e === 'early' && J.front) { try { J.front.prepare(m.text); } catch (e) { J.log(`front: ${e.message}`); } }
     if (m.e === 'text') {
       // They have finished: a line that is ready now is said now (30 Dec 2026: it was held as if they still talked, until
       // 'standby' came some milliseconds later and 350 more had gone by). Not told on the bus: lines held before this
@@ -195,6 +237,7 @@ module.exports = function ear(J) {
       E.unsure = typeof m.sure === 'number' && m.sure < UNSURE && !plainYes ? { text: String(m.text), at: Date.now(), sure: m.sure } : null;
       const other = typeof m.other === 'string' ? m.other.replace(/["\[\]\n]/g, ' ').trim() : '', asYes = asKnown(other);
       E.other = other && !m.bareyes && !YESLIKE.test(asYes) && !YESFIRST.test(asYes) ? { text: String(m.text), other, at: Date.now() } : null;
+      E.missed = missed ? { text: String(m.text), words: String(missed).replace(/["\[\]\n]/g, ' ').trim(), at: Date.now() } : null;
       if (E.unsure) J.log(`heard unclearly (${m.sure}): ${String(m.text).slice(0, 80)}`);
       // (25 Dec 2026: the quiet before their first word, ears/listener.py, handed on only while he has said nothing since
       // he last stopped, and read before anything answers these words: what follows a silence is not his echo)
@@ -202,15 +245,21 @@ module.exports = function ear(J) {
       const after = !J.isSpeaking() && J.lastSayAt() < J.speechEndedAt() ? (Date.now() - J.speechEndedAt()) / 1000 - (m.waited || 0) - (m.written || 0) : 0;
       // the answer to the question that waits for their yes goes no further (engine/guard/asks.js)
       const fresh = Date.now() - E.voice.at < 5000;
-      if (J.asking && J.asking.hear(m.text, { score: fresh ? E.voice.score : null, vouched: fresh && !!E.voice.vouched, plainAt: E.plain || 0, bar: voiceBar(), enrolled: fs.existsSync(J.P.data('voiceprint.npy')), trigger: m.trigger, bareyes: !!m.bareyes, barge: !!m.barge, after })) {
-        E.unsure = E.other = null;
+      const voice = () => ({ score: fresh ? E.voice.score : null, vouched: fresh && !!E.voice.vouched, plainAt: E.plain || 0, bar: voiceBar(), enrolled: fs.existsSync(J.P.data('voiceprint.npy')), trigger: m.trigger, bareyes: !!m.bareyes, barge: !!m.barge, after });
+      // (begun before he spoke: no answer to what he then asked. Nor is a word he told them to say: "Okay, ready.")
+      const next = awaited(m.text);
+      if (J.asking && !m.begun && !m.request && !(next && m.trigger === 'open') && J.asking.hear(m.text, voice())) {
+        E.unsure = E.other = E.missed = null;
         openTalk();
         J.send({ t: 'ear', ...m });
         return;
       }
       J.emit('heard', m.text, m.waited + m.written);
-      if (GOODBYE.test(asKnown(m.text))) closeTalk('they said goodbye'); else openTalk();
-      J.submit(m.text, { barge: !!m.barge, noConsent: !!m.bareyes, trigger: m.trigger || (m.barge ? 'barge' : 'followup'), voice: Date.now() - E.voice.at < 5000 ? E.voice.score : undefined, lead, after });
+      if (leaves(m.text)) closeTalk('they said goodbye'); else if (!waits()) openTalk();
+      // (a yes that does not plainly sound like them is none to an offer of his either: the bar of the guard's own question)
+      // A yes may be unsigned for its voice, a refusal never: unsigned, the guard passes over it, and the yes it takes back stood (engine/guard/consent.py)
+      const doubted = !!(J.asking && J.asking.theirs) && permits(asKnown(String(m.text || '')), (J.recentSaid ? J.recentSaid(900e3) : []).pop()) && !J.asking.theirs(voice());
+      J.submit(m.text, { barge: !!m.barge, noConsent: (!!m.bareyes || doubted) && !refuses(m.text), led: !!m.led, trigger: m.trigger || (m.barge ? 'barge' : 'followup'), voice: Date.now() - E.voice.at < 5000 ? E.voice.score : undefined, lead, after });
     }
     if (m.e === 'cancelled' && m.barge) J.emit('barge:false');        // it was not him talking over Assistant
     if (m.e === 'stop') onStop(m);
@@ -248,16 +297,18 @@ module.exports = function ear(J) {
 
   // "stop" without the wake word is only listened for while there is something of his to stop: a request being
   // worked on, a helper or a background job, his voice, and for a little while after (ears/listener.py "stopwatch")
-  let stopOn = null, stopUntil = 0;
+  let stopOn = null, stopUntil = 0, roomNow = null, ticks = 0;
   const somethingToStop = () => J.s.thinking || J.s.turnOpen || (J.isSpeaking && J.isSpeaking()) || (J.helpers && J.helpers.active().length > 0) || (J.jobsRunning && J.jobsRunning() > 0);
   setInterval(() => {
     if (!E.proc) { stopOn = null; return; }
     if (somethingToStop()) stopUntil = Date.now() + 12000;
+    // (told to wait, or a game or a film is on: what they say then is for others, or for nobody, more often than for him. openconv.py, talking)
+    if (ticks++ % 4 === 0) { const r = J.toldToWait && J.toldToWait() ? 'waits' : openUntil > Date.now() && J.L.busyNow && J.L.busyNow() ? 'busy' : 'free'; if (r !== roomNow && E.ready) { roomNow = r; tellEar(`room ${r}`); } }
     const on = Date.now() < stopUntil;
     if (on !== stopOn && E.ready) { stopOn = on; tellEar(`stopwatch ${on ? 1 : 0}`); }
   }, 500);
   J.on('request', () => { stopUntil = Date.now() + 12000; if (stopOn === false && E.ready) { stopOn = true; tellEar('stopwatch 1'); } });
-  J.on('ear:exit', () => { stopOn = null; });
+  J.on('ear:exit', () => { stopOn = roomNow = null; });
   // His name changed while he runs (ears/wakesetup.py: at the first meeting, or "call yourself ..."): the listener
   // reads its wake word as it starts, so it is started again, as a repair of its own is (no incident).
   // (20 Dec 2026: a new name was heard only after a restart of the whole app.)
@@ -317,5 +368,19 @@ const YESLIKE = /\b(?:yes|yeah|yep|yup|ok|okay|sure|please|send(?: it)?|go ahead
 // "mhm", "you can" went on at the gentle bar, as said. Its other words, where it looks for them: at the start of
 // the reply, after a sound or his name (a word and a comma) at most; and as long a reply as it reads for one, ten words.)
 const YESFIRST = /^\W*(?:(?:hey|ok|okay|uh+|um+|oh|well|so|and)[\s,.!]+)*(?:(?:assistant\b[,.!]?|[\p{L}'-]+[,.!])\s+)?(?:go right ahead|proceed|go for it|go on|go(?=\W*$)|run it|please do|(?:it|that)(?:'s| is) (?:ok|okay|fine|alright|all right|good|a yes)|fine|alright|all right|sounds good|that works|works for me|all good|do that|just (?:do|run|send) it|i (?:already |just )?said yes|mhm+|mm-?hm+|uh[- ]?huh|sure thing|definitely|of course|post it|buy it|delete it|exactly|i do(?=\W*$)|you (?:can|may)|you (?:have|got|'ve got) my|i (?:approve|authori[sz]e|agree|allow it)|approved|permission granted|feel free|sim|claro|pode|podes|envia|manda|oui|ouais|vas-y|envoie|d'accord|s[i\u00ed]|vale|ja|genau|certo)(?![\p{L}\p{N}_])/iu;
+// Could these words let something go? A yes, whatever they answer to his own "Shall I take ... off?", or an order to take something out (engine/guard/consent.py, offer_taken, told_to)
+const permits = (said, his) => YESLIKE.test(said) || YESFIRST.test(said) || /\b(?:delete|remove|erase|bin|drop|ditch|scrap|clear|get rid of|take)\b/i.test(said) || /\b(?:delete|remove|bin|clear|take)\b[^.!?]*\?\W*$/i.test(his || '');
+module.exports.permits = permits;
+// Does it refuse, or take something back? What judge() calls a no, or a word of consent.py's stops() with nothing in it that could make a yes of it
+// all the same ("yes, cancel it", "go ahead, don't ask me again")
+const REFUSES = /\b(?:no|nope|nah|not|never|don['\u2019]?t|do not|stop|cancel|wait|leave|keep|skip|forget|hold on|hang on)\b/i, AGREES = /\b(?:yes|yeah|yep|yup|sure|go ahead|go on|do it|you (?:can|may)|why not|no (?:problem|worries))\b|^\W*(?:ok|okay|right|please|alright|fine)\W+(?:please\W+)?(?:cancel|remove|delete)\b/i;
+const refuses = (said) => {
+  const t = asKnown(String(said || '')).replace(/\W+(?:ok|okay|all ?right|right|please)\?\W*$/i, '');
+  // ("please delete the letters, not the lamps", "okay, forget that, tell Robin I'm late" order something as well, and keep the bar of a yes: the verbs
+  // are those an order is known by, consent.py ORDER. "No, leave the message" orders nothing)
+  if (/\b(?:delete|remove|erase|bin|send|forward|post|share|publish|push|buy|pay|order|book|install|uninstall|run|tell|text|message|write|reply|answer|whatsapp|schedul|envoi|envoy|ecri[st]|mandar?\b|envia|escrev|schick|schreib|(?:call|ring|phone|dis|diz|sag)\b)/i.test(t.normalize('NFD').replace(/\p{M}/gu, '').replace(/\b(?:the|an?|my|your|his|their|any)\s+\w+/gi, '').replace(/\b(?:don['\u2019]?t|do not|not|never|stop|cancel)\W+(?:you\W+)?(?:dare\W+)?\w+/gi, ''))) return false;
+  return !/\b(?:ask|need|approve|permission)/i.test(t) && REFUSES.test(t) && (judge(t) === 'no' || (!AGREES.test(t) && !/\?/.test(t)));
+};
+module.exports.refuses = refuses;
 // a sentence plainly theirs: for a while after it a short word needs less to be taken for theirs (engine/guard/asks.js)
 const PLAINLY = 0.6;

@@ -34,14 +34,15 @@ const ask = async (text, o = {}) => {
 };
 (async () => {
   const out = {};
-  // 1. tapped, the first word said, a sentence, a tool, the answer
+  // 1. tapped, a sentence, a tool, the answer
   J.s.viaTap = Date.now();
   await ask('how much room is left on the ZEBRADISK drive', { compose: 30 });
-  J.emit('front:said', { said: true, ms: 40, early: true, why: '' });
   await wait(15);
   J.emit('harness', { k: 'usage', tokens: 1000 });
   J.emit('harness', { k: 'text', text: 'Let me look at ZEBRAWORDS.', final: false, partial: true, id: 'a:0' });
   J.emit('reply', { text: 'Let me look at ZEBRAWORDS.', final: false });
+  await wait(15);
+  J.emit('harness', { k: 'calling', name: 'Bash' });
   await wait(15);
   J.emit('harness', { k: 'tool', name: 'Bash', input: { command: 'dir ZEBRACOMMAND' }, id: 't1' });
   await wait(15);
@@ -55,7 +56,6 @@ const ask = async (text, o = {}) => {
   // 2. spoken, no tool
   J.emit('heard', 'what is the capital of ZEBRALAND');
   await ask('what is the capital of ZEBRALAND');
-  J.emit('front:said', { said: false, ms: 30, early: false, why: 'none' });
   J.emit('harness', { k: 'usage', tokens: 900 });
   await wait(10);
   J.emit('reply', { text: 'ZEBRACITY.', final: true });
@@ -113,7 +113,7 @@ const ask = async (text, o = {}) => {
   // 6. nothing handed to it throws into the turn
   out.threw = '';
   try {
-    for (const e of ['heard', 'recalled', 'request:compose', 'request', 'harness', 'reply', 'front:said', 'speech:sound', 'addressed', 'barge:false', 'cancelled', 'session:lost'])
+    for (const e of ['heard', 'recalled', 'request:compose', 'request', 'harness', 'reply', 'speech:sound', 'addressed', 'barge:false', 'cancelled', 'session:lost'])
       for (const v of [undefined, null, 7, 'x', {}, { k: 'user' }, { k: 'tool' }, { k: 'usage', tokens: 'many' }, { text: null, raw: null }]) J.emit(e, v);
     J.s = { lastUserText: null };
     J.emit('request', { text: 'one more', raw: 'one more' }); J.emit('harness', { k: 'user' }); J.emit('harness', { k: 'end' });
@@ -223,11 +223,11 @@ def run(check):
     t = o["tap"] or {}
     check("the line is written when the turn is over, not before", o["before"] == 0 and bool(t), str(o["before"]))
     check("a tap is a tap, and its words are counted", t.get("how") == "tap" and t.get("words") == 9, str(t))
-    fields = ["t", "tms", "how", "words", "muted", "harness", "compose_ms", "session_ms", "first_word", "first_word_early", "first_word_ms", "sound_ms", "tool_ms", "tool",
+    fields = ["t", "tms", "how", "words", "muted", "harness", "compose_ms", "session_ms", "sound_ms", "calling_ms", "tool_ms", "tool",
               "speech_ms", "speech_kind", "answer_ms", "tools", "steps", "tokens", "end_ms", "cut", "cancelled"]
     check("every field is there", all(k in t for k in fields), str([k for k in fields if k not in t]))
     check("the wait for its notes", 25 <= (t.get("compose_ms") or 0) < 2000 and (t.get("session_ms") or 0) >= t.get("compose_ms", 0), str(t))
-    check("the first word: said, got ready early, and when", t.get("first_word") is True and t.get("first_word_early") is True and isinstance(t.get("first_word_ms"), int), str(t))
+    check("when the first tool call began to be written, and when it was: they waited for that too", isinstance(t.get("calling_ms"), int) and t["calling_ms"] + 5 <= t.get("tool_ms", 0), str(t))
     check("the first tool by name only", t.get("tool") == "Bash" and t.get("tools") == 1, str(t))
     check("a sentence before a tool is narration, and the answer has its own time",
           t.get("speech_kind") == "narration" and t.get("speech_ms", 0) <= t.get("tool_ms", -1) <= t.get("answer_ms", -1) <= t.get("end_ms", -1) and t.get("answer_ms", 0) > t.get("speech_ms", 0), str(t))
@@ -237,7 +237,6 @@ def run(check):
     v = o["voice"] or {}
     check("spoken, no tool: the first sentence is the answer", v.get("how") == "voice" and v.get("words") == 6 and v.get("tools") == 0 and v.get("tool") is None and v.get("tool_ms") is None
           and v.get("speech_kind") == "answer" and v.get("answer_ms") == v.get("speech_ms") and v.get("steps") == 1, str(v))
-    check("no first word: said so, with why", v.get("first_word") is False and v.get("first_word_ms") is None and v.get("first_word_why") == "none", str(v))
     check("a routine's request and the app's own note leave no line", o["notHis"] == 0, str(o["notHis"]))
     c, b = o["cut"] or {}, o["barge"] or {}
     check("posted to the app, and talked over: marked as cut", c.get("how") == "api" and c.get("cut") is True and c.get("speech_kind") == "answer", str(c))
@@ -251,7 +250,5 @@ def run(check):
     check("one JSON object per line", all(isinstance(json.loads(l), dict) for l in o["file"].splitlines() if l.strip()))
     main = open(os.path.join(ROOT, "app", "core", "engine", "run", "main.js"), encoding="utf-8").read()
     check("the app loads it, after the replies", "'../../mind/replies',\n  '../../mind/timing'," in main.replace("\r\n", "\n"))
-    front = open(os.path.join(ROOT, "app", "core", "mind", "front.js"), encoding="utf-8").read()
-    check("the first word says when it spoke, never what", "J.emit('front:said', { said, ms, early: got, why })" in front)
     req = open(os.path.join(ROOT, "app", "core", "mind", "requests.js"), encoding="utf-8").read()
     check("the note it knows a cut-in by is still what requests.js writes", "cut you off while you were saying" in req and "J.emit('request', { text: full, quiet: !!req.quiet, raw: req.text })" in req)

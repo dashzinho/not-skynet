@@ -130,7 +130,7 @@ def words(g):
     today = g["day"] == time.strftime("%Y-%m-%d")
     when = "Today" if today else "That day"
     own = len(g["scheduled"]) + len(g["watches"]) + len(g["helpers"])
-    bits = [f"you asked me {g['asked'] + g['instant']} thing{'s' if g['asked'] + g['instant'] != 1 else ''}"] if g["asked"] + g["instant"] else []
+    bits = []                     # (how much they asked, and what he put right in himself, are on the page: nobody wants to hear the count)
     if own:
         parts = []
         if g["scheduled"]:
@@ -141,11 +141,8 @@ def words(g):
             parts.append(f"{len(g['watches'])} thing{'s' if len(g['watches']) > 1 else ''} I was watching for")
         bits.append("I ran " + " and ".join(parts) + " on my own")
     if g["typed"]:
-        bits.append(f"typed {g['typed']} characters for you")
-    line = f"{when} " + (", ".join(bits[:-1]) + " and " + bits[-1] if len(bits) > 1 else bits[0]) + "." if bits else f"{when} was quiet: nothing asked, nothing run."
-    fixes = sum(1 for r in g["repairs"])
-    if fixes:
-        line += f" I dealt with {fixes} problem{'s' if fixes > 1 else ''} of my own."
+        bits.append(f"I typed {g['typed']} characters for you")
+    line = f"{when} " + (", ".join(bits[:-1]) + " and " + bits[-1] if len(bits) > 1 else bits[0]) + "." if bits else f"{when} it was only what you asked me for." if g["asked"] + g["instant"] else f"{when} was quiet: nothing asked, nothing run."
     if g["missed"]:
         line += f" {len(g['missed'])} scheduled job{'s' if len(g['missed']) > 1 else ''} did not run."
     second = ""
@@ -226,9 +223,15 @@ def main(a):
         day = a[0]
     g = gather(day)
     line, second = words(g)
+    # (asked aloud on a day with nothing done unasked: "it was only what you asked me for" tells them nothing. The mind was there, and says what)
+    if "--or-mind" in a and "only what you asked me for" in line:
+        P.page("my-day.html", page(g))
+        return 1
     print(line)
     print(second)
     P.page("my-day.html", page(g))
+    if "only what you asked me for" in line:
+        print("(For you, not to be read out: that first line tells them nothing. Say from your conversation and journal what you did together, the two or three things that mattered.)")
     return 0
 
 

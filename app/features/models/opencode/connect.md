@@ -1,0 +1,1 @@
+the service offers a remote MCP server at an address its own help pages name: `opencode mcp add NAME --url ADDRESS --global`, then `opencode mcp auth NAME` (the sign-in is theirs, in the browser). It is there after a restart of the app. Adding one counts as installing: the app asks them.

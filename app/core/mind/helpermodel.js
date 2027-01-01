@@ -1,17 +1,17 @@
 // A small helper's model that is not Claude Code's: any program or service that speaks the OpenAI chat protocol.
 //
-// The first word (mind/front.js), the second lane (mind/lane.js) and the screen pilot (mind/pilot.js) are each a
+// The second lane (mind/lane.js), the screen pilot (mind/pilot.js) and the second look (mind/secondlook.js) are each a
 // small session (features/models/claude-code/minisession.js). Until 19 Dec 2026 that session could only be a `claude -p`: someone
-// who thinks with another harness, or has no Claude login, had none of the three. The session's own rules (one
+// who thinks with another harness, or has no Claude login, had none of them. The session's own rules (one
 // request at a time, a limit on how long, off after three failures, started afresh after so many turns) stay where
 // they are; what changes is only what carries a request there and the words back. That is this file: the same
 // handful of members the Claude stream has (claude-code/stream.js StreamSession), over HTTP.
 //
-// How a person names such a model, in "frontModel", "laneModel", "pilotModel" or "pilotEyes" (the same spelling as
+// How a person names such a model, in "laneModel", "pilotModel", "pilotEyes" or "lookModel" (the same spelling as
 // the hearing and voice engines, engine/plugs/engines.py):
 //   "openai:MODEL"                     OpenAI
 //   "openrouter:VENDOR/MODEL"          OpenRouter
-//   "local:MODEL"                      a model Ollama holds on this PC (the first word and the lane; the pilot has
+//   "local:MODEL"                      a model Ollama holds on this PC (the lane and the look; the pilot has
 //                                      its own way with "local", mind/localplanner.js)
 //   "server:ADDRESS#MODEL"             anything else that speaks the protocol
 // Its key is the person's: NOTSKYNET_HELPERS_KEY, else "helpers" in config/keys.json, else the service's own name
@@ -71,9 +71,9 @@ function key(kind, configDir, env) {
   } catch { return ''; }
 }
 
-// ---- what fills a helper part ("front", "lane", "pilot", "eyes": engine/plugs/catalogue.json) ----
+// ---- what fills a helper part ("lane", "pilot", "eyes", "look": engine/plugs/catalogue.json) ----
 // 19 Dec 2026. Until now a helper was a Claude model unless its setting named a service, so someone who thinks with
-// OpenCode or Codex had no first word, no second lane and no pilot until they edited a file. Now, with nothing set,
+// OpenCode or Codex had no second lane and no pilot until they edited a file. Now, with nothing set,
 // a helper runs on the harness the person runs on: each harness says what a small session of its own is
 // (features/models/README.md, "mini"). What a setting can say:
 //   nothing                    the harness in use

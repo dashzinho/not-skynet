@@ -151,7 +151,7 @@ console.log(JSON.stringify({ wrote, events, sid: s.sid, alive, after: s.alive(),
     ix = src("app", "features", "models", "claude-code", "index.js")
     check("it is chosen by setting, and falls back to the terminal session if it will not stay up",
           "opts().stream === true && !run(J).noStream" in ix and "++run(J).streamFails >= 2" in ix and "back to the terminal session" in ix and "[...ST.STREAM_ARGS, ...args]" in ix, "")
-    check("stop and the request go to whichever session is running", "if (stream) stream.interrupt(); else if (term) term.write('\\x1b')" in ix and "if (!stream.send(text)) { J.queueRequest(text); J.restartHarness(" in ix, "")
+    check("stop and the request go to whichever session is running", "if (stream) stream.interrupt(stop); else if (term) term.write('\\x1b')" in ix and "if (!stream.send(text, words)) { J.queueRequest(text); J.restartHarness(" in ix, "")
     o, err = node(r"""const ST = require('./app/features/models/claude-code/stream'); const { EventEmitter } = require('events');
 const ev = (m) => new ST.StreamMapper();
 const feed = (lines) => { const m = new ST.StreamMapper(), out = []; for (const l of lines) out.push(...m.feed(l)); return out.filter((e) => e.k !== 'usage' && e.k !== 'writing').map((e) => e.k === 'text' ? [e.final ? 'F' : e.partial ? 'p' : 'n', e.text] : [e.k]); };
@@ -186,5 +186,36 @@ console.log(JSON.stringify({ two, errAfter, afterLate, final: evs.slice(0, n), c
         check("the end of a turn he stopped, arriving after his next request, ends nothing; that request's own end does",
               o["afterLate"] == ["user", "user"] and o["final"] == ["user", "user", "end"], str(o))
         check("a request the session cannot take is reported, not announced; output after stop is nobody's", o["closed"] is False and o["afterStop"] == 0, str(o))
+    # ---- words handed over while a turn runs: the session says when it has read them ----
+    o, err = node(r"""const ST = require('./app/features/models/claude-code/stream'); const { EventEmitter } = require('events');
+const mk = (args) => { const w = { wrote: [], evs: [] }; const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.stdin = { write: (s) => { const m = JSON.parse(s); if (m.type === 'user') w.wrote.push(m); }, end: () => {}, writable: true }; p.pid = 0;
+  w.s = new ST.StreamSession({ exe: 'x', args, env: {}, cwd: '.', log: () => {}, onEvent: (e) => w.evs.push(e.k + (e.queued ? ' queued' : '') + (e.more ? ' more' : '') + (e.k === 'text' ? ` ${e.text}` : '')), onExit: () => {}, spawn: () => p }); w.s.start();
+  w.line = (m) => p.stdout.emit('data', JSON.stringify(m) + '\n'); w.echo = (i) => w.line({ type: 'user', isReplay: true, uuid: w.wrote[i].uuid }); w.end = (how) => w.line({ type: 'result', subtype: how || 'success' }); return w; };
+const A = ST.STREAM_ARGS, out = {}; let w;
+w = mk(A); w.s.send('one'); w.echo(0); w.end(); w.s.send('two'); w.echo(1); w.end(); out.plain = w.evs;
+w = mk(A); w.s.send('one'); w.echo(0); w.s.send('two'); w.s.send('three'); w.echo(1); w.echo(2); w.end(); out.mid = [w.evs, w.s.busy];
+w = mk(A); w.s.send('one'); w.echo(0); w.s.send('two'); w.end(); const busy = w.s.busy; w.echo(1); w.end(); out.after = [w.evs, busy, w.s.busy];
+w = mk(A); w.s.send('one'); w.s.send('two'); w.end(); out.none = [w.evs, w.s.busy];
+w = mk([]); w.s.send('one'); w.s.send('two'); w.end(); out.off = [w.evs, w.s.busy, w.wrote.some((m) => m.uuid)];
+const S = (event) => w.line({ type: 'stream_event', event });
+w = mk(A); w.s.send('one'); w.echo(0); S({ type: 'message_start', message: { id: 'm' } }); S({ type: 'content_block_start', index: 0, content_block: { type: 'text' } }); S({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'old words' } }); S({ type: 'content_block_stop', index: 0 });
+w.s.interrupt(); w.s.send('two'); w.end('error_during_execution'); w.echo(1); const n = w.evs.length;
+w.line({ type: 'assistant', message: { id: 'k', content: [{ type: 'tool_use', id: 't', name: 'Bash', input: {} }] } }); w.end(); out.stopped = w.evs.slice(n);
+console.log(JSON.stringify(out));""")
+    if o is None:
+        check("the queued words ran", False, err)
+    else:
+        check("a request made when nothing runs is simply a request", o["plain"] == ["user", "end", "user", "end"], str(o["plain"]))
+        check("words handed over while a turn runs: told when the last of them was read", o["mid"] == [["user", "user queued", "user queued", "read", "end"], False], str(o["mid"]))
+        check("...and when the turn ends first, that theirs is next", o["after"] == [["user", "user queued", "end more", "read", "end"], True, False], str(o["after"]))
+        check("a session that echoes nothing, or was not asked to, is never waited for", o["none"] == [["user", "user", "end"], False] and o["off"] == [["user", "user", "end"], False, False], str([o["none"], o["off"]]))
+        check("what a stopped turn had half written is not said at the start of the next", o["stopped"] == ["tool", "end"], str(o["stopped"]))
+    # ---- the panel shows what was asked, and never the notes in front of it: one may hold what was said to somebody else ----
+    o, err = node(r"""const { StreamSession } = require('./app/features/models/claude-code/stream'), { EventEmitter } = require('events');
+const shown = [], sent = [], p = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), stdin: { writable: true, write: (s) => sent.push(JSON.parse(s).message.content), end() {} }, pid: 0 });
+const s = new StreamSession({ exe: 'x', args: [], env: {}, cwd: '.', log() {}, onEvent() {}, onExit() {}, onOut: (t) => shown.push(t.replace(/\x1b\[\d*m/g, '').trim()), spawn: () => p }); s.start();
+s.send('[It was not taken for you: "the key is under the mat".] did you hear me?', 'did you hear me?'); s.send('[They asked what is new.]\nMAIL from Robin: the key is under the mat', ''); s.send('[A note.] the mat');
+console.log(JSON.stringify({ shown, whole: sent.every((t) => t.includes('the mat')) }));""")
+    check("the panel shows their words as they were handed beside the request, and of the app's own no word, wherever it stands; the session gets it all", o == {"shown": ["> did you hear me?", "> (a note of the app)", "> (a note of the app)"], "whole": True}, str(o) + err)
     sp = src("app", "features", "voice", "speech.js")
-    check("a streamed sentence is spoken without its own line in the record", "!opts.held && !opts.part" in sp, "")
+    check("a streamed sentence is spoken without its own line in the record", "if (!o.part && !o.wait) J.emit('said', { text })" in sp and sp.count("J.emit('said'") == 1, "")

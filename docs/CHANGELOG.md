@@ -1,5 +1,231 @@
 # Changelog
 
+## 0.60.1
+
+- Connecting a service, after many talks with him about made-up ones. He first says what he would open and what your part is, and nothing opens before your yes; that yes opens exactly what he named. Looks at web sites take about half the time, those at every site he has learnt included.
+- **"Tell me by yourself when something changes there."** He looks every hour of the day and says how many things are new, changed or gone, and where. Also when he can no longer see it, because the site signed him out.
+- The question before something is sent is in plain words: `Send Robin at the kite club: "I found your glove"?` A "yes, send it" is the answer to it.
+- He finds out how a service can be reached with one look at its help pages, without asking you about web addresses. He says beforehand that most banks forget a sign-in when the window closes, and that a key could also change things.
+- Each page of a service can have a list of its own. What he learnt is kept when the first page he looks at shows nothing. Mail he already has in front of him he does not open again, which would mark it read.
+
+## 0.60.0
+
+- **Connect anything.** Say what account or service you want him to reach, one nobody here has heard of included. He finds the way in that fits and says which and why; yours goes before his: a connector of the AI he runs on (each tells in its own words how one is added), a key for the service's own API, or a browser with no window. You only do what is yours: press Connect, copy a key, or sign in once. He never sees a key or a password. He then looks, says what he sees, and keeps it. When it stops working he says so and offers your part again.
+- What a service looks like is a small file of his that says where its pages are and what a row is on them: it cannot press or send anything. Three worked examples come with it, Gmail among them. Any connection can belong in the catch-up. What changes something there asks you first.
+- The ability `mailbox` of 0.59.0 is gone: a second mailbox is now one of these.
+
+## 0.59.1
+
+- Closed gaps in the guards, before he may be connected to more services. A connector tool that sends, pays, books or deletes waits for your word however its name is written (`sendMessage` as well as `send_message`). Your keys and kept sign-ins are closed to reading in the conversation too, and to scripts of his own. Fetching and running a program (`npx -y`, `uvx`) or adding a server counts as installing software, which asks.
+
+## 0.59.0
+
+- He can look into a second Gmail mailbox, which the mail connection does not reach: in a browser with no window that is there only for the look. He offers it when he knows you have one, opens a window for you to sign in once, waits until you close it and checks that it works. It is part of every catch-up and "any mail?", and his routines can use it. It can only look.
+
+## 0.58.2
+
+- "Delete the dentist on Monday" is the yes as well: one entry of your own calendar goes at once. He still asks where somebody else is on it, where two fit, or for several at once.
+- A finished look-up that answers what you are talking about is told then and there. It used to wait its turn, and could be dropped unheard.
+- What a routine left in the night is checked before he tells it, and not read out when it is over.
+- A ticket, booking or appointment he comes across in your mail goes in your calendar without being asked, and he says so.
+
+## 0.58.1
+
+- His screen comes back by itself when its window is stuck: the repair ends the stuck one first. It used to see it there and give up, each time.
+
+## 0.58.0
+
+- Correct yourself while he is still at it, and the answer to your first words is no longer said. Add something, and nothing is lost. Talking over his "one moment" stops nothing any more.
+- While you wait he says what he is really doing ("Checking your calendar."), once, and nothing when he is only at his own notes. The small model that made up a first word is gone.
+- A finished job is told once, by him, in the light of what you two said before. Two jobs of one request come as one answer.
+- He knows everything that was said in his voice, reminders too, and which part of it you cut off. He no longer leaves a sentence out because he said it before.
+- The answer, and what clashes with your plans, is said aloud; only what supports it is just on the screen. Ask for all of it and he goes through every item. Tables and source lines are never read out.
+- New mail, or a changed appointment, while you talk: he has it with your next question. Only what cannot wait comes by itself, at a pause.
+- "Any mail?" is answered with the mail alone, and what he could not read he says he could not read. Say something else in a catch-up and he stops telling until you ask.
+- A plan you tell him stands beside your calendar in "what's on today?", and the same appointment is said once.
+- A word he asks you for ("say next") works without his name, and so does your answer to a reminder: "five more minutes".
+- Reminders and plans can be moved by a length ("ten minutes later"), and one that comes late says when it was for.
+- Ask for something quietly and it is put on the screen, not read out; ask for it first and it is told first.
+- "Wait" holds the work too, not only his voice, until you say "go on". "Stop, never mind that" and a new question: only the new one is answered.
+- He reads mail and calendar again as you speak, and knows how old his picture is. New mail is judged by him, not by a list of words.
+- Warnings you set are said at their time, also late in the evening. A reminder waits a moment while you are telling him that it is done, and "done" with a repeating one is for this time only.
+- Asked for all of it, he goes through all of it, and the page is not read out after it.
+- While he leads you step by step, what you say goes to him without his name. "Did you hear me?" is answered truly.
+- A page he puts up unasked never says who wrote to you or about what.
+- "Hold that till I ask": the finished job is kept, unsaid and unshown, until you ask for it. Asked for on the screen only, it stays there and is not read out later either.
+- "Am I free at one?", "when is that again?" and "what mail did I get?" are looked up, never answered from memory. When he could not look, he says so.
+- Doubt him and he looks again before he gives way. When he was right, he keeps to it.
+- "Done" to a reminder that comes every day leaves tomorrow's alone.
+- An "mm" or "uh-huh" while he talks no longer stops him.
+- A folder of yours that is only called "tmp" or "temp" is no scratch folder: nothing in it is deleted without your yes. The same for a folder named without its place, or in a list beside a scratch folder.
+- "Wait" works in whatever words ("hmm, wait a sec"), and after "stop" you can say in a few words what you want instead.
+- What you asked him to hold stays held: it is not offered again, and it stays on his list whatever else goes on the screen.
+- A question about your plans or your mail starts a fresh reading, and what it finds is told in the same answer or right after it.
+- The question before something is deleted from your calendar names it. Several entries are one question.
+- With company, private mail stays unnamed: not what it says, and not who wrote.
+- Taking off a reminder takes off the calendar's own warning for the same thing. A cancelled entry gives no warning.
+- No more empty "one moment": he says what he is doing, or nothing.
+- Say "hang on, the phone" and he is quiet until you speak to him again: nothing finished comes up in between. Alarms and reminders still do.
+- Say that you are not at the screen and he remembers it: answers are said, not only shown, until you are back.
+- "Yes" counts in your own words, and two entries to take out of the calendar are one question. A yes to one of them lets only that one go.
+- Asked when something is, or whether you are free, he reads calendar and mail again at that moment. Where that takes longer he says how old his picture is, and corrects it himself.
+- The catch-up page holds counts only: no names, no subjects. Ask to see them and he shows them.
+- His name at the end of a sentence is heard, with or without a comma, and a "mm-hm" no longer stops him because of a question somewhere in his answer.
+- What you wave away with "stop" does not come back; what you put off does.
+- He keeps in mind how you are placed: on the phone or at the door, not at the screen, or with somebody else in the room. On the phone nothing finished is read out, in whatever words you left. With somebody there, private mail and your own reminders are not said aloud, only that there is one; from the kitchen you hear all that you asked to compare.
+- A yes counts after you said something else in between, and in whatever words you give it: asked about your calendar, he reads your answer himself, and only what he asked about can go. Files, messages, money and programs need a plain yes as before.
+- What was only on the screen does not count as told: asked whether that is all, he names it. "What is still open?" is answered from everything he knows.
+- For half a minute after he spoke you can go on in any words without his name, when you are alone. The first words said in one breath with his name are no longer lost.
+- "Hang on, the phone" lets his work go on; what it comes to waits for you. "Wait" alone stops it.
+- "Never mind", in whatever words, is the end of it, and he does not bring his own news into something that weighs on you.
+- He says what he moved or took out, by name.
+
+## 0.57.5
+
+- The brain on the screen can be clicked and turned again when a chat app stands behind it: some apps keep an invisible window over their own to catch clicks, and it stayed in front.
+- The brain is made of particles, all of it: its pages, its links and the lights that run along them. Falling asleep, the pages crumble and are blown away, the outermost first; nothing shrinks any more.
+- Waking, it is built from the inside out: the core gathers first, then page by page the brain grows round it. Whole means he is awake and can be talked to.
+
+## 0.57.4
+
+- Asked whether there is anything else, any mail, or whether somebody wrote, he looks again before he answers. In the middle of a catch-up too, where a new look was refused.
+- What you ask him is answered, also when he said it before: the sentence with the price was left out as a repeat.
+- The long version, all of it, or a story from start to finish is told whole. When he kept an answer short himself, he no longer thinks you cut him off.
+- "Never mind, too tired" ends the answer like "never mind" does, and what you say while he works is no longer met with "I'll include that".
+- What you asked for and he could not find is said aloud, not only on the screen; a doubt about a result is named.
+- He finds what you told him about somebody's things ("Clara's train") and about a day still to come ("Saturday I'm driving").
+- He no longer talks about his hearing while you wait for something else, stops at an "okay" in a story, or says a recipe twice.
+- A reminder is said as it was written: "Just a reminder: rice."
+
+## 0.57.3
+
+- What you asked him to find out he tells you when he has it, the gist aloud and the rest on the screen. He no longer asks first whether you want to hear it.
+
+## 0.57.2
+
+- He knows what he has told you, not only what he was given to tell: his own words of the last day and a half and what you answered are in front of him, also after a restart. The same match in other words does not come again, and what you waved away stays away.
+- "Anything else?" brings the next thing of your day, and no longer an old report about his own work.
+- He says once that he is looking, not twice.
+
+## 0.57.1
+
+- Say only his name and he greets you, by your name or how you like to be addressed, less than a second later. Go straight on and he just listens.
+- He keeps his own voice, the one that can laugh and sigh, in a game that leaves most of the graphics card idle. A game that needs the card still gets it.
+- Bringing you up to date he tells it as he takes it, and the sentence with what he makes of it is no longer cut off for length.
+
+## 0.57.0
+
+- He looks around for you by himself. When you sit down or wake him he decides, from what he knows of you, what you would want to know right now, goes and looks at it where it really stands, compares it with the last time, and tells you what it comes to for you and what he makes of it. There is no list behind it: what he picks changes with the day and with what you did with it before. Reading only, beside the conversation, at most once an hour; `"lookAround": false` turns it off.
+- He has something to say about what he tells you: pleased, unimpressed or worried, in a few words.
+- Waking up is something to see: while he comes back his heart gathers from far out; when all of him is there the whole brain is drawn into one point, bursts, and a front of light runs out through the pages and lights each one in its colour. Only after a real rest, and not over a game or a film.
+
+## 0.56.0
+
+- When you come back or wake him after a rest he opens like someone who is glad to see you: two or three sentences that belong together, straight in with what you would react to most. After that it goes on as a conversation, as before.
+- He gets ready when you sit down at the PC, not when you call him: his own voice takes half a minute to load. Not while a game is open, and not when you told him to sleep.
+- You can tell when he is all there. The core of the brain now stands for all of him, his own voice included: until then its light gathers from far out, and it comes on with a burst. And he says so, once at a real waking: "I'm fully awake." (`"title"` in your profile adds how you like to be addressed.)
+
+## 0.55.8
+
+- A search on the web no longer asks "Run a step that would send data out?". A real sending still asks.
+- Something a helper built for you but could not put in itself, because it had read the web, is put in when you next speak, without a question, and is not called ready before that.
+
+## 0.55.7
+
+- An app that was started only to look something up is closed again when it is not needed any more. What was open before stays, and so does what you take up yourself or have docked.
+- A site that turns the page reader away is read in your own browser at once, instead of being given up or asked about.
+- What you asked for a moment ago is told when it is ready, also while a game fills the screen.
+
+## 0.55.6
+
+- Helpers at work side by side answer each for their own reading: one that looks at a web page no longer keeps the others, or the conversation, from saving what you asked for. Its page counts for them from the moment its report comes in until you speak again.
+- What you ask to have remembered and cannot be saved at once is said to be waiting, not answered as if it were done.
+- A step refused by mistake while a helper builds something of your own says which way is open, and helpers take it and finish instead of giving the job back half done.
+- Your own "Hey ..." is let through over a video more often: it needs to sound like you, not more like you than anywhere else.
+
+## 0.55.5
+
+- What you add while he is still at work on your question belongs to it; a request is taken even when it repeats words of the line he is saying ("Remove the garden lamp").
+- Told to sleep, he checks fainter calls too: "Nova, wake up please" was missed about one time in three.
+- "My call is over, you can talk" ends the quiet. His mind's own way to end it ("quiet 0") had made an hour of quiet instead.
+- Two words added while he works ("And sugar.", "Twenty-two, sorry.") are no longer dropped, and a request made of his own words ("Drop the plumber one.") cuts in.
+- "Next" just after he has spoken is his next step, not the next song. A short "Yes." right on the end of his question counts, and "Yes, go on." is a yes; one he could not make out is asked for again at once. A yes said before he asked never counts. His question is the last thing he says.
+- A delete whose file name he cannot read is no longer asked as "Delete files?": the question names the file, and a file that is not there is looked for first.
+- The weather has the wind.
+- A number you correct over his voice ("Forty-five.") is heard, and a long tale is told to its end; "step by step" is one step at a time.
+- Heard better: a time or a day put right in one or two words while he talks, "teach me ..." and "please open ..." without his name, "wake up" with a mumbled "hey".
+- "What else?" while he tells you what is new brings the next thing. The weather knows the morning, the afternoon and the evening, and never asks a permission.
+- A rule you take back is gone, and a "no, ..." after his answer is taken as a correction.
+- Moving or removing a reminder never takes along another one that says the same.
+- A long story goes on after any remark of yours, however it was heard.
+- A note he could not make at once is made a few minutes later, by itself.
+- He no longer hears his own voice as a call, nor asks a second question on top of an open one.
+- "Leave me in peace for ten minutes" does it, and "enough silence" or "wake up please" ends it.
+- "The red one", said right after "the green one", is a correction, also when he heard it badly. A number said over him counts even if it comes later in his own line.
+- "The fifth.", said the moment he starts to answer, is heard. A long story is told whole, also after a question about it.
+- A watch or a reminder you change and then talk past is still set. After "Want it sent?" nothing else is read out or offered.
+- Cut off while he was saving something, he no longer needs half a minute for the next request about it.
+- A corrected number said seconds after a request is no longer thrown away because so short a word scores little as their voice.
+- A question in the middle of a story never ends it, whatever it asks about. A corrected number counts even when his own line was about to say the same one.
+- "Silence is over" ends it too, in whatever words. A reminder that is not there is not swapped for another one.
+- "What did you do for me today?" tells you what he did, not that it was only what you asked for.
+- A reminder can repeat: every Monday at ten, every day, on weekdays.
+- After something was looked up for you, a note in your own words is kept at once. It used to wait ten minutes.
+- "Undo that" takes back the last thing you asked for, not something from before it.
+- An answer you did not hear is still told when your next "no" was about something else.
+- **A question is not lost when you ask the next one.** Cut off while he was still looking the first one up, he answered only the second. Now you get both.
+- **"No, the green one" is heard right away.** Said while one short line of his ended and the next began, a correction was thrown away. What you add
+  in the seconds after you asked him something is for him, whatever the words.
+- A correction said just as he starts to talk is heard, and "No, lemon cake" is not taken for "no lemon cake".
+- "Tell me when it gets below five degrees" is a watch he has, not one he must invent.
+- A short "and cheese" over the end of his first line is heard.
+- What you have just stopped is not offered again in the same breath, and a message he wrote is read out once.
+- An answer that came while you were talking, and was never said, is not taken for heard.
+- A helper he has stopped no longer counts as being at work.
+
+## 0.55.4
+
+- **"Be quiet for a while"** is for a while: an hour, or as long as you say, and then he is himself again. Before, it could mute him until you said "unmute".
+- "You can talk again" brings his voice back with his name in front too.
+- **Quiet mode is kept.** The file it is noted in had been made a folder, so he said "going quiet" and went on as before; that he was told to sleep was
+  forgotten over a restart for the same reason.
+- What the app does by itself is known to his mind: "remind me in twenty minutes", then "no, make it forty", moves that reminder.
+- A new reminder is confirmed with its time, so that a misheard one is noticed at once.
+
+## 0.55.3
+
+- **"Keep going" works.** Said with no presentation open, it ended in an error and the words were lost. An error in what the app answers by itself now
+  hands the words to his mind.
+- **Cut off, he keeps the thread.** A remark in between gets a word, and then he goes on from where he stopped; a new request or a no ends it.
+- **"Catch me up" in any words.** What the app does not recognise, his mind does, and starts the same catch-up. The daily briefing skill is gone: catching
+  up is a conversation, not a report. (An assistant that has the skill keeps it until it is deleted.)
+- **One yes is enough for an ordinary delete on Windows.** The question names the file, and the same delete written another way needs no second yes. A
+  second delete hidden behind something harmless on the same line, or in the registry, is seen as well.
+- **Words begun just before he speaks are not lost**, and he stops for them; what is said to somebody else, on a call, or a yes that is older than his
+  question does nothing.
+- **A short sentence cuts him off too** ("and I hate fish"), when the voice is surely yours; and after a false alarm he is no longer deaf to
+  you for twenty seconds.
+- **Every word of a cut-in arrives.** What you said while he was still working out that you had cut in was thrown away, a word or two each time ("so do I need
+  a ticket?" for "a jacket"), and a first word he had used himself was taken for his.
+- **He keeps talking through "mhm", "right" and "oh, nice"**, and stops for "got it, then what?".
+- **Add to what you have just asked** ("oh, and Robin is vegetarian") while he is already on it: no name needed.
+- What a second look could not find in a report is no longer read out word for word: he says that he could not confirm all of it, and the page has the rest.
+- "Where were we?" is what you two last talked of, not something you left ten minutes ago. "Thanks" with his name after it is no longer answered with "Yes?".
+- "I want to read more this year" is kept as a goal when you say it.
+- A very short "stop" is heard over his voice too, and "go on with the story" is the one you left last.
+- What you cut off counts as not told: "where were we?" gets it, where before he left it out as already said.
+- "Anything waiting on me?" is answered with who and what is waiting, and "what did you do today?" without counting your questions.
+- **"Wait", then "okay, carry on"** needs no name: he goes on where he stopped.
+- The app no longer offers the rest of an answer you cut short; his mind keeps the thread. A short result you were waiting for is told, not announced.
+- What waited while you talked is said before what came after it.
+- A short English sentence with a word said twice is no longer taken for French.
+
+## 0.55.2
+
+- **"Catch me up" is the catch-up.** Asked for in so many words ("catch me up", "what's new?", "brief me"), it comes at once, at any hour and in a game too,
+  as a conversation, and no longer as a report a helper writes for a minute or two. What was only on an earlier page of the day is told as well.
+- Called by name, he looks for what is new after twenty minutes without you instead of an hour.
+
 ## 0.55.1
 
 - **The catch-up goes on by itself.** When you say nothing to what he told you, the next thing comes after a few seconds, until nothing worth telling is

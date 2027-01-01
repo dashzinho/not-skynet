@@ -32,9 +32,10 @@ def run(check):
 
     with spoken.with_key():
         check("a yes holds while he talks about something else (as before)", held("And what is the weather like today?") == (True, True))
-        for words in ("Not that.", "not this one", "No, not that one.", "Assistant, not that", "Not the second one", "not like that", "Uh, not now", "Not yet."):
+        for words in ("Not that.", "not this one", "No, not that one.", "Assistant, not that", "Not the second one", "not like that", "Uh, not now", "Not yet.", "Actually, keep them.", "Actually keep them, I want to look through those again one day.", "Actually, I would rather we keep the letters for the winter after all."):
             check(f"\"{words}\" after the yes takes it back", held(words) == (False, False), str(held(words)))
-        for words in ("It's not that hard, is it, the weather?", "I did not sleep well, what is on today?", "Whether or not it rains, what is the forecast for today?"):
+        for words in ("It's not that hard, is it, the weather?", "I did not sleep well, what is on today?", "Whether or not it rains, what is the forecast for today?",
+                      "Great, I'll leave that to you then, I'm off to the choir.", "Could you put the lamps on and leave them on until ten.", "And keep it short when you tell me how it went, please."):
             check(f"a sentence with \"not\" somewhere in it is him talking, and takes nothing back: \"{words}\"", held(words) == (True, True), str(held(words)))
         check("a long sentence that opens with \"not\" is not a no either", held("Not that it matters much, but what is the weather like today?") == (True, True))
         check("none of them is a yes", not any(consent.said_yes(w) for w in ("not that", "not this one", "it's not that hard, go ahead", "not yet", "no, not that one")))

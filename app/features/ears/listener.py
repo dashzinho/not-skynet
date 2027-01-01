@@ -9,6 +9,7 @@ import os
 import json
 import math
 import queue
+import re
 import sys
 import threading
 import time
@@ -67,6 +68,7 @@ except engines.EngineError as _e:
 out_lock = threading.Lock()
 ROOT = P.ROOT
 CLIPS = P.data("clips")
+SURE = threading.local()         # .of: how sure this thread's last transcription was of its words (not there, or None: not known)
 LAST = {"loop": False, "rec": None, "waited": None, "sure": None}      # what the last transcription and recording ran into (for saving clips)
 
 
@@ -506,6 +508,7 @@ def _transcribe(samples, lang=None, fast=False):
             continue
         out.append(s.text.strip())
         worst = min(worst, float(s.avg_logprob))
+    SURE.of = worst                          # (for the checks made while he talks: BargeWatcher.faint)
     if not fast:
         LAST["sure"] = round(worst, 2)       # how sure the words are (the least sure sentence): told with the text
     return clean(" ".join(out).strip())
@@ -638,6 +641,7 @@ LAST_SPEAKER_SCORE = 1.0     # the voiceprint score of the last clip judged (1.0
 # answer reads low), and so the only one after which an answer is listened for once more (main). False for what was
 # made out to be something else: the PC's own sound, a long stretch that is not their voice, a weak wake word.
 REFUSED_SHORT = False
+SOMEBODY = False         # ...and whether it was somebody else, and not what the PC played: told to the app (openconv.py, somebody)
 
 
 def long_and_not_him(samples):
@@ -660,12 +664,13 @@ def long_and_not_him(samples):
     return False
 
 
-def speaker_ok(samples, trigger="wake"):
+def speaker_ok(samples, trigger="wake", brief=False):
     """Is this the owner talking? After a clear wake word the bar is lower (someone did say "hey Assistant"); in follow-up
     and barge-in listening it stays strict, because that is where Assistant's own voice and the TV leak in.
-    Clips too short to judge are let through after a wake word. Rejections are transcribed into the log for tuning."""
-    global LAST_SPEAKER_SCORE, REFUSED_SHORT
-    REFUSED_SHORT = False
+    Clips too short to judge are let through after a wake word. brief: a word or two said over him right after they asked
+    ("At ten."): half a second scores what their short answers do, and is held to the same bar. Rejections are transcribed into the log for tuning."""
+    global LAST_SPEAKER_SCORE, REFUSED_SHORT, SOMEBODY
+    REFUSED_SHORT = SOMEBODY = False
     try:
         import speaker
         if not speaker.enrolled():
@@ -692,6 +697,7 @@ def speaker_ok(samples, trigger="wake"):
                 emit("rejected", score=0, text="(the PC's own sound)")
                 return False
         if trigger != "barge" and not his_wake and long_and_not_him(samples):    # (cutting in: Assistant's own voice is in that clip)
+            SOMEBODY = not spk
             try:
                 heard = transcribe(samples[:RATE * 12])
                 emit("rejected", score=0, text=heard[:160])
@@ -732,7 +738,7 @@ def speaker_ok(samples, trigger="wake"):
         # After a wake word, or cutting in (his own voice is mixed into the start of that clip), the bar is lower
         # Follow-ups are gentler too: real answers ("So fix it", "How are you doing?") were thrown away at 0.2-0.4,
         # and his own voice in the mic is removed separately (the server strips his sentences from a request)
-        need = CFG["speaker"] * {"wake": 0.85, "barge": 0.85, "followup": 0.7}.get(trigger, 1.0)
+        need = CFG["speaker"] * {"wake": 0.85, "barge": 0.85, "followup": 0.7}.get("followup" if brief else trigger, 1.0)
         # The gentle follow-up bar is for his short answers ("That's fine", "Yeah, go ahead": 0.38 to 0.52). A long
         # sentence of his scores 0.85 and up; a long one under his full bar is someone else in the room or the
         # television (1 Dec 2026: fifteen words in another language at 0.35 were answered, in that language).
@@ -755,8 +761,13 @@ def speaker_ok(samples, trigger="wake"):
         if sc >= need:
             return True
         REFUSED_SHORT = len(voiced) < RATE * 2.5
+        SOMEBODY = trigger != "barge" and not spk and len(voiced) >= RATE * 0.8 and sc < openconv.STRANGER
         try:
             heard = transcribe(samples)
+            # A bare "Stop." holds too little voice to reach the bar, and was heard, refused, and talked over. For that word alone
+            # something like their voice will do: one stop too many costs a "go on".
+            if trigger == "barge" and sc >= CFG["speaker"] * 0.65 and STOP_RE.match(heard):
+                return True
             emit("rejected", score=round(sc, 2), text=heard[:160])
             save_clip("rejected" if trigger != "barge" else "barge", samples, text=heard[:300], score=round(sc, 3), need=round(need, 3), trigger=trigger)
         except Exception:
@@ -780,7 +791,7 @@ def not_theirs(samples, answer=False, final=False):
     if not speaker.enrolled():
         return "no voice", None, False
     voiced, pc = voiced_only(samples), pcaudio.from_speakers(len(samples) // BLOCK)[0]
-    if len(voiced) < RATE * (0.25 if answer else 0.35):
+    if len(voiced) < RATE * (0.25 if answer else 0.35):      # (answer "just": they have just asked him something. As short as an answer, at the full bar; "one": within seconds of it, under a second of voice: "The fifth." scores what a short answer does)
         return "speakers" if pc else "voice", None, pc
     if pc:
         # Their own short sentences match unrelated sound by chance (one second: about one in seven), so the match
@@ -790,7 +801,7 @@ def not_theirs(samples, answer=False, final=False):
         if him < 0.5:
             return "speakers", him, True
     full = CFG["speaker"] or 0.45
-    sc, need = speaker.score(voiced if len(voiced) >= RATE * 0.8 else samples), full * (0.7 if answer and len(voiced) < RATE * 2.5 else 1.0)
+    sc, need = speaker.score(voiced if len(voiced) >= RATE * 0.8 else samples), full * (0.7 if answer is True and len(voiced) < RATE * 2.5 or answer == "one" and len(voiced) < RATE else 1.0)
     if sc < need or long_and_not_him(samples):
         return "voice", sc, pc
     if final:
@@ -801,13 +812,30 @@ def not_theirs(samples, answer=False, final=False):
 HIS_TAIL = 3         # blocks (0.24 s) after he stops speaking that are still his: the sound card holds 0.1 s, the room the rest
 
 
-def said_in_the_gap(vad, blocks, his=HIS_TAIL):
+GAP_LOST = [False]   # something short was said as he ended, near their voice, and not taken: after a question of his he asks for it again
+
+
+def sounds_like_them(samples, least=0.25):
+    """Not sure enough to act on, but no stranger either (they reach 0.18)."""
+    try:
+        import speaker
+        return speaker.enrolled() and speaker.score(samples) >= least
+    except Exception:
+        return False
+
+
+def said_in_the_gap(vad, blocks, his=HIS_TAIL, awaited=False):
     """What they began to say between the end of his voice and the listening for an answer, as openconv.SoFar, or None.
     `blocks`: all of it, up to now; `his`: how many of the first are still his (none, when they began before he
     ended: BargeWatcher.over_his_end). The app waits about a second before it says "listen", and what was said meanwhile
     was dropped: in 9 of 52 saved follow-ups they were already talking as the recording began. Still talking: it is
     handed over and judged with the rest, as ever. Already over: only in their voice (whose it is cannot be told before
-    one is enrolled: then as anywhere, speaker_ok), or a cough would use up the listening."""
+    one is enrolled: then as anywhere, speaker_ok), or a cough would use up the listening.
+    awaited: he has just asked them something. "Yes." is half a second, too short for that rule, and right on his last word a
+    part of it counted as his: near enough to their voice for a short answer, it is handed over and judged as one."""
+    if awaited and cancelling():
+        his = min(his, 1)
+    GAP_LOST[0] = False
     first, speech, quiet = None, 0, 0
     for i, c in enumerate(blocks):
         if vad.predict(c, frame_size=640) >= SPEECH_THRESHOLD and i >= his:
@@ -819,8 +847,14 @@ def said_in_the_gap(vad, blocks, his=HIS_TAIL):
     if first is None:
         return None
     chunks = blocks[max(0, first - 2):]
-    if quiet >= PAUSE_BLOCKS and (speech < 4 or not_theirs(np.concatenate(chunks), True)[0] not in ("", "no voice")):
-        return None
+    if quiet >= PAUSE_BLOCKS:
+        why, sc, pc = not_theirs(np.concatenate(chunks), True)
+        if speech < 4 or why not in ("", "no voice"):
+            near = speech >= 2 and not pc and (speech < 4 or sc is None)          # (too short for the rule; what it judged and refused stays refused)
+            GAP_LOST[0] = near and sounds_like_them(np.concatenate(chunks))
+            if not (awaited and GAP_LOST[0] and sounds_like_them(np.concatenate(chunks), (CFG["speaker"] or 0.45) * 0.7)):
+                return None
+            GAP_LOST[0], speech = False, max(speech, 4)          # (four: record() clears less than that away as a cough)
     return openconv.SoFar(chunks, speech, quiet)
 
 
@@ -1159,10 +1193,15 @@ def louder(chunk, by):
     return chunk if by <= 1 else np.clip(chunk.astype(np.float32) * by, -32767, 32767).astype(np.int16)
 
 
-CALLED = 1.6            # seconds of quiet after their name alone, then he answers to it ("Yes?")
+CALLED = 0.7            # seconds of quiet after their name alone, then he answers to it (at 1.6 they had nearly always begun without an answer)
 WOKEN = 0.9             # ...and when that woke him from a rest ("I'm awake."), counted from when he can be used at the earliest
 ASLEEP = False          # he rests, his voice or his hearing too ("asleep 1", engine/run/idle.js): the next call by name wakes him
 SOUND = False           # ...and he was told to ("asleep 2"): only "wake up" with his name does, or his name twice (ears/wakename.py, rouses)
+
+
+# While he talks a faint likeness to his name is no call: a word of his own line scored 0.38, and he stopped himself with "Yes?".
+# Their voice over his is the cut-in's to hear, with its words.
+WAKE_OVER_HIM = 0.6
 
 
 def called_by_them(evidence):
@@ -1178,7 +1217,47 @@ early_turn = threading.Lock()
 EARLY_WAIT = 30         # seconds at most for that turn, and at the end of a request for the transcript under way
 
 
-def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=False, woken=False):
+# the last thing said before the name, and nothing but it ("No thanks, I'm full. Assistant?" is a call)
+THANKED = re.compile(r"(?:^|[.!?,]\s*)(?:(?:alright|all right|ok|okay|great|perfect|cool|nice|well|right|and|many|so)\W+)*(?:(?P<night>good ?night|night night|boa noite|bonne nuit)|"
+                     r"thanks|thank you|cheers|obrigad[oa]|merci|gracias|danke)(?: (?:a lot|so much|very much|then|again|for that|for now))*(?:\W+(?:hey\W+)?[\w'-]+)?\W*$", re.I)
+
+
+def thanked(before):
+    """What stood before his name, when it was no call at all: "Alright, thanks, Assistant" was answered with "Yes?"."""
+    try:
+        text = transcribe(np.concatenate(before), fast=True) if before else ""
+    except Exception:
+        text = ""
+    m = THANKED.search(text)
+    return {} if not m else {"night": True} if m["night"] else {"thanks": True}
+
+
+def before_the_name(vad, blocks):
+    """(the sound, its words) when what they said ends with his name and is a request by itself ("Who is it from, Nova?"); else None. The
+    wake word and the open conversation are two ears: the one that wakes him has to be handed what the other holds, or it is lost."""
+    first = blocks[:-NAME_BLOCKS]
+    # (a name after a pause is a call: "Did you lock the door?" was for somebody in the room, and then "Nova?". So is one block at a time looked for that pause)
+    flags = "".join("s" if name_speech(vad, [b]) else "q" for b in blocks).rstrip("q")
+    if re.search("q{%d}" % openconv.PAUSE, flags[-NAME_BLOCKS - openconv.PAUSE:]):
+        return None
+    # (from where they began: half a sentence is no request. And in their voice, judged without the name)
+    if not first or name_speech(vad, blocks[:3]) or name_speech(vad, first) < HELD_SPEECH:
+        return None
+    try:
+        if not_theirs(np.concatenate(first), "one")[0] not in ("", "no voice"):
+            return None
+        sound = np.concatenate(blocks)
+        text = transcribe(sound)
+    except Exception:
+        return None
+    return (sound, text) if openconv.ends_with_name(text) else None
+
+
+NAME_KEPT = 20                         # blocks (1.6 s): "hey" and his name, and the moment it took to know it
+NAME_BLOCKS, HELD_SPEECH = 12, 6       # at the end of that, as much is his name and the moment it took to know it (1 s); before it, at least so many blocks with speech
+
+
+def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=False, woken=False, before=None, held=None):
     """Collect audio until the end of the request. While you pause, the audio so far is already being transcribed
     in the background; if the pause turns out to be the end, that text is reused so there is almost no wait.
     A sentence that already ends with . ? or ! also ends the request sooner than one that trails off.
@@ -1190,13 +1269,17 @@ def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=F
     begin counts from there; what he says is not taken for theirs.
     woken: that woke him from a rest (27 Dec 2026: a rest that ends without a word looks like a fault): he says so as soon
     as he can be used, unless they are already talking (his answer says it then).
+    held: the sound that ended with his name, from where they began: what was asked may all have been said before it.
     Returns (samples, text_or_None), or None if cancelled/empty."""
     global SPEAKING
     chunks, started, speech_blocks, quiet_blocks = list(preroll or []), bool(preroll), (4 if preroll else 0), 0
     known = None
     if so_far:
         chunks, started, speech_blocks, quiet_blocks, known = list(so_far.chunks), True, so_far.speech, so_far.quiet, so_far.text
-    LAST["rec"], LAST["loop"], LAST["other"] = None, False, None
+    LAST["rec"], LAST["loop"], LAST["other"], LAST["held"], LAST["name"] = None, False, None, False, 0
+    # Said in one breath with his name ("Nova, and the kites tonight, what time ..."), the first words are over before the name is recognised, and the
+    # recording began behind them. So what was heard before goes in front, name and all, when they are still talking as it begins
+    breath = list(before or [])[-NAME_KEPT:] if not chunks else []
     begun = still = time.monotonic()          # still: since when it is quiet
     answered = 0.0                            # when he answered to his name
     # 25 Dec 2026: how long the microphone was quiet before their first word, counted in the audio like the rest (told
@@ -1232,6 +1315,7 @@ def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=F
             if spec["token"] != token:          # they talked on while it waited
                 return
             t = transcribe(snapshot)
+            t = wakename.after_call(t) if LAST["name"] and t else t
         except Exception:
             t = None
         finally:
@@ -1243,7 +1327,7 @@ def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=F
             if t and doubt is not None and doubt < CLOSE:       # (while the pause is still waited out; nobody waits for it)
                 def again():
                     try:
-                        o = other_hearing(snapshot, t)
+                        o = other_hearing(snapshot[LAST["name"]:], t)
                     except Exception:
                         o = None
                     if spec["token"] == token:
@@ -1251,8 +1335,8 @@ def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=F
                 threading.Thread(target=again, daemon=True).start()
 
     def tell_early(t):
-        # (14 Dec 2026: the app's first word, mind/front.js, is got ready on these words while the pause is still
-        # being waited out, so it is there the moment the request ends. Nothing is done with them otherwise: if
+        # (the screen pilot's first plan, mind/pilot.js, is got ready on these words while the pause is still being
+        # waited out, so it is there the moment the request ends. Nothing is done with them otherwise: if
         # he carries on talking, or the voice turns out not to be his, they are forgotten.)
         if t and len(t.split()) >= 3:
             emit("early", text=t)
@@ -1283,9 +1367,16 @@ def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=F
         elif speaking:
             still = now
         if called and not started and BACK.is_set() and now - still > (WOKEN if woken else CALLED):
+            asked = before_the_name(vad, held) if held and not woken else None
+            if asked:                             # ("Any other mail, Nova?": nothing more is to come)
+                LAST.update(waited=round(now - still, 2), ended=time.monotonic(), lead=0, held=True)
+                return asked
             called, answered, begun = False, now, now
-            emit("called", woken=woken)
+            emit("called", woken=woken, **thanked(before))
         if speaking:
+            if breath and not started and len(chunks) <= PAUSE_BLOCKS:
+                chunks, LAST["name"] = breath + chunks, len(breath) * BLOCK
+            breath = []
             if started and quiet_blocks >= PAUSE_BLOCKS and len(pauses) < 40:
                 heard = spec["text"] if spec["speech"] == speech_blocks else None
                 pauses.append(round(quiet_blocks * BLOCK / RATE, 2))
@@ -1328,7 +1419,7 @@ def record(vad, start_timeout, preroll=None, so_far=None, follow=False, called=F
                 # Only a scrap so far (the tail of "Hey Assistant", a breath) and then a pause: people say the name,
                 # pause, then ask. Keep waiting for the real request instead of giving up.
                 lead_blocks = quiet_blocks        # (the quiet since that scrap)
-                chunks, started, speech_blocks, quiet_blocks = chunks[-3:], False, 0, 0
+                chunks, started, speech_blocks, quiet_blocks, LAST["name"] = chunks[-3:], False, 0, 0, 0
                 pauses, pause_words, pause_sure = [], [], []
                 spec["token"] += 1
                 spec["thread"], spec["text"] = None, None
@@ -1375,7 +1466,10 @@ def emit_pauses():
         emit("pauses", **p)
 
 
-import re
+# Only "wait", in whatever words (ears/waits.json). STOP_RE takes them with the word itself in them: "One moment." is said by him as well, and goes the way where the voice is judged
+WAITS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "waits.json"), encoding="utf-8"))["only"]
+
+
 # Words a sentence does not end on: when the early transcript stops on one of these he is still mid-thought
 TRAILING = set("""a an the my your his her our their this that these those some any to of for with in on at by from
 about into over and or but so because if when while than then like um uh er erm hmm is are was were be been am
@@ -1456,7 +1550,12 @@ def turn_rule(text, base):
     return base + min(1.2, n / 25), "patient"
 
 
-STOP_RE = re.compile(r"^\s*(?:(?:no|ok|okay|uh|um|oh|hey|yeah|please)[,.]?\s+){0,2}(?:assistant[,.]?\s+)?(?:stop(?: (?:talking|it|that|now|please))?|cancel(?: that)?|never\s?mind|abort|shut up|be quiet|that'?s enough|hold on|hang on|wait|enough|quiet)\W*(?:assistant\W*)?$", re.I)
+STOP_RE = re.compile(r"(?=.*\b(?:wait|hold|hang)\b)" + WAITS + r"|^\s*(?:(?:no|ok|okay|uh|um|oh|hey|yeah|please)[,.]?\s+){0,2}(?:assistant[,.]?\s+)?(?:stop(?:,? (?:talking|it|that|now|please))?|cancel(?: that)?|never\s?mind|abort|shut up|be quiet|that'?s enough|enough|quiet)\W*(?:assistant\W*)?$", re.I)
+
+
+HOLDS = re.compile(r"\b(?:wait|hold|hang)\b", re.I)       # (these hold the work; the others end it)
+# ...and of those others, which end the talk too. A plain "stop" does not: it is said to him, and what they want instead comes right after it
+ENDS = re.compile(r"\b(?:talking|shut up|quiet|enough|never\s?mind|abort)\b|\W(?:thanks|thank you|cheers)\W*$", re.I)
 
 
 class StopWatcher:
@@ -1486,6 +1585,8 @@ class StopWatcher:
         self.too_long = False
         self.lock = threading.Lock()
         self.jobs, self.results, self.busy, self.token, self.why = [], [], False, 0, "request"
+        self.theirs = False      # was the last one poll() gave a "wait" in their voice?
+        self.strange = False     # ...or any of them in a voice that is surely somebody else's (a television's)?
 
     def forget(self, why="request"):
         """A request is being recorded: nothing said before it is reported after it (a late "stop" would stop the
@@ -1510,8 +1611,13 @@ class StopWatcher:
                 text, err = transcribe(np.concatenate(buf)), None
             except Exception as exc:
                 text, err = "", type(exc).__name__
+            try:            # ("wait" holds the work he does in silence, and is said to anybody: whose voice it was goes with it)
+                why, score = not_theirs(np.concatenate(buf), "one")[:2] if text and STOP_RE.match(text) else ("", None)
+                theirs, strange = bool(text and HOLDS.search(text)) and not why, score is not None and score < openconv.STRANGER
+            except Exception:
+                theirs = strange = False
             with self.lock:
-                self.results.append((text, token, err))
+                self.results.append((text, token, err, theirs, strange))
 
     def poll(self):
         """The stop phrase whose transcription is back, if any. Costs nothing when there is none: the loop calls it
@@ -1521,13 +1627,13 @@ class StopWatcher:
         with self.lock:
             done, self.results = self.results, []
             token, why = self.token, self.why
-        heard = None
-        for text, tok, err in done:
+        heard, self.theirs, self.strange = None, False, False
+        for text, tok, err, theirs, strange in done:
             if err:
                 emit("stoplost", why="error", error=err)
             elif text and STOP_RE.match(text):
                 if tok == token:
-                    heard = heard or text
+                    heard, self.theirs, self.strange = heard or text, self.theirs or theirs, strange
                 else:
                     emit("stoplost", why=why, stop=True)
         return heard
@@ -1584,6 +1690,11 @@ OUTRO_RE = re.compile(r"^(?:(?:i ?ll|we ?ll|i will|we will) )?see you (?:all |gu
                       r"|^thanks? (?:you )?(?:so much |very much )?for watching|^(?:please )?(?:like and )?subscribe")
 CUE_WORDS = {"no", "nope", "wait", "stop", "assistant", "actually", "hold", "hang", "not", "wrong", "hey",
              "non", "attends", "attendez", "arrête", "arrete", "pardon", "não", "espera", "para", "nein", "warte"}
+# "I am listening", said while he talks: nobody stops for it ("right" is as often written "write")
+BACKCHANNEL = set("amen m mm hum mhm mh mmh mmhm mmhmm hm hmm huh uhhuh aha ah oh ooh yeah yep yup right write ok okay wow nice cool ha haha".split())
+# ...and of these the ones that are no word: an answer only once he has finished asking
+HUMS = BACKCHANNEL - set("yeah yep yup right write ok okay wow nice cool".split())
+GONE_ON = 8          # words he may have gone on by since he asked, and "yeah" is still the answer
 # Small words Whisper easily gets wrong in his own voice: they never count as evidence on their own
 STOP_WORDS = set("""a an the i im ive id ill you your youre we they he she it its is are was were be been am do does did
 have has had can could will would should shall may might must to of for with in on at by from about into over and or
@@ -1597,6 +1708,53 @@ guess_lang = languages.guess
 
 def words_of(text):
     return [w.replace("'", "") for w in re.findall(r"[a-z0-9']+", text.lower())]
+
+
+UNITS = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+TENS = {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+
+
+def numbers_in(text):
+    """The numbers in it by value, in digits or words. Not "one" by itself ("that one"), nor words like "half"."""
+    out, n, last = [], None, ""
+    ws = words_of(re.sub(r"(?<=\d)[,. ](?=\d{3}\b)", "", text))
+    for w in ws + [""]:
+        size = 100 if w == "hundred" else 1000 if w == "thousand" else 0
+        unit = UNITS.get(w)
+        if size:
+            n = (n or 1) * size if n is None or n < size else n - n % 100 + (n % 100 or 1) * size
+        elif w in TENS:
+            if n is not None and not (last in ("hundred", "thousand") or last == "and" and n >= 100):
+                out.append(n); n = None
+            n = (n or 0) + TENS[w]
+        elif unit is not None:
+            if n is not None and not (last in ("hundred", "thousand") or last == "and" and n >= 100 or last in TENS and 0 < unit < 10):
+                out.append(n); n = None
+            n = (n or 0) + unit
+        elif w != "and" or n is None:
+            if n is not None and not (n == 1 and last == "one"):
+                out.append(n)
+            n = None
+            if w.isdigit():
+                out.append(int(w))
+        last = w
+    return out
+
+
+def better_whole(first, full, clean_start, clear):
+    """Is the whole recording to be sent, not the first look that stopped him? One word too when his voice was taken out and it is
+    none of his (clear): not one Whisper invents, nor in place of a stop, nor a piece of what the first look had."""
+    one = " ".join(words_of(full))
+    if clean_start and lost_its_end(first, full):
+        return False
+    return len(one.split()) >= 2 or not first or bool(clear and not clean_start and one and one not in HALLUCINATED and not openconv.is_yes(full) and not STOP_RE.match(first) and one not in words_of(first))
+
+
+def lost_its_end(first, full):
+    """Begun before he spoke, the first look had it clean ("Anything I should know?"); over his voice the end of it was
+    lost ("Anything I should..."). Then the first look is the better one."""
+    a, b = words_of(first), words_of(full)
+    return bool(re.search(r"(?:\.\.\.|\u2026)\s*$", full)) and len(a) > len(b) and a[:len(b)] == b
 
 
 def sound_key(w):
@@ -1663,8 +1821,10 @@ class BargeWatcher:
 
     def __init__(self):
         self.said = []   # (time, set of words) for what he has said lately
+        self.spoken = []                 # [(when, his line as he said it, whether it asks something)], as far back as said
         self.lang = "en"
         self.tied = False                 # the line he is saying may as well be in another language (languages.tied)
+        self.asked = self.works = -99.0   # when they last asked him something; until when he is taken to be at work on it
         self.words_off_until = 0.0        # after a false cut-in: only the voiceprint can cut him off for a while
         self.echo = load_echo()   # voiceprint scores of his own voice through this mic (kept across restarts: same room)
         self.echo_saved = time.monotonic()
@@ -1678,6 +1838,8 @@ class BargeWatcher:
             self.voice_on = False
         self.lock = threading.Lock()
         self.late, self.era, self.result, self.result_era, self.token = [], 0, None, 0, 0
+        self.expecting = lambda: ()       # the words he told them to say (OpenWatcher.expecting)
+        self.sure = None                  # how sure the ears were of the words in self.result (SURE)
         self.reset()
 
     def reset(self):
@@ -1693,21 +1855,77 @@ class BargeWatcher:
             self.token += 1
         self.since, self.n = 0, 0
         self.pending, self.pending_at, self.checks = set(), 0, 0
+        self.before = []             # what they had said as he began to speak
+        self.last_text = []          # what the last look read
+        self.last_new = set()        # the words that were not his at the last look
         self.vbusy, self.vresult, self.vlast, self.vhits, self.duck_at = False, None, 0, 0, 0
         self.voiced_until = self.near_until = 0
         self.dip_ready, self.dip_from = True, -99
         self.burst = self.no_burst()
+        self.begun, self.whole, self.again, self.how = [], None, False, (False, False)
         if getattr(self, "echo", None):
             save_echo(self.echo)
+
+    def carry(self, blocks, adding=False, just=False):
+        """He starts to talk while they are in the middle of a sentence: `blocks`, what they had said by then. The reset at his
+        first word threw it away, and of a question only its last words were left, or nothing. It was recorded before he made a
+        sound, so no word of it can be his: in their voice, it is a cut-in. Not one word alone ("okay", "thanks" while he was
+        thinking), nor what is plainly for somebody else in the room."""
+        if not blocks or not self.voice_on or whisper is None:
+            return
+        self.begun, self.how = list(blocks), (adding, just)
+        with self.lock:
+            token = self.token
+        threading.Thread(target=self._begun, args=(np.concatenate(blocks), token), daemon=True).start()
+
+    def _begun(self, snap, token, whole=False):
+        """whole: a second look, once they have finished, at a beginning that was theirs and said too little (\"No, the\")."""
+        s, bar = 0.0, 0.45 if self.how[1] else self.VOICE_FIRM         # (just asked: the bar of the open conversation, which is what this is)
+        try:
+            import speaker
+            s = speaker.score(snap)
+            text = transcribe(snap, fast=True) if s >= bar else ""
+        except Exception:
+            text = ""
+        with self.lock:
+            if token == self.token:
+                if not whole:
+                    self.before = list(snap.reshape(-1, BLOCK)) if s >= bar else []      # (theirs: kept for so_far(), whatever the words)
+                ws = words_of(text)
+                # (said to him, by the rule for words without his name; and never a yes: it is older than any question he asks now)
+                asks = re.sub(r"[\s.,\u2026-]+$", "", text)
+                adding, just = self.how
+                ok = just and " ".join(ws) not in HALLUCINATED and openconv.to_him(text, 1) or (sum(w not in FILLER for w in ws) >= 2 and " ".join(ws) not in HALLUCINATED and not openconv.is_yes(text)
+                      and any(openconv.meant(t, self.lang, adding=adding)[0] for t in (text, asks + "?")))
+                rest = " ".join(ws[1:] if ws[:1] in (["no"], ["know"]) else ws)          # ("no" is what they had begun; is the rest his?)
+                if whole and (self.all_his(rest, True) or self.mostly_his(rest) if just else sum(w not in FILLER and not self.known(w) for w in ws) < 2):
+                    # (his own line is in it by now; not when they began with a request he is not saying: "Remove the garden lamp" over a line about the garden)
+                    ok = ok and bool(openconv.REQUEST.match(text)) and any(w not in FILLER and not self.known(w) for w in ws[:2])
+                self.whole = text if ok or self.verdict(text)[0] == "stop" else ""
+                emit("begun", ms=round(len(snap) / 16), voice=round(float(s), 2), words=len(ws), took=bool(self.whole), again=whole)
+
+    def just(self):
+        now = time.monotonic()
+        return now - self.asked < openconv.JUST_SECS or now < self.works
+
+    def is_them(self, blocks, bar=0.45):
+        try:
+            import speaker
+            return speaker.score(np.concatenate(blocks)) >= bar
+        except Exception:
+            return False
 
     def over_his_end(self):
         """What they are saying as he ends, from where they began. The reset at his last word threw it away, and the
         follow-up began in the middle of their sentence. Whose voice it is, is judged there as ever: so nothing before
         one is enrolled, nor while his own voice is still in the microphone (it could be the end of his own line)."""
-        if not self.voice_on or not cancelling() or not any(self.vad[-5:]):
+        # (just after they asked him something, also what they had finished a second before he did: too short for a cut-in)
+        lately = 15 if self.just() else 5
+        last = next((i for i in range(len(self.vad) - 1, -1, -1) if self.vad[i]), -99)
+        if not self.voice_on or not cancelling() or len(self.vad) - last > lately:
             return []
-        first = len(self.vad)
-        for i in range(len(self.vad) - 1, -1, -1):
+        first = last
+        for i in range(last, -1, -1):
             if self.vad[i]:
                 first = i
             elif first - i > 5:
@@ -1749,10 +1967,41 @@ class BargeWatcher:
             self.hushed = now
         self.said = self.lately(now)
 
-    def lately(self, now):
+    def asked_by(self, since=GONE_ON):
+        """Has he come to a question of his, with no more than so many words after it? Not one that is still to come (his lines are known
+        before they are heard), nor one further back: a question read out of a mail made a hum stop him."""
+        now, end, lines = time.monotonic(), 0.0, []
+        for at, line, q in list(self.spoken):
+            start = max(at, end)
+            end = start + len(line.split()) / 3.5              # (words a second, about: no more is known of where he is)
+            lines.append((start, len(line.split()), q))
+        for start, n, q in reversed(lines):
+            if q:
+                return since >= q[1] and now >= start + q[0] / 3.5
+            since -= n
+            if since < 0:
+                break
+        return False
+
+    def listening(self, ws):
+        """Only the sounds of somebody listening? "Yeah" may answer a question he has just put, a hum only once he has finished."""
+        return all(w in BACKCHANNEL for w in ws) and not (self.asked_by(0) or not set(ws) <= HUMS and self.asked_by())
+
+    def his_words(self, ws):
+        """These words, in this order, are a piece of a line of his."""
+        return any(f" {' '.join(ws)} " in f" {line} " for _at, line, _q in self.spoken)
+
+    def lately(self, now, said=None):
         """His lines of the last 30 s and all of the reply he is in (a line is told before its sound starts). It was 90 s:
-        an answer on the same subject was then mostly "his" words, and did not stop him."""
-        return [s for s in self.said if now - s[0] < 30 or s[0] >= self.since_talk - 10]
+        an answer on the same subject was then mostly "his" words, and did not stop him. Nothing from before their last request:
+        that line was over or cut off and cannot be in the microphone (3 s: one told just as they were being heard)."""
+        return [s for s in (self.said if said is None else said) if (now - s[0] < 30 or s[0] >= self.since_talk - 10) and s[0] >= self.asked - 3]
+
+    @staticmethod
+    def question(text):
+        """(how many words stand before the last question in it, how many behind it), or None"""
+        m = re.match(r"(.*)\?(.*)$", text, re.S)
+        return (len(words_of(re.match(r"(?:.*[.!?:]\s)?", m[1], re.S)[0])), len(words_of(m[2]))) if m else None
 
     def saying(self, text):
         now = time.monotonic()
@@ -1761,6 +2010,7 @@ class BargeWatcher:
         allw = set(ws) | {a + b for a, b in zip(ws, ws[1:])}
         keys = {sound_key(w) for w in allw if len(w) >= 3}
         self.said = self.lately(now) + [(now, allw, keys)]
+        self.spoken = self.lately(now, self.spoken) + [(now, " ".join(ws), self.question(text))]
         self.lang = languages.of_line(text)   # transcribe the mic in the language he is speaking (his stock lines too)
         self.tied = self.lang == "en" and languages.tied(text)
 
@@ -1799,8 +2049,11 @@ class BargeWatcher:
             ws = ws[1:]               # the window began mid-word
         content = [w for w in ws if w not in NUM_WORDS and w not in FILLER and not w.isdigit()]
         foreign = [w for w in content if not self.known(w)]
-        if not foreign:
-            return None, []
+        # (their voice, for sure, and a whole sentence in an order he never said: "Okay, go on with the story." over the story)
+        if self.vhits >= 3 and len(ws) >= 5 and any(w not in STOP_WORDS and w not in BACKCHANNEL for w in content) and not any(self.his_words(ws[i:i + 3]) for i in range(len(ws) - 2)):
+            return "barge!", foreign or content
+        if not foreign or self.listening(foreign):
+            return None, foreign
         strong = [w for w in foreign if w not in STOP_WORDS and len(w) >= 3]
         clause_cue = any(w in CUE_WORDS for w in foreign if re.search(r"(?:^|[.,!?;:\-—]\s*)" + re.escape(w) + r"\b", t.lower()))
         if clause_cue and len(foreign) >= 2:
@@ -1812,6 +2065,18 @@ class BargeWatcher:
         if voiced and len(foreign) >= 0.5 * len(content) and any(not self.near(w) for w in strong):
             return "barge!", foreign        # it sounded like you a moment ago, and these are not his words
         return None, foreign
+
+    # Measured on 40 short clips of a made-up voice (1 Jan 2027): hums written down as some word scored -0.73 to -1.0, real single
+    # words -0.47 to -0.70, two words down to -0.76. "Amen" and "M.M. Hum" are hums too near a real word to tell by that: in BACKCHANNEL.
+    FAINT = -0.8
+
+    def faint(self, text):
+        """One word, and the ears are not sure of it: as often a hum (it has no spelling) as a word of theirs. That alone does not cost him
+        his sentence. He has lowered his voice by then, and a second word stops him, the same one again too. Never an objection, a request
+        with its verb, a question, a number, his name, an answer, or a word he told them to say."""
+        ws = [w for w in words_of(text) if len(w) > 1 and w not in FILLER and w not in BACKCHANNEL]
+        return (self.sure is not None and self.sure < self.FAINT and len(ws) < 2 and not set(ws) & CUE_WORDS and not self.asked_by() and "?" not in text
+                and not numbers_in(text) and not openconv.REQUEST.match(text) and not wakename.addressed(text)[0] and not openconv.expected(text, self.expecting()))
 
     def acted(self, kind):
         """The verdict that is acted on: in other languages his own voice is misheard too easily, so there only a cue
@@ -1833,10 +2098,26 @@ class BargeWatcher:
         import difflib
         return any(difflib.get_close_matches(w, ws, n=1, cutoff=0.6) for _, ws, _k in self.said)
 
-    def all_his(self, text):
-        """Is everything in this transcript something he said himself (his voice coming back through the mic)?"""
+    def new_number(self, text):
+        """A few words with a number in them that he has not said: "40 euros" is his "forty euros"."""
+        # (his lines are known before they are heard: "Ten." over "Eight minutes." was dropped for the "quarter to ten" that came after. No
+        # voice of his says five words a second. Each line from its own beginning: "On it." seven seconds before let all of the next one count)
+        said, end, now = set(), 0.0, time.monotonic()
+        for at, line, _q in self.spoken:
+            ws, start = line.split(), max(at, end)
+            said |= set(numbers_in(" ".join(ws[:max(0, int((now - start) * 5) + 3)])))
+            end = start + len(ws) / 5
+        return len(words_of(text)) <= 6 and any(n not in said for n in numbers_in(text))
+
+    def all_his(self, text, sure=False):
+        """Is everything in this transcript something he said himself (his voice coming back through the mic)? sure: it is
+        surely their voice, so a word that only sounds like one of his is not his."""
+        if sure and cancelling():
+            # his voice is taken out, and this one is theirs: his only when it is a piece of his line, word for word
+            # ("And what about a book?" was dropped because he had just said "book"), and never a word or two ("Stop.", "Which one?")
+            return len(words_of(text)) >= 3 and self.his_words(words_of(text))
         content = [w for w in words_of(text) if w not in FILLER and w not in STOP_WORDS and w not in NUM_WORDS and not w.isdigit()]
-        return bool(content) and all(self.known(w) for w in content)
+        return bool(content) and all(any(w in ws for _, ws, _k in self.said) if sure else self.known(w) for w in content)
 
     def mostly_his(self, text):
         """Most of it is his own words, misheard ("I'll show you she is Marino Kardigan" while he read out the Merino
@@ -1850,6 +2131,13 @@ class BargeWatcher:
     def strip_echo(self, text):
         """Drop his own words from the start of what was recorded (the audio from just before you cut in):
         whole leading clauses that are mostly his, then any of his words left right before yours."""
+        if cancelling():
+            # his voice is taken out of the microphone: what is left of it is a piece of his line, word for word. One word
+            # he used too is theirs ("How long did it take?" lost its "how")
+            parts = text.split()
+            ws = [" ".join(words_of(p)) for p in parts]
+            i = next((k for k in range(min(len(ws) - 1, 12), 2, -1) if self.his_words(ws[:k])), 0)
+            return " ".join(parts[i:])
         clauses = re.split(r"(?<=[.!?,;])\s+", text.strip())
         while len(clauses) > 1:
             cw = [w for w in words_of(clauses[0]) if w not in FILLER]
@@ -1982,12 +2270,28 @@ class BargeWatcher:
         if self.ducked and self.n - self.duck_at > 15 and not held:
             self.set_duck(False, learn=True)   # nothing confirmed it within ~1.2 s: his own voice; carry on at full voice
 
+    def so_far(self):
+        """What they have said so far (~1.5 s before the look that heard them), to this very moment: they talk on while it is
+        read, and that piece was lost ("So do I need a jacket?" arrived as "So do I need a ticket?")."""
+        said = self.buf[-19 - self.since:]
+        return self.before + said if len(said) == self.n else said          # (begun before he spoke: "Cancel it, we're ordering pizza" lost its start)
+
     def _look(self, vad, chunk):
         self.buf.append(chunk)
         self.vad.append(vad.predict(chunk, frame_size=640) >= SPEECH_THRESHOLD)
         self.buf, self.vad = self.buf[-self.WINDOW:], self.vad[-self.WINDOW:]
         self.since += 1
         self.n += 1
+        if self.begun:
+            self.begun.append(chunk)
+            if self.whole is not None:
+                if self.whole:
+                    return "stop" if self.verdict(self.whole)[0] == "stop" else "barge", self.whole, self.begun
+                if not (self.before or self.how[1]) or self.again or not cancelling() and self.n > 12 or self.n > 40:
+                    self.begun = []      # not them, or no words in it: as if nothing had been said
+                elif self.n > 4 and cancelling() and not any(self.vad[-5:]):          # (his voice is taken out from a moment after he begins, not from the first)
+                    self.again, self.whole = True, None
+                    threading.Thread(target=self._begun, args=(np.concatenate(self.begun), self.token, True), daemon=True).start()
         if self.vresult is not None:
             s, token = self.vresult
             self.vresult = None
@@ -2002,8 +2306,9 @@ class BargeWatcher:
             with self.lock:
                 text, token, buf, clipped = self.result
                 self.result = None
-            if time.monotonic() < self.words_off_until:
-                text = ""
+            sure = self.n <= self.voiced_until and self.vhits >= 2          # (and their voice at the last look too: not his, or the TV's, just after it)
+            if time.monotonic() < self.words_off_until and not sure and not (self.n <= self.near_until and STOP_RE.match(text)):
+                text = ""                # (after a cut-in that was not theirs only their own voice counts for a while: here it is)
             if token == self.token:
                 self.burst["looks"] += 1
                 self.burst["empty"] += not text
@@ -2013,10 +2318,45 @@ class BargeWatcher:
                 self.burst["his"] += not foreign
                 self.burst["new"] = max(self.burst["new"], len(foreign))
                 kind = self.acted(kind)
+                # Surely their voice, and the same word that is not his in two looks running: a short sentence has no more new
+                # words to give at the second look ("And I hate fish." was heard three times, and let go). A word that only sounds
+                # like one of his ("cold", he said "cloud") is theirs then: in their voice it is no mishearing of his.
+                fresh = {w for w in words_of(text) if len(w) >= 3 and w not in STOP_WORDS and w not in FILLER and not self.listening([w]) and not any(w in ws for _, ws, _k in self.said)}
+                if kind in (None, "barge") and sure and fresh & self.last_new:
+                    kind = "barge!"
+                # ("Got it, then what?" is all small words, and was heard three times: as said twice, in their voice, it is theirs)
+                new = [w for w in foreign if w not in BACKCHANNEL]
+                if kind in (None, "barge") and sure and new and len(words_of(text)) >= 2 and words_of(text) == self.last_text:
+                    kind = "barge!"
+                # ("No, at one." over his first line: small words, a number and a no, three times heard and let go. They have only just asked)
+                # (in the first second of his line their voice was asked about once at most: now, then; with his own taken out, or it could be his)
+                if (kind in (None, "barge") and foreign and self.just() and openconv.to_him(text) and not self.all_his(text, True)
+                        and (sure or self.voice_on and cancelling() and self.is_them(buf))):
+                    kind = "barge!"
+                # ("Drop the plumber one." over "the plumber, then the letter": every word had been in a line of his within the half minute.
+                # Surely their voice, his own taken out, a whole request or question, and not a piece of his line word for word)
+                if kind in (None, "barge") and sure and cancelling() and len(words_of(text)) >= 3 and openconv.meant(text, self.lang)[0] and not self.all_his(text, True):
+                    kind = "barge!"
+                # ("Forty-five." over "forty euros": no number was ever a word of theirs. In their voice, his own taken out, one he has not said is)
+                # ("Seventy." is over before their voice was asked about twice: asked once more, of all that was heard)
+                if kind in (None, "barge") and cancelling() and time.monotonic() - self.asked < 20 and self.new_number(text) and (sure or self.voice_on and self.is_them(buf)):
+                    kind = "barge!"
+                # ("At ten." right after they asked, the same at two looks and nothing of his: half a second of a voice scores little)
+                if (kind in (None, "barge") and (foreign or self.new_number(text)) and cancelling() and self.voice_on and self.just() and words_of(text) == self.last_text and len(self.last_text) <= 3
+                        and openconv.to_him(text, 1) and not self.all_his(text) and self.is_them(buf, CFG["speaker"] * 0.7)):
+                    kind = "barge!"
+                # ("At six." heard as "At 6," and then "Add 6.": a bare number he has not said, twice the same one, seconds after they asked: so little
+                # voice that theirs may score a quarter)
+                if (kind in (None, "barge") and cancelling() and self.voice_on and time.monotonic() - self.asked < openconv.JUST_SECS and len(words_of(text)) <= 2
+                        and self.new_number(text) and numbers_in(text) == numbers_in(" ".join(self.last_text)) and self.is_them(buf, 0.25)):
+                    kind = "barge!"
+                if kind == "barge!" and self.faint(text):
+                    kind = None
+                self.last_new, self.last_text = fresh, words_of(text)
                 if kind and voiced:
                     self.duck_scores = []    # it was you: those scores are not his echo
-                if foreign:              # the verdict acted on (22 Nov: the log showed "barge" for ones then dropped)
-                    emit("bargecheck", text=text[:120], foreign=foreign[:8], verdict=kind, lang=self.lang)
+                if foreign or kind:      # the verdict acted on (22 Nov: the log showed "barge" for ones then dropped)
+                    emit("bargecheck", text=text[:120], foreign=foreign[:8], verdict=kind, lang=self.lang, **({} if self.sure is None else {"sure": round(self.sure, 2)}))
                 self.checks += 1
                 if kind == "stop":
                     return kind, self.strip_echo(text), buf
@@ -2032,7 +2372,9 @@ class BargeWatcher:
                     self.pending, self.pending_at = set(foreign), self.checks
                     self.set_duck(True)
         # Not in his first second: nobody cuts in that fast, and that is where his own first word is clipped
-        if not self.busy and self.n > 12 and self.since >= self.STEP and whisper is not None and sum(self.vad[-12:]) >= 5:
+        # (a "Stop." is over in a third of a second, too short for that: it is looked at as soon as it ends)
+        brief = 3 <= sum(self.vad[-12:]) < 5 and not any(self.vad[-2:]) and cancelling()
+        if not self.busy and self.n > 12 and self.since >= self.STEP and whisper is not None and (brief or sum(self.vad[-12:]) >= 5):
             with self.lock:
                 self.busy, token, era = True, self.token, self.era
             self.since, snap = 0, list(self.buf)
@@ -2041,12 +2383,14 @@ class BargeWatcher:
         return None
 
     def _run(self, snap, token, clipped, era=0):
+        SURE.of = None
         try:
             text = transcribe(np.concatenate(snap), self.lang, fast=True)
         except Exception:
             text = ""
         with self.lock:
             if token == self.token:
+                self.sure = SURE.of
                 self.busy, self.result, self.result_era = False, (text, token, snap, clipped), era
             elif text:
                 self.late.append((text, era, clipped))     # overtaken by a reset: poll() looks for a stop in it
@@ -2078,6 +2422,26 @@ def main():
     talk = openconv.OpenWatcher(emit, not_theirs, transcribe, mic_user)
     talk_vad, talk_deaf = None, 0        # (a detector of its own: it remembers what it heard, and the others feed theirs)
     barge = BargeWatcher()
+    barge.expecting = talk.expecting
+
+    def asked_now(text):
+        """They have just said this to him: what follows it in the next seconds belongs to it. After a stop too ("Stop.", "Just the first one."),
+        but not one that ends the talk, nor with somebody else about: what comes then may be for them."""
+        bare = re.sub(r"\W+(?:thanks|thank you|cheers)\W*$", "", text, flags=re.I)
+        cut = bool(STOP_RE.match(bare)); stop = cut and not HOLDS.search(bare)
+        over = stop and bool(ENDS.search(text) or talk.company()) or not cut and openconv.waits(text)      # ("Hang on, the phone": what comes next is for the caller)
+        talk.cut = cut and not over
+        talk.spoke = float("-inf") if over else talk.spoke
+        talk.asked = barge.asked = float("-inf") if over else time.monotonic()
+        if stop or over:
+            talk.works = barge.works = float("-inf")
+
+    def stopped(text):
+        """theirs: a "wait" in their own voice, with nobody else heard in the last minutes: it is said to him (ears/ear.js)."""
+        emit("stop", text=text, **({"theirs": True} if watcher.theirs and not talk.company() else {}))
+        if not watcher.strange:          # (it stops him whoever says it; what they say next is no more for him than before when it was not them)
+            asked_now(text)
+
     paused = False
     # "stop" with no wake word is listened for only while there is something of his to stop (the app says so:
     # "stopwatch 1|0"). 24 Nov 2026: with nothing running, every short sentence in the room (a television all evening)
@@ -2090,7 +2454,7 @@ def main():
     best_score = best_level = 0.0
     speaking_now, BARGE = False, True
     recent, wakebuf, namebuf = [], [], []    # (namebuf: longer, for the words before a name: ears/wakename.py)
-    barge_text = None
+    barge_text, clean_start = None, False
     # the bare name (16 Dec 2026): a near miss of the wake word is transcribed and woken on when it calls him by name
     name = {"cand": None, "job": None, "last": 0.0, "score": 0.0, "pre": None, "at": 0, "from": 0, "alone": 0.0}
     follow_wait = None
@@ -2144,22 +2508,28 @@ def main():
             elif cmd.startswith("speaking "):
                 SPEAKING = speaking_now = cmd.endswith("1")
                 over = [] if speaking_now else barge.over_his_end()
+                begun = talk.begun() if speaking_now else []
                 barge.reset()
                 barge.talks(speaking_now)
+                barge.carry(begun, talk.adding(), talk.just())
                 talk.reset()
+                talk.follow(over)
                 if speaking_now:
+                    talk.perhaps = False # (he answers it, so it was for him)
                     talk.answer(0)       # (what he asked before is not what he asks now)
                 else:
                     talk.exchanged()
+                    talk.spoke = talk.clock()
                 gap = None if speaking_now else over + [chunk]
                 gap_his = 0 if over else HIS_TAIL
-                talk_deaf = HIS_TAIL
+                # (deaf for his last sound in the room; not when his voice is taken out and they have just asked: "And beans." is over by then)
+                talk_deaf = 0 if cancelling() and talk.just() else HIS_TAIL
             elif cmd.startswith("open "):
-                # "open 300 live": spoken to without his name for so many seconds; "open 300 trial" only counts; "open 0".
-                # A third word, "soon" or "trial", is for the rule of the first minute (openconv.anything)
+                # "open 300 live": spoken to without his name for so many seconds; "open 300 trial" only counts; "open 300 said"
+                # (By name) takes nothing but what he told them to say; "open 0"
                 try:
-                    how = cmd.split()[2:] + ["", ""]
-                    talk.open(min(3600.0, float(cmd.split()[1])), how[0] == "live", how[1])
+                    how = (cmd.split()[2:] + [""])[0]
+                    talk.open(min(3600.0, float(cmd.split()[1])), how == "live", how == "trial")
                     if talk.on() and talk_vad is None:
                         talk_vad = VAD()
                 except ValueError:
@@ -2167,6 +2537,20 @@ def main():
             elif cmd.startswith("answer "):          # he asked them something: "answer 60" (ears/openconv.py)
                 try:
                     talk.answer(min(600.0, float(cmd.split()[1])))
+                except ValueError:
+                    pass
+            elif cmd.startswith("works "):           # he is at work on what they asked ("works 30"): what they add belongs to it
+                try:
+                    secs = min(60.0, float(cmd.split()[1]))
+                    talk.works = barge.works = time.monotonic() + secs if secs else float("-inf")       # (0: stopped. Whether the talk is over with it, their words said: asked_now)
+                except ValueError:
+                    pass
+            elif cmd.startswith("room "):            # "room waits": he was told to wait; "room busy": a game, a film; "room free"
+                talk.room = cmd[5:].replace("free", "")
+            elif cmd.startswith("expect "):          # what he told them to say, or "carry on" after a "wait" ("expect 600 next|boiling")
+                try:
+                    _, secs, words = cmd.split(" ", 2)
+                    talk.expect(min(900.0, float(secs)), words.split("|"))
                 except ValueError:
                     pass
             elif cmd.startswith("saying "):
@@ -2202,7 +2586,7 @@ def main():
         # watcher.feed(), which is skipped while he speaks, and a "stop" said as he began a sentence was lost
         heard = watcher.poll()
         if heard:
-            emit("stop", text=heard)
+            stopped(heard)
             gap = None                       # (acted on: taken from the gap as well, it was a second stop, which ends everything)
             wake.reset()
         # 15 Dec 2026: the same for a "stop" said over the end of his sentence: its transcription comes back after
@@ -2210,6 +2594,7 @@ def main():
         late = barge.poll()
         if late:
             emit("stop", text=late, late=True)
+            asked_now(late)
             gap = None
             wake.reset()
         if enroll_until:
@@ -2248,9 +2633,11 @@ def main():
                 # "stop" or a real interruption: he goes quiet at once either way, and the rest of what you say
                 # is still recorded ("Hang on, put the blue one first"); the server tells a bare stop from a request
                 kind, heard, pre_buf = hit
+                clean_start = bool(barge.whole)      # (they had begun before him: carry())
+                pre_buf = pre_buf if clean_start else barge.so_far()
                 barge.reset()
                 trigger, barge_text = "barge", heard
-                recent = pre_buf[-19:]       # keep what you have said so far (~1.5 s)
+                recent = pre_buf                     # keep what you have said so far (~1.5 s)
         if ticks % 2 == 0:
             emit("level", v=level_of(chunk), rec=False)
         if trigger is None and not paused:
@@ -2265,10 +2652,10 @@ def main():
                     name["cand"], name["score"] = ticks, score
                 elif name["cand"] is not None:
                     name["score"] = max(name["score"], score)
-            elif score >= CFG["wake"]:
+            elif score >= (max(CFG["wake"], WAKE_OVER_HIM) if speaking_now else CFG["wake"]):
                 trigger = "wake"
                 name["cand"] = None
-            elif (wakename.near_miss(score, CFG["wake"]) and name["cand"] is None and name["job"] is None
+            elif (wakename.near_miss(score, CFG["wake"], SOUND) and name["cand"] is None and name["job"] is None
                   and whisper is not None and not speaking_now and time.monotonic() - name["last"] >= wakename.GAP):
                 name["cand"], name["score"] = ticks, score
             elif name["cand"] is not None:
@@ -2318,7 +2705,7 @@ def main():
         if trigger is None and not paused and whisper is not None and not speaking_now and stop_on:   # while he talks, BargeWatcher hears "stop"
             heard = watcher.feed(vad, chunk)
             if heard:
-                emit("stop", text=heard)
+                stopped(heard)
                 gap = None
                 wake.reset()
         so_far = None
@@ -2330,6 +2717,7 @@ def main():
         if trigger is None:
             continue
         answering = trigger == "open" and talk.answering()
+        held = (talk.begun() or list(namebuf)) if trigger == "wake" else None
         talk.reset()
 
         wv = None
@@ -2337,9 +2725,10 @@ def main():
             wv = voice_of(np.concatenate(wakebuf))
             wlevel = round(max(level_of(c) for c in wakebuf), 3)
             far = far_voice(wv, wlevel) and time.monotonic() - LAST_IGNORED > 15
-            # ...or it came out of the PC's own loudspeakers (a video, a stream), and the voice is not clearly his
+            # ...or it came out of the PC's own loudspeakers (a video, a stream), and the voice is not his by the bar it always has
+            # (a stricter one let go calls that were plainly theirs, made again at once)
             spk, spk_alike, spk_loud = pcaudio.from_speakers(len(wakebuf) + 6)
-            if spk and not speaking_now and not (wv is not None and wv >= 0.6) and time.monotonic() - LAST_IGNORED > 15:   # (while Assistant talks, HE is what the PC plays)
+            if spk and not speaking_now and not (wv is not None and wv >= (CFG["speaker"] or 0.6)) and time.monotonic() - LAST_IGNORED > 15:   # (while Assistant talks, HE is what the PC plays)
                 LAST_IGNORED = time.monotonic()
                 emit("wakeignored", score=round(score, 2), voice=wv, level=wlevel, why="speakers", alike=spk_alike)
                 wake.reset()
@@ -2361,6 +2750,8 @@ def main():
         # still being looked at by the name check when the request ended; it then woke him, and eight seconds of
         # listening to nobody held the answer back. A name heard before or in a request is part of that request.
         name["cand"] = name["job"] = None
+        called_with = list(namebuf) if trigger == "wake" else None
+        namebuf = []            # (it belongs to this request, and to none after it)
         if trigger in ("wake", "barge"):
             SPEAKING = speaking_now = False
         if trigger == "barge":
@@ -2377,14 +2768,18 @@ def main():
             woken, ASLEEP, SOUND = ASLEEP, False, False
             wake_voice(None, wv)           # (judged before the chime now: no race with a short request)
         emit("state", s="listening")
-        over_him = False
+        over_him = lost = False
         if trigger == "followup" and gap:
-            so_far = said_in_the_gap(vad, gap, gap_his)
+            so_far = said_in_the_gap(vad, gap, gap_his, follow_wait is not None)
+            lost = GAP_LOST[0] and follow_wait is not None       # ("Yes." over the last word of his question: he waited twenty seconds for it)
             over_him = bool(so_far) and not gap_his      # begun before he had finished
         gap = None
         if trigger in ("followup", "key") and not so_far:
             drain()     # follow-up: drop anything heard while he was still talking
-        rec = record(vad, CFG["start"] if trigger in ("wake", "key") else (follow_wait or CFG["follow"]), pre, so_far, trigger == "followup", trigger == "wake" and called_by_them(woke_by), trigger == "wake" and woken)
+        if lost:                # (said first and not instead of listening: he asks again, or their next word is heard)
+            emit("cancelled", unheard=True)
+            emit("state", s="listening")
+        rec = record(vad, CFG["start"] if trigger in ("wake", "key") else (follow_wait or CFG["follow"]), pre, so_far, trigger == "followup", trigger == "wake" and called_by_them(woke_by), trigger == "wake" and woken, called_with, held)
         speaking_now = SPEAKING
         answer_wait, follow_wait = follow_wait if trigger == "followup" else None, None
         samples, early = rec if rec else (None, None)
@@ -2392,7 +2787,7 @@ def main():
             # You cut in: what you said is already known from the check, the rest of the recording adds to it
             text, rejected = barge_text or "", False
             LAST_SPEAKER_SCORE = 1.0
-            if samples is not None and CFG["speaker"] > 0 and not speaker_ok(samples, "barge"):
+            if samples is not None and CFG["speaker"] > 0 and not speaker_ok(samples, "barge", barge.just() and 0 < len(words_of(text)) <= 3):
                 text, rejected = "", True     # not you (the TV, or his own voice misheard): the server lets him carry on
                 emit("cancelled", why="voice", barge=True)
             elif samples is not None:
@@ -2400,16 +2795,18 @@ def main():
                     full = early if early else transcribe(samples)
                 except Exception:
                     full = ""
-                full = barge.strip_echo(full) if full else ""
-                if len(words_of(full)) >= 2 or not text:
+                full = barge.strip_echo(full) if full and not clean_start else full
+                if better_whole(text, full, clean_start, cancelling() and not barge.known(" ".join(words_of(full)))):
                     text = full      # the whole recording, with his voice gone after the first second, is the better one
             # his own voice back: all of it his, or mostly his and only a doubtful match to yours (your cut-ins
             # scored 0.41-0.87 in the log, his echo up to 0.46: below a firm match the words decide)
-            if text and (barge.all_his(text) or (LAST_SPEAKER_SCORE < BargeWatcher.VOICE_FIRM and barge.mostly_his(text))):
+            if text and not clean_start and (barge.all_his(text, LAST_SPEAKER_SCORE >= BargeWatcher.VOICE_FIRM) or (LAST_SPEAKER_SCORE < BargeWatcher.VOICE_FIRM and barge.mostly_his(text))):
                 emit("cancelled", why="echo", barge=True, text=text[:120])
                 text, rejected = "", True     # only his own voice came back through the mic: he carries on
             if text:
-                emit("text", text=text, barge=True, trigger="barge")
+                # (begun before he spoke: no answer, and no yes, to what he asks now)
+                asked_now(text)
+                emit("text", text=text, barge=True, trigger="barge", **({"begun": True, **({"bareyes": True} if openconv.is_yes(text) else {})} if clean_start else {}))
                 emit_pauses()
             elif not rejected:
                 emit("cancelled", barge=True)    # a cough, a "hmm": nothing came of it, he carries on where he was
@@ -2421,9 +2818,11 @@ def main():
                 if LAST["rec"]:
                     save_clip("missed", np.concatenate(list(wakebuf) + list(LAST["rec"])))
             emit("cancelled")
-        elif trigger == "open" and not_theirs(samples, answering, True)[0]:
+        elif trigger == "open" and not_theirs(samples, answering or (so_far.why == "said" or talk.one()) and "one" or talk.just() and "just", True)[0]:
             emit("cancelled", why="open")       # (someone else went on where they began: nothing is kept of it)
-        elif trigger != "open" and CFG["speaker"] > 0 and not speaker_ok(samples, trigger):
+        elif trigger != "open" and CFG["speaker"] > 0 and not speaker_ok(samples[LAST["name"]:], trigger):
+            if SOMEBODY:
+                talk.somebody()
             unheard = trigger == "wake" and called_by_them(woke_by)       # (he asks them to say it again, features/presence/cues.js)
             if trigger == "wake" and not unheard:
                 chime(CHIME_CANCEL)     # he said the wake word: let him hear that it was not accepted
@@ -2436,27 +2835,39 @@ def main():
             emit("state", s="transcribing")
             try:
                 text = early if early else transcribe(samples)
+                text = wakename.after_call(text) if LAST["name"] and text and not early else text
             except Exception as exc:
                 text = ""
                 emit("error", message=f"transcription failed: {exc}")
             if LAST["loop"]:
                 save_clip("loop", samples, text=text)
             # (a yes begun over his last words may be to the sentence before his question: an answer, never a permission)
-            bare = bool(text) and (over_him or trigger == "open" and not wakename.addressed(text)[0]) and openconv.is_yes(text)
-            if bare and trigger == "open" and not answering:
+            # (and one said before his name, which is at its end, is held to the same rule as without it)
+            bare = bool(text) and (over_him or (trigger == "open" or LAST["held"]) and not wakename.addressed(text)[0]) and openconv.is_yes(text)
+            if text and trigger == "followup" and answer_wait is None and openconv.to_other(text, talk.company()):
+                text = ""                # ("Robin, can you taste that?", after a line of his own: theirs, and for their guest. Not where he asked, or writes what they say: that may begin with any name)
+            if text and trigger in ("followup", "open") and re.fullmatch(r"(?:\W*(?:amen|hum|m+h*m*|h+m+|uh+|ah+|oh))+\W*", text, re.I) and re.search(r"amen|hum\b", text, re.I):
+                text, bare = "", False   # ("mm", written "Amen.": nothing was said)
+            if bare and trigger == "open" and not answering and not wakename.called(text) and not openconv.asks(text) and not openconv.expected(text, talk.expecting()):
                 text = ""                # (no yes without his name, but as the answer to his question: ears/openconv.py)
-            if trigger == "open" and so_far.why == "soon" and not openconv.anything(text):
-                text = ""                # (the rest of it was for someone else)
+            led = bool(text) and not bare and trigger == "open" and not answering and (openconv.meant(text, talk.lang, words=talk.expecting(), waiting=talk.room == "waits") in ((True, "led"), (False, "words")) and so_far.why == "led" or openconv.meant(text, talk.lang, words=talk.expecting())[1] == "led")      # (heard because he leads them: no answer to a question of the guard, no permission)
             if text:
                 talk.answer(0)
                 talk.lang = guess_lang(text) or "en"
-                emit("text", text=text, trigger=trigger, waited=LAST.get("waited"), lead=LAST.get("lead"), written=round(time.monotonic() - LAST["ended"], 2), sure=LAST.get("sure"), **({"bareyes": True} if bare else {}), **({"other": LAST["other"]} if early and LAST.get("other") else {}))
+                gone = talk.missed(text)
+                asked_now(text)
+                talk.perhaps = led and so_far.why == "led" and "next" not in talk.expecting()
+                if talk.perhaps:
+                    talk.spoke = float("-inf")       # (one look for each time he spoke)
+                more = {"bareyes": True, "request": trigger == "open" and not answering and openconv.asks(text)} if bare else {"bareyes": True, "request": True, "led": True} if led else {}
+                more.update({"other": LAST["other"]} if early and LAST.get("other") else {}, **({"missed": gone} if gone else {}))
+                emit("text", text=text, trigger=trigger, waited=LAST.get("waited"), lead=LAST.get("lead"), written=round(time.monotonic() - LAST["ended"], 2), sure=LAST.get("sure"), **more)
                 emit_pauses()
                 save_clip("ok", samples, text=text, trigger=trigger, wake=round(float(WAKE["score"]), 2),
                           wake_voice=round(float(LAST_WAKE_VOICE[1] if LAST_WAKE_VOICE[0] >= WAKE["at"] else 0.0), 2))
                 if trigger == "wake":
                     # Certainly him (he said the wake word and was accepted): teach the voiceprint how he sounds here
-                    threading.Thread(target=learn_voice, args=(samples,), daemon=True).start()
+                    threading.Thread(target=learn_voice, args=(samples[LAST["name"]:],), daemon=True).start()
             else:
                 emit("cancelled", **({"unheard": True} if trigger == "wake" and called_by_them(woke_by) else {}))
         wake.reset()

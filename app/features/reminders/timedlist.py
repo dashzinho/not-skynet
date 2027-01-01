@@ -2,7 +2,8 @@
 ahead of an event, at each lead). One reader of a time and one keeper of the list for both (16 Dec 2026: each had its
 own, and a fix to one never reached the other).
 
-    T = timedlist.of(FILE, USAGE)     T.load() T.save(list) T.no(why) T.when_in(v, days=False) T.when_at(v) T.said(due) T.value(argv, flag)"""
+    T = timedlist.of(FILE, USAGE)     T.load() T.save(list) T.no(why) T.when_in(v, days=False) T.when_at(v) T.said(due) T.lasts(secs) T.value(argv, flag)
+    T.by(argv, days=False) takes --by 10m|-10m out of argv: seconds     T.pick(list, argv, verb, what, more) the one they mean     T.shifted(due, by)"""
 import json, os, re, sys, time, datetime as dt
 
 
@@ -59,6 +60,48 @@ class of:
         d, today = dt.datetime.fromtimestamp(due), dt.date.today()
         day = "" if d.date() == today else "tomorrow " if d.date() == today + dt.timedelta(days=1) else d.strftime("%a %d %b ")
         return day + d.strftime("%H:%M")
+    def lasts(self, secs):
+        """A length as people say it: 9 minutes, 1 hour 30 minutes, 45 seconds."""
+        s = max(1, round(secs)); h, m, s = s // 3600, s % 3600 // 60, s % 60
+        return " ".join(f"{n} {w}{'' if n == 1 else 's'}" for n, w in ((h, "hour"), (m, "minute"), (0 if h or m > 9 else s, "second")) if n)
+    def by(self, a, days=False):
+        # ("one more minute" on a running one: a new one, set for a whole minute of the clock, came some seconds later)
+        if "--by" not in a: self.no("move takes --by 1m (later) or --by -5m (sooner); for a new time, remove it and add it again")
+        k, v = a.index("--by"), self.value(a, "--by"); del a[k:k + 2]
+        return round((self.when_in(v.lstrip("+-"), days) - time.time()) * (-1 if v.startswith("-") else 1))
+    def shifted(self, due, by):
+        left = due - time.time()
+        if left + by <= 0: self.no(f"that would be past: it is due in {self.lasts(left)}" if left > 0 else f"it was due {self.lasts(-left)} ago")
+        return due + by
+    def pick(self, L, a, verb, what, more=lambda q: ""):
+        """The one that a[1:] names, by its words (the list has no numbers): the one called exactly that, else the only one that has them as whole
+        words ("tea" is not in "call the team"); one that only comes near is named, not taken. --at: which one, when two say the same."""
+        which, day = (self.when_at(self.value(a, "--at")), "-" in self.value(a, "--at")) if "--at" in a else (0, False)
+        if which: k = a.index("--at"); del a[k:k + 2]
+        q = " ".join(a[1:]).strip().lower(); words = lambda x: str(x.get("text", "")).strip().lower()
+        if not q: self.no("say which one, by its words")
+        hit = [x for x in L if words(x) == q] or [x for x in L if re.search(rf"(?<!\w){re.escape(q)}(?!\w)", words(x))]
+        if which: hit = [x for x in hit if abs(x["due"] - which) < 60 or not day and self.said(x["due"])[-5:] == self.said(which)[-5:]]
+        if not hit:
+            near = [f'{self.said(x["due"])} {x["text"]}' for x in L if q in words(x)][:5]
+            print(f'No {what} with "{q}"' + (f", none {verb}. Near it: " + "; ".join(near) if near else ".") + more(q)); sys.exit(1)
+        # (two that say the same at two times are two: moving one took the other with it)
+        if len(hit) > 1 and len({(words(x), x["due"]) for x in hit}) > 1:
+            print(f'{len(hit)} {what}s have "{q}", none {verb}: ' + "; ".join(f'{self.said(x["due"])} {x["text"]}' for x in hit[:5]) + ". Say which: its words, or --at its time"); sys.exit(1)
+        return hit
+    def calendar(self):
+        """features/presence/agenda.py (by its file: another module has that name)"""
+        import importlib.util
+        import notskynet_paths as P
+        spec = importlib.util.spec_from_file_location("notskynet_calendar", os.path.join(P.PRESENCE, "agenda.py")); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        return m
+    def also(self, hit):
+        """Taken off one list, a thing was still said from another: the calendar does not say it at that hour either, and what may be the same is named."""
+        for x in hit:
+            try: quiet, near = self.calendar().done_with(x["text"], x["due"])
+            except Exception: continue
+            if quiet: print("Nothing is said from their calendar either of: " + "; ".join(quiet) + " (the entry stays)")
+            if near: print("Still to be said that day. If it is the same thing, take it off too: " + "; ".join(near))
     def value(self, a, flag):
         i = a.index(flag)
         if i + 1 >= len(a): self.no(f"{flag} needs a value")

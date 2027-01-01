@@ -69,4 +69,4 @@ console.log(JSON.stringify(out));"""
     check("no other file spells the list of services out", not spelled, str(spelled))
     # every part names a setting, what it needs done, and where its key is
     parts_ok = all(p.get("setting") and p.get("does") in ("chat", "hear", "say") and p.get("key") and p.get("label") for p in cat["parts"].values())
-    check("every part in the table has a setting, a kind of work, a key's name and a label", parts_ok and set(cat["parts"]) == {"hearing", "voice", "front", "lane", "pilot", "eyes", "look"}, str(list(cat["parts"])))
+    check("every part in the table has a setting, a kind of work, a key's name and a label", parts_ok and set(cat["parts"]) == {"hearing", "voice", "lane", "pilot", "eyes", "look"}, str(list(cat["parts"])))

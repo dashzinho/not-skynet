@@ -1,8 +1,7 @@
 // A small session: one warm `claude -p` (stream-json) of a small model that can write a line and nothing else. The
-// first word (mind/front.js), the second lane (mind/lane.js) and the screen pilot (mind/pilot.js) are each one of these.
+// second lane (mind/lane.js), the screen pilot (mind/pilot.js) and the second look (mind/secondlook.js) are each one of these.
 //
-// Why one module (15 Dec 2026): lane.js was written the day front.js was being changed, and copied its session class
-// and its stripped environment; the two differed in three words. What makes such a session safe to give a page's
+// Why one module (15 Dec 2026): there were two copies of this class, which differed in three words. What makes such a session safe to give a page's
 // text to is in the arguments and the environment, and two copies can be loosened one at a time. Now both get them
 // from here (tests/cases/small_sessions_share_their_limits.py holds that).
 //
@@ -110,12 +109,11 @@ class MiniSession {
   stop() { clearTimeout(this.retry); clearTimeout(this.upTimer); const s = this.s; this.s = null; this.ready = false; this._settle('', 'gone'); if (s) s.stop(); this.turn = null; this._meter(true); }
   // its process has stayed up; and the rest after too many failures is over (its user may start it again at once)
   _up() { this.h.log(`${this.name}: ready (${this.model})`); }
-  _rested() {}
   // off for now, and tried again in about an hour
   _rest(why) {
     this.stop(); this.off = true;
     this.h.log(`${this.name}: ${why}; off, and tried again in about an hour`);
-    this.retry = setTimeout(() => { this.off = false; this._rested(); }, this.h.restRetryMs); if (this.retry.unref) this.retry.unref();
+    this.retry = setTimeout(() => { this.off = false; }, this.h.restRetryMs); if (this.retry.unref) this.retry.unref();
   }
   _event(ev) {
     if (ev.k === 'usage' || ev.k === 'cost' || ev.k === 'end') this._used(ev);
@@ -155,4 +153,4 @@ class MiniSession {
   ask(payload, ms) { return this.asked(payload, ms).then((r) => r.text || null); }
 }
 
-module.exports = { MiniSession, cleanEnv, sessionArgs, LATES };
+module.exports = { MiniSession, cleanEnv, sessionArgs };

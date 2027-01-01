@@ -101,22 +101,22 @@ function linesFrom(offset) {
 const median = (xs) => { const a = xs.filter((x) => Number.isFinite(x)).sort((x, y) => x - y); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
 const cell = (v, w) => String(v === null || v === undefined ? '-' : v).padStart(w);
 function table(rows) {
-  const head = `${'#'.padStart(2)}  ${'first word'.padStart(10)}  ${'first sentence'.padStart(18)}  ${'answer'.padStart(7)}  ${'end'.padStart(7)}  ${'steps'.padStart(5)}  ${'tools'.padStart(5)}  ${'tokens'.padStart(7)}  request`;
+  const head = `${'#'.padStart(2)}  ${'tool begun'.padStart(10)}  ${'first sentence'.padStart(18)}  ${'answer'.padStart(7)}  ${'end'.padStart(7)}  ${'steps'.padStart(5)}  ${'tools'.padStart(5)}  ${'tokens'.padStart(7)}  request`;
   console.log(head); console.log('-'.repeat(head.length + 12));
   for (const r of rows) {
     const t = r.line;
     if (!t) { console.log(`${String(r.n).padStart(2)}  ${r.local ? 'local: answered by the app itself, without the session (no line, so no time)' : r.note}   ${r.text.slice(0, 44)}`); continue; }
     const first = t.speech_ms === null ? '-' : `${t.speech_ms} ${t.speech_kind === 'narration' ? '(narr.)' : '(answer)'}`;
-    console.log(`${String(r.n).padStart(2)}  ${cell(t.first_word ? `${t.first_word_ms}${t.first_word_early ? '*' : ''}` : null, 10)}  ${first.padStart(18)}  ${cell(t.answer_ms, 7)}  ${cell(t.end_ms, 7)}  ${cell(t.steps, 5)}  ${cell(t.tools, 5)}  ${cell(t.tokens, 7)}  ${r.text.slice(0, 44)}${t.tool ? `  [${t.tool}]` : ''}${t.cut || t.cancelled || t.lost ? '  (cut short)' : ''}`);
+    console.log(`${String(r.n).padStart(2)}  ${cell(t.calling_ms, 10)}  ${first.padStart(18)}  ${cell(t.answer_ms, 7)}  ${cell(t.end_ms, 7)}  ${cell(t.steps, 5)}  ${cell(t.tools, 5)}  ${cell(t.tokens, 7)}  ${r.text.slice(0, 44)}${t.tool ? `  [${t.tool}]` : ''}${t.cut || t.cancelled || t.lost ? '  (cut short)' : ''}`);
   }
   const got = rows.map((r) => r.line).filter((t) => t && !t.cut && !t.cancelled && !t.lost);
   const med = (f) => median(got.map(f));
   console.log('-'.repeat(head.length + 12));
-  console.log(`${'md'.padStart(2)}  ${cell(med((t) => (t.first_word ? t.first_word_ms : NaN)), 10)}  ${cell(med((t) => t.speech_ms), 18)}  ${cell(med((t) => t.answer_ms), 7)}  ${cell(med((t) => t.end_ms), 7)}  ${cell(med((t) => t.steps), 5)}  ${cell(med((t) => t.tools), 5)}  ${cell(med((t) => t.tokens), 7)}  medians of ${got.length} of ${rows.length}`);
+  console.log(`${'md'.padStart(2)}  ${cell(med((t) => t.calling_ms), 10)}  ${cell(med((t) => t.speech_ms), 18)}  ${cell(med((t) => t.answer_ms), 7)}  ${cell(med((t) => t.end_ms), 7)}  ${cell(med((t) => t.steps), 5)}  ${cell(med((t) => t.tools), 5)}  ${cell(med((t) => t.tokens), 7)}  medians of ${got.length} of ${rows.length}`);
   const none = got.filter((t) => !t.tools), some = got.filter((t) => t.tools);
   const part = (name, xs) => (xs.length ? `${name} (${xs.length}): first sentence ${median(xs.map((t) => t.speech_ms))} ms, answer ${median(xs.map((t) => t.answer_ms))} ms, end ${median(xs.map((t) => t.end_ms))} ms` : '');
   for (const l of [part('no tool', none), part('with a tool', some)]) if (l) console.log(l);
-  console.log(`first word said on ${got.filter((t) => t.first_word).length} of ${got.length} (* its line was ready before the request ended). All times in ms after the request was made; muted, so nothing was heard.`);
+  console.log(`All times in ms after the request was made; muted, so nothing was heard.`);
   const local = rows.filter((r) => !r.line && r.local).length;
   if (local) console.log(`answered by the app itself, without the session: ${local} of ${rows.length} (not in the medians).`);
 }

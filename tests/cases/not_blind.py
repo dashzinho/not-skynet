@@ -27,7 +27,8 @@ fs.writeFileSync(path.join(D, 'touch.py'), 'import sys\nopen(sys.argv[1], "w").w
 const late = new Date(now.getTime() - 3 * 3600e3);
 const list = [{ name: 'Exact now', at: hm(now), on: S.localDay(now), run: ['{PRODUCT}/touch.py', marker] },
   { name: 'A request', at: hm(now), days: 'daily', prompt: 'do it' }];
-if (now.getHours() >= 4) list.push({ name: 'Exact missed', at: hm(late), on: S.localDay(now), run: ['-c', 'pass'] });
+if (now.getHours() >= 4) list.push({ name: 'Exact missed', at: hm(late), on: S.localDay(now), run: ['-c', 'pass'] },
+  { name: 'Added too late', at: hm(new Date(now.getTime() - 4 * 3600e3)), on: S.localDay(now), run: ['-c', 'pass'] });      // (last looked at after its start, inside its window: it was not there)
 fs.writeFileSync(path.join(D, 'schedule.json'), '\uFEFF' + JSON.stringify(list));
 fs.writeFileSync(path.join(D, 'schedule-state.json'), JSON.stringify({ '#alive': Date.now() - 4 * 3600e3, 'Old entry|10:00|daily@2020-01-01': 'run' }));
 J.schedule.tick();
@@ -37,6 +38,7 @@ setTimeout(() => {
   J.schedule.tick();
   out.onceOnly = logs.filter((l) => /scheduled \(exact\): Exact now/.test(l)).length === 1;
   out.missedChecked = now.getHours() >= 4;
+  out.addedLate = J.schedule.pending().some((l) => /Added too late/.test(l));
   out.missed = J.schedule.pending().some((l) => /missed "Exact missed"/.test(l));
   const req = { text: 'hello', prefix: [] }; if (hooks['request:compose']) hooks['request:compose'](req);
   out.beside = req.prefix.join(' '); out.note = J.schedule.take().join(' ');
@@ -112,6 +114,7 @@ def run(check):
     if o["missedChecked"]:
         check("an exact action whose time passed is not run late: he is told it was missed, from the queue and not beside his next request",
               o["missed"] and "missed" in o["note"] and "missed" not in o["beside"], str(o))
+        check("...but not of one written after its own time while the app was looking", o["addedLate"] is False, str(o))
     check("a schedule file that cannot be read is said, once, not swallowed for a day", o["unreadable"] == 1, str(o))
     check("an entry for one date does nothing on another day", o["other"] is None, str(o))
     check("a window that crosses midnight is still open after it, and a message due on a day Assistant was off is found the next day (to be told as missed)",

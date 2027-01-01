@@ -99,4 +99,11 @@ def run(check):
     check("...his mind still starting: that, and not that he is awake", o[1] == "MIND", str(o))
     check("...nothing loading: as ever", o[2] == "HERE", str(o))
     ear = open(os.path.join(ROOT, "app", "features", "ears", "ear.js"), encoding="utf-8").read()
-    check("the app says the line for a call that woke him", "J.say(m.woken ? AWAKE.now : CALLED[" in ear, "")
+    check("the app says the line for a call that woke him", "J.say(m.woken ? AWAKE.now : hello()" in ear, "")
+    js = "const L = require('./app/features/voice/phrasing.js'); console.log(JSON.stringify([L.greetings('Sam', 'boss'), L.greetings('Sam'), L.greetings()]));"
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", cwd=ROOT, timeout=60)
+    both, name, none = json.loads(r.stdout)
+    check("called by name and nothing more, he greets them, by their name or how they like to be addressed", all("Sam" in x or "boss" in x for x in both) and all("Sam" in x for x in name), str([both, name]))
+    check("...in a few words (they speak next), and whole when neither is known", all(len(x.split()) <= 6 for x in both + name + none) and not any("  " in x or " ," in x or "undefined" in x for x in both + name + none), str(none))
+    src = open(os.path.join(ROOT, "app", "features", "ears", "listener.py"), encoding="utf-8").read()
+    check("...soon enough to come before their request", "\nCALLED = 0.7 " in src, "")

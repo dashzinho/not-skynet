@@ -6,8 +6,8 @@
 // the answer came 29 s later, together with the look-up. Claude's own voice mode answers at once whatever else runs.
 // No wording of the note can change when it is read: it takes a second session.
 //
-// What it is and is not (the same shape as the first word, mind/front.js; the session itself is the one class both
-// use, features/models/claude-code/minisession.js):
+// What it is and is not (the session itself is the one class all small ones use,
+// features/models/claude-code/minisession.js):
 //   - the same program and login as the conversation (claude -p, stream-json), with no tool at all, no connector, no
 //     settings, no record of its own, and none of the app's keys in its environment: it can write a line, nothing else
 //   - it is given his question, the last few turns, what the session is working on (his own earlier words) and the
@@ -54,8 +54,7 @@ const TURNS = 4, TURN_CHARS = 240, TURNS_CHARS = 900, WORKING_CHARS = 200, ASK_C
 
 // ---- what it may say ----
 // A claim that something was done, is being done or will be done. It has no tool: every such claim is false, and one
-// said aloud ("I've sent it.") is believed. The spirit of front.js's risky() and line(), for an answer and not a
-// first line: an answer may hold facts and figures, and "the first e-mail was sent in 1971" is one, so what is refused
+// said aloud ("I've sent it.") is believed. An answer may hold facts and figures, and "the first e-mail was sent in 1971" is one, so what is refused
 // is the assistant as the one who acts (first person, "let me", a sentence led by "Sending ..."), a thing reported as
 // done now ("it's done", "your alarm has been set"), a bare "Done.", and the same in his other languages. Refused, the
 // question goes the old way: a late answer, never a wrong "done".
@@ -128,8 +127,8 @@ function compose(question, o = {}) {
   return `${turns.length ? `The conversation so far:\n${turns.join('\n')}\n` : ''}${o.working ? `The longer work you are on: "${flat(o.working, WORKING_CHARS)}"\n` : ''}It is ${o.now || clock()}.\nThe quick question: "${flat(question, ASK_CHARS)}"`;
 }
 
-// The session itself is features/models/claude-code/minisession.js (15 Dec 2026: until then a copy of the class in front.js).
-// Unlike the first word it is not started again by itself when its rest is over: only when next needed (up()).
+// The session itself is features/models/claude-code/minisession.js. When its rest is over it is not
+// started by itself: only when next needed (up()).
 class Lane extends MiniSession {
   // h: { exe, model, env, cwd, log(msg), spawn? }
   constructor(h) { super({ ...h, name: 'lane', model: h.model || 'sonnet', system: SYSTEM, renewAfter: RENEW_TURNS, restRetryMs: OFF_RETRY_MS }); }

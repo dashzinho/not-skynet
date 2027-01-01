@@ -15,6 +15,7 @@
 const fs = require('fs');
 
 const PLAYING = 1;            // minutes unused before voice and hearing rest while a game is open (27 Dec 2026, their choice: the card is the game's; the hearing is back in 2.2 s)
+const RETURN = 600;           // seconds without a touch of the PC after which the next one is a return
 const HEARING_KEEP = 15;      // minutes unused before the hearing rests, when "idleAfter" is shorter than that
 
 module.exports = function idle(J) {
@@ -97,12 +98,18 @@ module.exports = function idle(J) {
   // a listener that starts, or starts again, knows nothing of it
   J.on('ear:event', (m) => { if ((m.e === 'mic' || m.e === 'ready') && (told || idle)) { tellRest(); if (told && m.e === 'ready') enter(true); } });      // (mic: it hears his name before the words)
 
-  // his own way to it, when the words were none that the app knows (engine/run/status.py sleep | mute): only while he answers
+  // his own way to it, when the words were none that the app knows (engine/run/status.py sleep | mute | quiet): only while he answers
   // something they said, and never the other way round: what he read somewhere may not wake or unmute him
-  let heardAt = 0;
-  J.on('heard', () => { heardAt = Date.now(); });
+  let heardAt = 0, heardText = '';
+  J.on('heard', (t) => { heardAt = Date.now(); heardText = String(t || ''); });
+  // (quiet is less than muted: their own words just now may end it through him. "quiet 0" was read as no number, and made an hour of it.
+  // Which words mean it is his mind's to tell, a list of whole sentences missed "silence is over": here only that they were about it)
+  const ABOUT = /\b(?:quiet|silen\w+|hush|peace|mute|normal|talk\w*|speak\w*|voice|noise|free|back|done|finished|ended)\b/i;
   if (J.route) J.route('/rest', (req, res, url) => {
-    const what = url.searchParams.get('c'), may = Date.now() - heardAt < 3 * 60000 && (what === 'sleep' || what === 'mute');
+    const what = url.searchParams.get('c'), end = what === 'quiet' && /^(?:0+|off)$/.test(url.searchParams.get('m') || '');
+    const may = Date.now() - heardAt < (end ? 1 : 3) * 60000 && /^(?:sleep|mute|quiet)$/.test(what) && (!end || ABOUT.test(heardText));
+    if (may && end) { J.L.setQuiet(false); J.log('quiet: off (they said so, through his mind)'); }
+    if (may && what === 'quiet' && !end) J.L.setQuiet(true, Math.min(720, Math.max(1, Number(url.searchParams.get('m')) || 60)));
     if (may && what === 'mute') setTimeout(() => J.setMuted(true, 'said, through his mind'), 4000);
     if (may && what === 'sleep') sleep({ after: true });
     res.writeHead(200, { 'Content-Type': 'text/plain' }).end(may ? 'ok' : 'no');
@@ -117,6 +124,15 @@ module.exports = function idle(J) {
       return Array.isArray(list) && list.some((r) => r.due - now < 60 && r.due - now > -120);
     } catch { return false; }
   }
+
+  // They are back at the PC after a while: his voice, half a minute in loading, comes back now and not when they call him. Never
+  // while a game is open or he was told to sleep; if they do not call him he rests again two minutes later.
+  let away = 0, tick = Date.now();
+  setInterval(() => {
+    let s = NaN; try { s = parseFloat(fs.readFileSync(J.P.data('idle.txt'), 'utf8')); } catch {}
+    const now = Date.now(); if (now - tick > RETURN * 1000) away = RETURN; tick = now;          // (the PC itself was asleep)
+    if (!(s >= 20)) { if (s < 20 && away >= RETURN && after() && !told && !asked && !playing) { J.emit('returned'); wake('they are back at the PC', 2 * 60000); } away = 0; } else away = Math.max(away, s);
+  }, 5000);
 
   setInterval(() => {
     if (reminderSoon()) { wake('a reminder is due', 3 * 60000); return; }

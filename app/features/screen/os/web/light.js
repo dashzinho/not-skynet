@@ -277,16 +277,30 @@ let rot = [1, 0, 1, 0], wakeAt = 0, running = false, last = 0, turning = 0, flow
 const D = 2;          // drawn with twice the dots each way, so that nothing looks pixelated
 export const wake = () => { wakeAt = performance.now(); if (!running) { running = true; last = 0; flows(true); requestAnimationFrame(frame); } };
 const flows = (yes) => document.body.classList.toggle('alive', yes);             // the dust of the room drifts with it (look.css)
-// What of him is there, and nothing else ("if they don't mean anything no point in implementing"). The core is that he is ready: he hears and
-// can answer now; no core, not ready (27 Dec 2026). The pages are whether he is awake: idle or his voice let go (sleeps), their colour leaves, the outermost first, each drawing in
-// as it goes, and the core goes out last. Called (wakes), the nerves fire inward at once, the core comes when he is ready, and page by page
-// they come out again in their colours, as far as the load is (back, 0 to 1: desktop.js). It is one picture all the while, and it never stands still.
-export function loaded(ready, sleeps, wakes, back = 0) {
+// What of him is there, and nothing else. It is built from the inside out: called (wakes), the core gathers first, and then the pages grow
+// round it, the deepest first, each out of the one it hangs on, as far as the load is (back, 0 to 1: desktop.js). The last of them come only
+// when he can hear and answer: whole is ready, and not whole is not ready yet. Idle or his voice let go (sleeps) it goes the other way, the
+// outermost crumble first and the core goes out last. It is one picture all the while, and it never stands still.
+export function loaded(ready, sleeps, wakes, back = 0, quietly = false) {
+  if (ready && !S.ready && !quietly && !(performance.now() - gone < SLEPT)) dawn(); else if (!ready && S.ready) gone = performance.now();
   S.back = back; if (ready === S.ready && sleeps === S.sleeps && wakes === S.wakes) return;
-  S.ready = ready; S.sleeps = sleeps; S.wakes = wakes; wake();
+  if (ready && !S.ready) S.kick = 1; S.ready = ready; S.sleeps = sleeps; S.wakes = wakes; wake();
 }
+const HEART = .22, inner = () => .85 * clamp(S.back / HEART, 0, 1), outer = () => (S.core > .8 ? .8 * clamp((S.back - HEART) / (1 - HEART), 0, 1) : 0);          // (the first part of the load builds the core)
 export const there = () => [S.form, S.tint, S.core];
-const colour = () => (S.wakes ? Math.max(S.tint, S.back) : S.sleeps ? 0 : 1 - .6 * S.tired);          // how much of their colour the pages are to have
+// He is awake, all of him, and that is to be seen from across the room. For a breath
+// the last pages take shape and the loose grains are drawn into the heart, down to a point; whole, it bursts, and they fly out through
+// the globe. The pages and links never move for it: drawn in with the rest, every link
+// was seen to shrink. Nothing is drawn round it. Only after a real rest, and not over a game or a film (quietly).
+let dawnAt = 0, breathes = 1, gone = -1e9; const DAWN = 6.2, BREATH = 1.05, WHOLE = 1.8, SLEPT = 10 * 60e3, NIGHT = { on: false, draw: 0, burst: 0, blast: 0, swell: 0, front: -1, u: -1 }; let sky = NIGHT;
+export function dawn() { dawnAt = performance.now(); breathes = Math.max(BREATH, (1 - S.tint) * WHOLE); cam.tyaw += .9; wake(); }
+function dawning(now) {
+  const b = dawnAt ? (now - dawnAt) / 1000 : -1; if (b < 0 || b - breathes > DAWN) { dawnAt = 0; return NIGHT; }
+  const u = b - breathes; if (u < 0) { const v = clamp((u + BREATH) / BREATH, 0, 1); return { on: true, draw: v * v * (3 - 2 * v), burst: 0, blast: 0, swell: 0, front: -1, u }; }
+  return { on: true, draw: Math.exp(-u * 7), burst: Math.exp(-u * 1.05), blast: (1 - Math.exp(-u * 4)) * Math.exp(-u * .55), swell: .95 * u * Math.exp(-1.45 * u), front: u * .95 * globe, u };
+}
+const crest = (r) => (sky.front < 0 ? 0 : Math.exp(-(((sky.front - r) / .24) ** 2)));          // is the front of light there now
+const colour = () => (S.wakes ? (S.ready ? 1 : Math.max(Math.min(S.tint, .8), outer())) : S.sleeps ? 0 : 1 - .6 * S.tired);          // how much of their colour the pages are to have
 const settled = () => S.form === 1 && S.tint === colour() && S.core === +S.ready;
 const LATE = .22, come = (v, n) => { const u = clamp((v * (1 + LATE) - n.turn) / LATE, 0, 1); return u * u * (3 - 2 * u); };          // how far a page is there, or in colour
 // What goes on beside the talk: sparks along the links of the brain, the more the more is being worked on, and a gold heart while something waits for their yes.
@@ -339,20 +353,21 @@ function step(F, dt) {
   { const yaw = cam.yaw + leant[0] * .11, pitch = cam.pitch - leant[1] * .07; rot = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)]; }
   const goal = rgb(F.hue); mood = mix(mood, goal, 1 - Math.exp(-dt * 2.6)); moving += Math.abs(mood[0] - goal[0]) / 60;
   S.kick *= Math.exp(-dt * 3.2); S.amp += (Math.max(S.loud ?? own(F.t), S.kick, ui.heart ? .16 : 0) - S.amp) * Math.min(1, dt * 14); S.pull += ((S.state === 'listening' ? .25 + .75 * Math.min(1, S.left * 2) : 0) - S.pull) * slow; S.sag *= Math.exp(-dt * 2.2);
-  // he comes nearer to listen and to speak, leans back to think, and asleep he is further off
-  { const to = { listening: 1.05, speaking: 1.035, thinking: .975 }[S.state] || .95 + .05 * S.tint, d = to - S.near, e = S.power - S.might; S.near += d * (1 - Math.exp(-dt * 1.6)); S.might += e * (1 - Math.exp(-dt * 1.4)); moving += Math.abs(d) * 4 + Math.abs(e) + S.sag; }
+  // he comes nearer to listen and to speak, and leans back to think
+  { const to = { listening: 1.05, speaking: 1.035, thinking: .975 }[S.state] || 1, d = to - S.near, e = S.power - S.might; S.near += d * (1 - Math.exp(-dt * 1.6)); S.might += e * (1 - Math.exp(-dt * 1.4)); moving += Math.abs(d) * 4 + Math.abs(e) + S.sag; }
   for (const [k, name] of [['shut', 'muted'], ['lost', 'down'], ['talk', 'speaking']]) { const d = (S.state === name ? 1 : 0) - S[k]; S[k] += d * (1 - Math.exp(-dt * 2)); moving += Math.abs(d); }
   S.form = Math.min(1, S.form + dt / 2.6);
-  { const to = colour(); S.tint = S.tint > to ? Math.max(to, S.tint - dt / 12) : Math.min(to, S.tint + dt / 1.6); }
+  { const to = colour(); S.tint = S.tint > to ? Math.max(to, S.tint - dt / 12) : Math.min(to, S.tint + dt / (S.ready ? WHOLE : 5)); }
   if (!settled()) moving += 1;
-  if (S.ready) { if (!S.core) S.kick = 1; S.core = Math.min(1, S.core + dt / .9); } else if (S.wakes || !S.sleeps || S.tint < .12) S.core = Math.max(0, S.core - dt / 3);
+  sky = dawning(F.now); if (sky.on) { moving += 1; wakeAt = F.now; if (sky.u >= 0 && !S.lit) { S.lit = true; S.kick = 1; } } else S.lit = false;
+  if (S.ready) S.core = Math.min(1, S.core + dt / .9); else if (S.wakes) { if (S.core < inner()) S.core = Math.min(inner(), S.core + dt / 1.4); else if (S.core > .85) S.core = Math.max(.85, S.core - dt / 3); } else if (!S.sleeps || S.tint < .12) S.core = Math.max(0, S.core - dt / 3);
   for (const [k, to] of [['busy', Math.min(S.jobs, 6)], ['ask', +S.asks]]) { const d = to - S[k]; S[k] += d * slow; moving += Math.abs(d); }
   { const d = (ui.glow || ui.focus ? 1 : ui.hover ? .3 : 0) - S.veil; S.veil += d * (1 - Math.exp(-dt * 3)); moving += Math.abs(d); }
   { const d = +ui.bare - S.bare; S.bare += d * slow; moving += Math.abs(d); }
   moving += CALM.has(S.state) ? S.amp + S.pull : 1;
   const calm = CALM.has(S.state);         // (work beside the talk: few, and at the pace of rest; over a game the picture stands still all the same)
   fireAt += (S.state === 'thinking' ? 5 : S.state === 'speaking' ? 5 + 9 * S.amp : calm && !S.sleeps ? S.busy * 3 : 0) * dt;
-  callAt += (S.wakes && !S.ready ? 34 : 0) * dt;
+  callAt += (S.wakes && !S.ready && S.core < .8 ? 34 : 0) * dt;
   for (; callAt > 1; callAt--) { const n = order[Math.floor(Math.random() * order.length)], f = inward(n, F.now); if (f && !ui.bare) fires.push(f); }
   for (; fireAt > 1; fireAt--) if (links.length && !ui.bare) fires.push({ l: links[Math.floor(Math.random() * links.length)], at: F.now, flip: Math.random() < .5, ...(S.state === 'thinking' ? { ms: 460, on: 5, wide: true } : { ms: calm ? 1100 : 700, on: 3, calm }) });
   return moving;
@@ -367,16 +382,52 @@ function wanted(n, centre) {
   if (centre) return [centre, ui.focus].some((c) => c && (n === c || c.near.has(n))) ? 1 : ui.focus ? .24 : .28;
   return .8 - .42 * S.tint;          // at rest all of it is see-through, so that the core and what fires stand out (27 Dec 2026); in grey it is faint already
 }
-const drawn = (tone) => .62 + .38 * tone + (1 - tone) * .02 * Math.sin(flow * .7);          // asleep, all of it lies closer in, and breathes
+const breath = (tone) => 1 + (1 - tone) * .014 * Math.sin(flow * .7);          // asleep it breathes, and is as large as awake
+const smooth = (v) => v * v * (3 - 2 * v);
+// Everything here is made of grains. A page that loses its colour crumbles into them and they are blown off; it comes back out of
+// them, gathered from all round. A link is there as far as the page at each end is, and is loose grains along its way until then.
+// (by chance, and the same each time: with a rule in it they lie in curls and strings)
+const CHANCE = (() => { const rnd = shaken('grains'); return Float32Array.from({ length: 1024 }, () => rnd()); })(), at = (i) => CHANCE[i & 1023];
+// A page awake: a small ball of grains, denser to its middle, that turns; as the heart of it all is one.
+function ball(n, al, r, q) {
+  const k = n.seed ??= Math.floor(shaken(n.id)() * 1024), turn = flow * (.25 + .3 * at(k)), c = Math.cos(turn), w = Math.sin(turn), many = Math.round(clamp(r * 3.4, 10, 90)), a = Math.min(1, al * 1.3) * n.tone * n.tone;
+  for (let i = 0; i < many; i++) {
+    const o = heart[(k * 3 + i) % heart.length].d, d = at(k + i + 50) ** 1.4, R = r * 1.75 * d, z = o[2] * c - o[0] * w;
+    grain(n.x + (o[0] * c + o[2] * w) * R, n.y + o[1] * R, (2.6 + 3 * at(k + i + 130)) * Math.max(q, .6) * (1.25 - .5 * d), n.q, a * (1 - .55 * d) * (.75 - .25 * z));
+  }
+}
+function crumbs(n, al, r, q, tiny) {
+  const v = n.tone, off = 1 - v, size = Math.max(q, .6), k = n.seed ??= Math.floor(shaken(n.id)() * 1024); if (v > .996) return;
+  // (asleep it is a small heap of grey grains, stirring)
+  for (let i = 0, many = tiny ? 3 : 12; i < many; i++) { const a = at(k + i) * 6.283 + flow * (.06 + .16 * at(k + i + 40)), out = r * (.2 + 1.9 * Math.sqrt(at(k + i + 80))) * (1 + .12 * Math.sin(flow * .8 + i)); grain(n.x + Math.cos(a) * out, n.y + Math.sin(a) * out, (3 + 2.6 * at(k + i + 120)) * size, L[GREY].q, Math.min(1, al * off * 1.3)); }
+  if (v < .004) return;
+  const seen = Math.min(1, 6 * v * off) * Math.min(1, n.alpha * 1.6) * front(n.z);
+  for (let i = 0, many = tiny ? 5 : 64; i < many; i++) {
+    const own = at(k + i + 200), go = clamp(off * 1.35 - at(k + i + 300) * .35, 0, 1), a = at(k + i + 400) * 6.283 + (n.up ? 1.3 : .5) * go, out = r * (.4 + 1.2 * own) + cam.r * (n.up ? .42 : .2) * (.1 + own ** 1.5) * go ** 1.3;          // (each goes, and comes, in its own time)
+    let x = n.x + Math.cos(a) * out, y = n.y + Math.sin(a) * out; if (!n.up) { const w = go ** 1.6 * cam.r * .42 * (.25 + at(k + i + 500)); x += w * .9; y -= w * (.5 + .14 * Math.sin(own * 30 + flow * 1.4)); }
+    grain(x, y, (2.8 + 4.4 * at(k + i + 600) ** 2) * size, L[n.color].q, seen * (.35 + .65 * at(k + i + 700)));
+  }
+}
+const between = [0, 0, 0];          // (one ink for them all: a new one for each grain is what a picture spends its time on)
+function loose(l, al, sa, sb, q, tiny) {
+  const { a, b } = l, many = tiny ? 3 : Math.round(clamp(4500 / links.length, 6, 30) * (l.faint ? .4 : 1)), p = a.q, o = b.q, dim = Math.min(1, al * 2.2); l.seed ??= Math.floor(shaken(`${b.id}~${a.id}`)() * 1024);
+  for (let i = 0; i < many; i++) {
+    const own = at(l.seed + i), u = clamp((i + .5 + 1.6 * (at(l.seed + i + 90) - .5) + .35 * Math.sin(flow * .16 + own * 20)) / many, 0, 1), w = 1 - u, s = sa * w + sb * u, off = 1 - s, up = 4 * s * off;
+    between[0] = p[0] * w + o[0] * u; between[1] = p[1] * w + o[1] * u; between[2] = p[2] * w + o[2] * u;
+    const far = cam.r * ((.01 + .1 * own) * off + .004), way = at(l.seed + i + 180) * 6.283 + flow * (.1 + .16 * own);
+    grain(w * w * a.x + 2 * w * u * l.mx + u * u * b.x + Math.cos(way) * far, w * w * a.y + 2 * w * u * l.my + u * u * b.y + Math.sin(way) * far, (2.4 + 3 * at(l.seed + i + 270) ** 2) * Math.max(q, .6), between, Math.min(1, al * .85 * s + dim * (.5 * off + .6 * up)) * (.4 + .6 * Math.sin(flow * .9 + own * 30) ** 2));
+  }
+}
 function pages({ now, slow, quick, centre }) {
   let moving = 0;
   for (const n of order) {
     const want = wanted(n, centre), lit = ui.glow?.has(n) || n === centre || n.use > now ? 1 : 0;
     n.alpha += (want - n.alpha) * slow; n.lit += (lit - n.lit) * slow; n.spark = (n.spark || 0) * (1 - quick * .45); n.grow += (1 - n.grow) * slow;
     moving += n.at.reduce((s, v, k) => s + Math.abs(n.to[k] - v), 0) + Math.abs(want - n.alpha) * .3 + (1 - n.grow) * .2 + Math.abs(lit - n.lit) * .2 + (n.use > now ? 1 : 0);
-    n.at = mix(n.at, n.to, slow); n.there = come(S.form, n); const tone = come(S.tint, n);
+    n.at = mix(n.at, n.to, slow); n.there = come(S.form, n); const tone = come(S.tint, n); if (sky.u >= 0) { const c = crest(len(n.at)) * tone; n.spark = Math.max(n.spark, c * .7); n.alpha = Math.max(n.alpha, Math.min(1, .45 + c + sky.burst * .7) * tone); moving += 1; }
     if (tone > n.tone && tone > .4 && n.tone <= .4 && !n.fired) { n.fired = n.spark = 1; if (n.from) { const l = links.find((x) => x.a === n && x.b === n.from || x.b === n && x.a === n.from); if (l) fires.push({ l, at: now, flip: l.a === n.from ? false : true, ms: 600, on: 0, calm: true }); } } else if (tone < .1) n.fired = 0;
-    n.tone = tone; n.q = mix(L[GREY].q, L[n.color].q, tone).map(Math.round); n.now = mix(n.from ? n.from.now : [0, 0, 0], scale(n.at, (.25 + .75 * n.grow) * drawn(tone)), n.there); [n.x, n.y, n.z, n.k] = project(alive(n.now));
+    if (Math.abs(tone - n.tone) > 1e-5) n.up = tone > n.tone;
+    n.tone = tone; n.q = mix(L[GREY].q, L[n.color].q, tone).map(Math.round); n.now = mix(n.from ? n.from.now : [0, 0, 0], scale(n.at, (.25 + .75 * n.grow) * breath(tone)), n.there); [n.x, n.y, n.z, n.k] = project(alive(n.now));
   }
   return moving;
 }
@@ -386,13 +437,17 @@ function room({ tiny, q }) {
   const { W, H } = ui, m = mix(mood, rgb(MOOD.idle), S.talk).map(Math.round), R = Math.max(cam.r * 3.1, GLOW), wash = g.createRadialGradient(cam.x, cam.y, 0, cam.x, cam.y, R);
   wash.addColorStop(0, `rgba(${m},${.05 + .18 * S.core})`); wash.addColorStop(.32, `rgba(${m},${.03 + .055 * S.core})`); wash.addColorStop(1, `rgba(${m},0)`);
   g.globalAlpha = 1; g.fillStyle = wash; g.fillRect(0, 0, W, H);
+  if (sky.u >= 0) {          // the whole room is lit by it for a moment
+    const far = Math.max(W, H) * .8, w = mix(mood, [255, 255, 255], .55).map(Math.round), b = sky.burst ** 2, flash = g.createRadialGradient(cam.x, cam.y, 0, cam.x, cam.y, far);
+    flash.addColorStop(0, `rgba(${w},${.3 * b})`); flash.addColorStop(.16, `rgba(${w},${.15 * b})`); flash.addColorStop(.5, `rgba(${m},${.08 * b})`); flash.addColorStop(1, `rgba(${m},0)`); g.fillStyle = flash; g.fillRect(0, 0, W, H);
+  }
   for (const own of Object.values(middle)) {
-    const [x, y, z, p] = project(scale(own.at, .65 * globe * drawn(S.tint)));
+    const [x, y, z, p] = project(scale(own.at, .65 * globe * breath(S.tint)));
     g.globalAlpha = .62 * front(z) * (1 - S.veil * .6) * (1 - S.bare) * (.08 + .92 * S.tint); sprite(L[own.color].fog, x, y, cam.r * 1.75 * p);
   }
   if (S.bare < .99) for (let i = 0; i < dust.length; i += tiny ? 3 : 1) {
-    const d = dust[i]; let [x, y, z, p] = project(alive(scale(drift(d), drawn(S.tint)))); { const late = Math.abs(d.by * 7.3) % 1; x += (behind[0] - cam.x) * late; y += (behind[1] - cam.y) * late; } if (x < 0 || y < 0 || x > W || y > H) continue;
-    grain(x, y, d.s * p * 5 * Math.max(.6, q), S.tint === 1 ? L[d.c].q : mix(L[GREY].q, L[d.c].q, S.tint), d.a * (.35 + .65 * S.tint) * (.7 + .3 * Math.sin(flow * 1.3 + d.by * 5)) * front(z) * (tiny ? .5 : 1) * (1 - S.veil * .4) * (1 - S.bare));
+    const d = dust[i]; let [x, y, z, p] = project(alive(scale(drift(d), (1 - .6 * sky.draw + sky.swell) * breath(S.tint)))); { const late = Math.abs(d.by * 7.3) % 1; x += (behind[0] - cam.x) * late; y += (behind[1] - cam.y) * late; } if (x < 0 || y < 0 || x > W || y > H) continue;
+    grain(x, y, d.s * p * 5 * Math.max(.6, q), S.tint === 1 ? L[d.c].q : mix(L[GREY].q, L[d.c].q, S.tint), d.a * (1 + 1.6 * sky.burst + 2.5 * sky.draw * (sky.u < 0)) * (.35 + .65 * S.tint) * (.7 + .3 * Math.sin(flow * 1.3 + d.by * 5)) * front(z) * (tiny ? .5 : 1) * (1 - S.veil * .4) * (1 - S.bare));
   }
 }
 
@@ -402,14 +457,21 @@ function room({ tiny, q }) {
 // own, gathers from far out as he comes back (loaded), and beats, gold, while something waits for a yes. To think it
 // is the pages that fire, from one to the next (step), and what he works on beside the talk runs along the links too, slowly.
 function core({ t, q, hue }) {
-  const { shut, lost, might } = S, lit = S.core * (1 - S.sag * .55); if (lit < .005) return; const beat = S.ask * Math.max(0, Math.sin(t * 4.2)) ** 6 * .5, amp = S.amp + beat, gone = 1 - lit, far = gone * gone;
+  // (while he comes back it gathers from far out, closer and brighter the more of it is there)
+  const { shut, lost, might } = S, lit = Math.max(sky.on ? (sky.u < 0 ? .55 + .45 * sky.draw : 1) : 0, S.core * (1 - S.sag * .55)); if (lit < .005) return; const beat = S.ask * Math.max(0, Math.sin(t * 4.2)) ** 6 * .5, amp = S.amp + beat, gone = 1 - lit, far = gone * gone;
   for (const [c, a] of [[hue, lit]]) {
+    if (sky.on) { const v = sky.u < 0 ? sky.draw * .5 : sky.burst, w = cam.r * (.35 + 2.6 * v); g.globalAlpha = Math.min(1, .25 + v) * .55; sprite(L[c].spark, cam.x, cam.y, w * .7); sprite(L[c].fog, cam.x, cam.y, w * 1.8); }
     g.globalAlpha = a * (.62 + amp * .38 + shut * .3) * (1 - lost * .6) * (1 - far * .6); sprite(L[c].fog, cam.x, cam.y, cam.r * (1.25 - S.talk * .65 + amp * .15 - S.pull * .3) * might);
     g.globalAlpha = a * (.28 + amp * .1) * (1 - Math.max(shut * .35, lost, far * .8)); sprite(L[c].spark, cam.x, cam.y, cam.r * (.5 + amp * .25 - S.pull * .12) * might);
   }
   for (let i = 0, n = heart.length * clamp(cam.r / 380, .12, 1) * Math.min(1, .82 * might); i < n; i++) {      // the smaller, the fewer: they would run together
     const o = heart[i], a = t * o.v * .35 + far * 2.4 * o.v, c = Math.cos(a), w = Math.sin(a), free = o.r * (1 + amp * (.5 + S.talk * .35) * (1 + ripple(o.d, t) * (.5 + S.pull * .9)) - S.pull * .45) * (1 - S.sag * .3) * might;
     const r = (free + (.36 + (o.v - .75) * .05 - free) * shut) * (1 + lost * (1.5 + .5 * Math.sin(t * .5 * o.v + o.s * 9))) + far * (.15 + o.v * .6);
+    if (sky.on) {          // drawn to a point, and then flung through the whole globe, each with a trail
+      const fling = sky.blast * (.2 + o.v ** 1.4 * 2.3) * globe, ink = mix(mood, [255, 255, 255], .5 * sky.burst), at = r * (1 - .86 * sky.draw);
+      for (let k = 0; k < (sky.blast > .12 ? 4 : 1); k++) { const [x, y, z, p] = project(scale(o.d, at + fling * (1 - k * .055))); grain(x, y, o.s * p * (5 + 4 * sky.blast) * Math.max(.5, q) * (1 - k * .16), ink, (.22 + .5 * Math.max(sky.burst, sky.draw)) * (1 - k * .24) * front(z)); }
+      continue;
+    }
     const [x, y, z, p] = project([(o.d[0] * c + o.d[2] * w) * r, o.d[1] * r, (o.d[2] * c - o.d[0] * w) * r]);
     grain(x, y, o.s * p * 5 * Math.max(.5, q), mood, (.2 + .3 * (1 - o.r / .54) * (1 - shut) + shut * .5 + amp * .08) * lit * front(z));
   }
@@ -425,18 +487,20 @@ function strands({ now, slow, centre, tiny, q, hue }) {
   for (const l of links) {
     const { a, b } = l, on = centre && (a === centre || b === centre) || ui.glow?.has(a) && ui.glow.has(b), z = (a.z + b.z) / 2, open = ui.focus && (a === ui.focus || b === ui.focus);
     l.on = (l.on || 0) + (+!!on - (l.on || 0)) * slow; l.arm = (l.arm || 0) + (+!!open - (l.arm || 0)) * slow; if (l.on < .004) l.on = 0;
-    const al = Math.min(a.alpha, b.alpha) * Math.min(a.grow * a.there, b.grow * b.there) * (.5 + .25 * (a.tone + b.tone)) * front(z) * (l.faint ? .3 + .7 * l.on : 1), thin = tiny ? 1 : l.faint ? 1 - l.on : 0;
+    const al = Math.min(a.alpha, b.alpha) * Math.min(a.grow * a.there, b.grow * b.there) * (.5 + .25 * (a.tone + b.tone)) * front(z) * (l.faint ? .3 + .7 * l.on : 1) * (sky.u < 0 ? 1 : 1 + .9 * sky.burst + 2.2 * crest((len(a.at) + len(b.at)) / 2)), thin = tiny ? 1 : l.faint ? 1 - l.on : 0, sa = Math.max(smooth(a.tone), l.on), sb = Math.max(smooth(b.tone), l.on), whole = Math.min(sa, sb);
     [l.mx, l.my] = project(bow(a.now, b.now));
     if (al < .03) continue;
-    if (thin < .99) fibres(l, al * (1 - thin), q);
+    if (!tiny || whole < .995) loose(l, al, sa, sb, q, tiny);
+    if (sa + sb < .02) continue;
+    if (thin < .99) fibres(l, al * (1 - thin) * (.5 + .5 * l.on), q, sa, sb);          // (pointed at, it is a line; else it is mostly its grains)
     if (thin > .01) {
     // (small, one colour: a link is a dot wide there, and a gradient for each, ten times a second for as long as a page is up, filled the memory)
-    let ink = tiny && `rgb(${mix(a.q, b.q, .5).map(Math.round)})`; if (!tiny) { ink = g.createLinearGradient(a.x, a.y, b.x, b.y); ink.addColorStop(0, `rgb(${a.q})`); ink.addColorStop(1, `rgb(${b.q})`); }
+    let ink = tiny && `rgba(${mix(a.q, b.q, .5).map(Math.round)},${whole})`; if (!tiny) { ink = g.createLinearGradient(a.x, a.y, b.x, b.y); ink.addColorStop(0, `rgba(${a.q},${sa})`); ink.addColorStop(1, `rgba(${b.q},${sb})`); }
     g.strokeStyle = ink; g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(l.mx, l.my, b.x, b.y);
     if (l.on) { g.globalAlpha = .12 * al * thin * l.on; g.lineWidth = 7 * q; g.stroke(); }
     g.globalAlpha = (.4 + .35 * l.on) * al * thin; g.lineWidth = Math.max(.5, 1.1 * q) * (1 + .4 * l.on); g.stroke(); }
     if (thin < .99) for (const [from, v, s] of l.run) {          // what they have to do with each other is always on its way
-      const u = (((from + flow * v) % 1) + 1) % 1, w = 1 - u; grain(w * w * a.x + 2 * w * u * l.mx + u * u * b.x, w * w * a.y + 2 * w * u * l.my + u * u * b.y, s * Math.max(q, .6), mix(a.q, b.q, u), Math.sin(Math.PI * u) * al * (1 - thin));
+      const u = (((from + flow * v) % 1) + 1) % 1, w = 1 - u; grain(w * w * a.x + 2 * w * u * l.mx + u * u * b.x, w * w * a.y + 2 * w * u * l.my + u * u * b.y, s * Math.max(q, .6), mix(a.q, b.q, u), Math.sin(Math.PI * u) * al * (1 - thin) * whole);
     }
   }
   // (a nerve's light goes on from the page it came to, along another of its links, a few times)
@@ -448,23 +512,30 @@ function strands({ now, slow, centre, tiny, q, hue }) {
     return l ? [next(l)] : []; });
   for (const { l, at, ms, flip, on, wide, home, out, back } of fires) {
     if (l.mx == null) continue; const u0 = (now - at) / ms;
-    for (let i = 0; i < 6; i++) { const u = clamp(u0 - i * .035, 0, 1); g.globalAlpha = (1 - i / 6) * .85 * Math.sin(Math.PI * clamp(u0, 0, 1)) * front((l.a.z + l.b.z) / 2); along(on == null || wide || home || out ? L[wide ? MOOD.thinking : out ? MOOD.listening : back ? MOOD.speaking : home ? MOOD.idle : hue].spark : L[(flip ? l.b : l.a).color].core, l.a, l, l.b, flip ? 1 - u : u, (on == null ? 22 : home || out ? 40 : wide ? 26 : 13) * Math.max(q, .4) * (1 - i * .13)); }
+    const ink = on == null || wide || home || out ? rgb(wide ? MOOD.thinking : out ? MOOD.listening : back ? MOOD.speaking : home ? MOOD.idle : hue) : L[(flip ? l.b : l.a).color].q, size = (on == null ? 22 : home || out ? 34 : wide ? 26 : 15) * Math.max(q, .4);
+    swarm(ink, l.a, l, l.b, (i) => { const u = clamp(u0 - i * .2, 0, 1); return flip ? 1 - u : u; }, size, Math.sin(Math.PI * clamp(u0, 0, 1)) * front((l.a.z + l.b.z) / 2), ui.small ? 8 : 22);
   }
 }
 // A link: a few fine fibres that part on the way and meet again at the other end, bright at both, in a soft glow. An arm of the page in hand leaves in
 // a curve of its own; the others keep their way round the globe.
 const FIBRES = [[0, 9, .07], [0, 1.25, .8], [.05, .7, .42], [-.045, .7, .36], [.1, .55, .2]];
-function fibres(l, al, q) {
+function fibres(l, al, q, sa, sb) {
   const c = l.a, n = l.b, dx = n.x - c.x, dy = n.y - c.y; l.bend ??= (shaken(`${c.id}~${n.id}`)() - .5) * .5;
   if (l.arm > .004) { const bend = l.bend + Math.sign(l.bend || 1) * .1; l.mx += ((c.x + n.x) / 2 - dy * bend - l.mx) * l.arm; l.my += ((c.y + n.y) / 2 + dx * bend - l.my) * l.arm; }
-  const ink = g.createLinearGradient(c.x, c.y, n.x, n.y), put = (at, x, a) => ink.addColorStop(at, `rgba(${x.q},${a})`); put(0, c, .92); put(.3, c, .45); put(.7, n, .45); put(1, n, .92);
+  const ink = g.createLinearGradient(c.x, c.y, n.x, n.y), put = (at, x, a) => ink.addColorStop(at, `rgba(${x.q},${a})`); put(0, c, .92 * sa); put(.3, c, .45 * sa * (.4 + .6 * Math.min(sa, sb))); put(.7, n, .45 * sb * (.4 + .6 * Math.min(sa, sb))); put(1, n, .92 * sb);
   g.strokeStyle = ink;
   for (const [off, w, a] of FIBRES) {
     const s = off * (1 + .25 * Math.sin(flow * .6 + l.bend * 20)); g.globalAlpha = Math.min(1, a * al * (1 + .25 * l.on)); g.lineWidth = w * Math.max(q, .6) * (1 + .35 * l.on); g.beginPath(); g.moveTo(c.x, c.y);
     g.bezierCurveTo(c.x + (l.mx - c.x) * .67 - dy * s, c.y + (l.my - c.y) * .67 + dx * s, n.x + (l.mx - n.x) * .67 - dy * s * .6, n.y + (l.my - n.y) * .67 + dx * s * .6, n.x, n.y); g.stroke();
   }
 }
-function along(img, a, l, b, u, size) { const v = 1 - u; sprite(img, v * v * a.x + 2 * v * u * l.mx + u * u * b.x, v * v * a.y + 2 * v * u * l.my + u * u * b.y, size); }
+// What runs along a link is a swarm of grains, close together in front and thinning out behind. where: how far each is, from how late it is (0 to 1).
+function swarm(ink, a, l, b, where, size, al, many) {
+  for (let i = 0; i < many; i++) {
+    const late = (i / many) ** 1.3, u = where(late), v = 1 - u, way = at(i * 7 + 3) * 6.283 + flow * 2, off = size * .3 * at(i * 5 + 11) * (.25 + late);
+    grain(v * v * a.x + 2 * v * u * l.mx + u * u * b.x + Math.cos(way) * off, v * v * a.y + 2 * v * u * l.my + u * u * b.y + Math.sin(way) * off, size * (.5 - .3 * late), ink, al * (1 - late) * .8);
+  }
+}
 
 // each window hangs on a thread from its light: bright where it leaves and where it arrives, faint between. It arrives at the light of
 // its title, or, when the brain lies on the other side (.across, set in arrange), at the far end of its title line, which look.css lights on to there
@@ -498,7 +569,7 @@ function thoughts({ now, q }) {
   for (const { to, at } of beams) {
     const u0 = (now - at) / 1000; if (u0 < 0 || to.x == null) continue;
     const l = { mx: (cam.x + to.x) / 2 + (to.y - cam.y) * .2, my: (cam.y + to.y) / 2 - (to.x - cam.x) * .2 };
-    for (let i = 0; i < 16; i++) { const u = clamp(u0 * 1.2 - i * .013, 0, 1); g.globalAlpha = (1 - i / 16) * .7 * (u >= 1 ? .3 : 1); along(L[SPOKEN].core, cam, l, to, u, (36 - i * 2) * Math.max(q, .45)); }
+    swarm(L[SPOKEN].q, cam, l, to, (late) => clamp(u0 * 1.2 - late * .22, 0, 1), 34 * Math.max(q, .45), Math.min(1, (1 - u0) * 5), 44);
   }
 }
 
@@ -508,8 +579,9 @@ function lights({ tiny, q, quick }) {
     const al = n.alpha * n.grow * Math.min(1, n.there * 2) * front(n.z); if (al < .02) continue;
     const want = n.r * (n === focus ? 1.15 : focus?.near.has(n) ? 1.15 : 1); n.R = (n.R || n.r) + (want - (n.R || n.r)) * quick;
     const r = n.R * n.k * q * 1.12;
-    if (n.tone > .01) { g.globalAlpha = al * n.tone; sprite(L[n.color].core, n.x, n.y, r * 7.4); }
-    if (n.tone < .99) { g.globalAlpha = al * (1 - n.tone) * .4; sprite(L[GREY].core, n.x, n.y, r * 7.4); }
+    if (n.tone > .01) { g.globalAlpha = al * n.tone * (tiny ? 1 : .8); sprite(tiny ? L[n.color].core : L[n.color].halo, n.x, n.y, r * 7.4); if (!tiny) ball(n, al, r, q); }
+    if (tiny && n.tone < .99) { g.globalAlpha = al * (1 - n.tone) * .25; sprite(L[GREY].core, n.x, n.y, r * 7.4); }
+    crumbs(n, al, r, q, tiny);
     if (n.spark > .02) { g.globalAlpha = al * n.spark * .75; sprite(L[n.color].halo, n.x, n.y, Math.min(r * 11, 90 * q) + 46 * q); }          // (it fired)
     if (n.lit > .02) { g.globalAlpha = n.lit * (n === focus ? .5 : .7); sprite(L[n.color].halo, n.x, n.y, r * 15); }
     if (n === focus && !tiny) for (let i = 0; i < 420; i++) {            // open, it is alive inside, as the heart of the brain is

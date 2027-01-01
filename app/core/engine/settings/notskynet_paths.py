@@ -49,7 +49,7 @@ except Exception:
 try:
     if os.path.isdir(CONFIG if _ONE else HOME_DIR):
         for _k, _v in LAYOUT.items():
-            _d = os.path.dirname(_v) if "." in _k else _v
+            _d = os.path.dirname(_v) if "." in _k or os.path.dirname(_v) == "state/live" else _v      # (what stands in state/live is a file: paths.js)
             if _k != "_" and (_d.startswith("state/") or _d in ("brain/tracking", "brain/upkeep")):
                 os.makedirs(area(_d), exist_ok=True)
 except Exception:
@@ -210,7 +210,8 @@ def read_jsonl(path, since=0, tail=0):
 class lock:
     """One call at a time changes a file (read, change, write): `with P.lock(FILE): ...`. Two at once used to lose
     one's change (2 Dec 2026 review: eight adds in parallel kept five). A lock left by a call that died is taken
-    over after thirty seconds; a file that stays busy raises TimeoutError."""
+    over at once on Windows, where nobody can remove one that is still held open (they cut him off in the middle of an add, and
+    the next question about their bills waited half a minute), elsewhere after thirty seconds; a file that stays busy raises TimeoutError."""
     def __init__(self, path, wait=15):
         self.p, self.wait, self.fd = str(path) + ".lock", wait, None
 
@@ -224,7 +225,7 @@ class lock:
                 return self
             except (FileExistsError, PermissionError):
                 try:
-                    if time.time() - os.path.getmtime(self.p) > 30:
+                    if os.name == "nt" or time.time() - os.path.getmtime(self.p) > 30:
                         os.remove(self.p)
                 except OSError:
                     pass

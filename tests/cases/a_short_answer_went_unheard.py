@@ -128,7 +128,7 @@ out.lookedNow = w.v.looked > 0;
 w = world(); w.hear('Yes, fine.'); w.v.ask = { text: 'Delete the list?', source: 'guard' };
 out.waitingSince = NOTE.test(w.note('Yes, fine.'));
 w = world(); w.hear('Yes, fine.');
-out.frontSees = !!(w.J.ear.unsure && w.J.ear.unsure.text === 'Yes, fine.');      // (mind/front.js reads it before the request is put together)
+out.there = !!(w.J.ear.unsure && w.J.ear.unsure.text === 'Yes, fine.');
 w.note('Yes, fine.');
 out.once = w.J.ear.unsure === null;
 // the orb: a shake with the low note when an answer was not taken and the listening opens again
@@ -194,5 +194,5 @@ def run(check):
     check("no question asked, one asked over a minute ago, or he is still speaking: the note, as before", e["noQuestion"] and e["oldQuestion"] and e["stillSpeaking"], str(e))
     check("words that do not begin with a yes or a no, and a long sentence: the note", e["notAnAnswer"] == [True] * 4 and e["long"], str(e))
     check("a question waiting for their yes: the note, word for word, read at that moment", e["waiting"] and e["lookedNow"] and e["waitingSince"], str(e))
-    check("what the first word reads is there until the request is put together, then gone", e["frontSees"] and e["once"], str(e))
+    check("that it was unclear is there until the request is put together, then gone", e["there"] and e["once"], str(e))
     check("the orb shakes with the low note, and only then", e["shake"] == ["miss"] and e["noShake"] == [], str(e))

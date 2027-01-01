@@ -5,7 +5,7 @@ what the cut took. Seven seconds on, what a routine had found was read out, into
 yes went nowhere and they asked again from the start. Since 25 Dec a yes counts once a line of the reply was said
 after the question was noted (mind/requests.js, askSpoken): after a reply cut like that, a yes could have been taken
 for a question nobody heard. Here, with the real replies.js, asks.js, watch.js and phrasing.js:
-  - a reply is not cut for length while a question waits for their yes (read at that moment, not a second later);
+  - a reply is cut for length also while a question waits for their yes (the app puts that one itself), and the log says so;
   - a closing question survives a cut up to thirty words (it was fifteen; his safety questions ran 19 to 27);
   - nothing is said unasked while a question waits, while he speaks, or in the five seconds after he stops: what a
     routine found is kept for a pause, a watch that came true is said later;
@@ -102,6 +102,8 @@ const out = {};
   // ---- a line for a moment that passes: not kept, so said a moment later when he was only talking ----
   const ready = (set) => { const c = make(); set(c); c.routine('Getting ready: the match', TELL); const at = c.said.length; mock.timers.tick(6500); const once = c.said.length; mock.timers.tick(6500); return [at, once, c.said.length, c.J.turn.kept().length]; };
   out.ready = { justEnded: ready((c) => { c.st.ended = Date.now() - 2000; }), speaking: ready((c) => { c.st.speaking = true; }), asking: ready((c) => { c.held(); }), free: ready(() => {}) };
+  // (they are on the phone: tried until they are back, for ten minutes)
+  out.onPhone = [60e3, 11 * 60e3].map((ms) => { const c = make(); let on = true; c.J.toldToWait = () => on; c.routine('Getting ready: the match', TELL); mock.timers.tick(ms); const n = c.said.length; on = false; mock.timers.tick(31e3); return [n, c.said]; });
   // ---- a piece that is only a sound ----
   let T = make();
   T.asks('is the lamp in the hall on');
@@ -149,14 +151,12 @@ def run(check):
     if "error" in o:
         return
     x = o["waiting"]
-    check("a reply is not cut for length while a question waits for their yes: the question is said, to its end",
-          x["said"].startswith(first) and x["said"].endswith(question) and len(x["said"].split()) == 58, x["said"])
-    check("...the question is read at that moment (the held command was a moment old), the log says what was left whole, and the mind is told of no cut",
-          len(x["log"]) == 1 and "58 words" in x["log"][0] and "a question waits" in x["log"][0] and x["cutNote"] is False, str(x["log"]))
+    check("a reply is cut for length also while a question waits for their yes: the closing question is still said, to its end",
+          x["said"].startswith(first) and x["said"].endswith(question) and len(x["said"].split()) < 58 and x["log"] == [], x["said"])
     x = o["plain"]
     check("with nothing waiting the reply is cut to its length as before, and its closing question of 24 words is kept",
           x["said"].startswith(first) and x["said"].endswith(question) and "low volume" not in x["said"] and x["log"] == ["shortened 58 to 43 words"], str([x["said"], x["log"]]))
-    check("...and the mind is told of that cut, and that the question was said (as before)", "cut for length" in x["cutNote"] and "and then its closing question" in x["cutNote"], x["cutNote"])
+    check("...and the mind is told of that cut, and that the question was said (as before)", "Of your last reply they heard up to" in x["cutNote"] and "and its closing question" in x["cutNote"], x["cutNote"])
     check("a closing question of forty words is not kept by the cut (as before)", o["long"] == first, o["long"])
 
     x = o["asking"]
@@ -179,7 +179,8 @@ def run(check):
     x = o["ready"]
     check("a line for a moment that passes (never kept) that came as he stopped speaking is said once he has been quiet, not thrown away",
           x["justEnded"] == [0, 1, 1, 0] and x["free"] == [1, 1, 1, 0], str(x))
-    check("...tried once more and no oftener: still speaking then, or a question waiting, it is let go as before", x["speaking"] == [0, 0, 0, 0] and x["asking"] == [0, 0, 0, 0], str(x))
+    check("...and one that falls into a call is said when they are back, without the minutes it counted, unless that is too late for it", o["onPhone"] == [[0, ["What you need for the match is ready."]], [0, []]], str(o["onPhone"]))
+    check("...still speaking, or a question waiting: it is not said over that", x["speaking"] == [0, 0, 0, 0] and x["asking"] == [0, 0, 0, 0], str(x))
 
     x = o["sound"]
     check("a piece that is only one of his sounds is not sent to the voice or shown: his closing question stays the last thing he said",

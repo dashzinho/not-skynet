@@ -1,0 +1,10 @@
+{
+  "about": "Made up: a service with an API. Shows: a key in a header, rows in a JSON answer (each: where the list is, fields: where each thing is, by dots).",
+  "way": "key",
+  "at": "https://api.kites.example.com/v1/",
+  "auth": "bearer",
+  "called": "the kite club",
+  "catchup": true,
+  "pages": { "new": "messages?limit=20", "find": "messages?q={words}", "open": "messages/{id}" },
+  "rows": { "each": "data.items", "fields": { "id": "id", "from": "sender.name", "subject": "title", "snippet": "text", "when": "created_at" } }
+}

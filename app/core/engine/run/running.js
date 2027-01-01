@@ -74,7 +74,7 @@ module.exports = function running(J) {
   }
   // what a waiting request is waiting on, as a short line he can say
   function waitingOn() {
-    const order = ['mind', 'voice', 'languages', 'hearing'];
+    const order = ['mind', 'voice', 'languages'];             // (not his hearing: what they asked has been heard)
     for (const k of order) {
       const p = parts[k];
       if (p && (p.state === 'starting' || p.state === 'loading')) return { part: k, secs: secs(p) };

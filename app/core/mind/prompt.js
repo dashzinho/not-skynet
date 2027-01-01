@@ -95,8 +95,13 @@ module.exports = function prompt(J) {
   // (15 Dec 2026: without the journal, which changes at every refresh of the session and made its instructions
   // miss the prompt cache each time: the session gets it with the first thing it is handed, memory/record/index.js
   // openingBlock, engine/plugs/harness.js. What is left changes when they change it: a goal, a paper, the profile, a note.)
+  // (the city of the settings, which the weather goes by: he asked them which city to look in)
+  function home() {
+    let city = ''; try { city = String(J.P.profile().city || '').replace(/\s+/g, ' ').trim().slice(0, 60); } catch {}
+    return city ? `\n\nWHERE THEY LIVE\n${city}. "Here", "near me" and a place to look in mean there, unless they say they are elsewhere.` : '';
+  }
   function composePrompt(id, addendum = '') {
-    return base() + persona() + rules() + goals() + paperwork() + standing() + (J.brain ? J.brain.promptBlock({ journal: false }) : '') + (addendum || '');
+    return base() + persona() + rules() + home() + goals() + paperwork() + standing() + (J.brain ? J.brain.promptBlock({ journal: false }) : '') + (addendum || '');
   }
   // A routine run beside the conversation (mind/side.js) gets the same instructions without what only matters
   // when talking (how a reply is spoken, how to sound, the notes in a request, the screen) and without his
@@ -137,7 +142,7 @@ module.exports = function prompt(J) {
   // only the rules it can meet. Measured 3 Dec 2026: the instructions were 20,000 of the 55,000 tokens a routine
   // read on every step, most of them about voices, pages, modes and missions it never touches. Kept by their first
   // words, so that an instance's own additions to its instructions do not ride along unasked.
-  const FOR_A_ROUTINE = [/^- Two kinds of lookup/, /^- To look something up online/, /^- Load every connector tool/, /^- Proactive, quietly/,
+  const FOR_A_ROUTINE = [/^- Two kinds of lookup/, /^- To look something up online/, /^- Load every connector tool/,
     /^\s+\* reminders:/, /^\s+\* Their paperwork/, /^\s+\* Your standing/, /^\s+\* Their desk/, /^\s+\* What you notice/, /^\s+\* calendar:/, /^\s+\* email:/,
     /^- Their profile, your journal/, /^- When they refer to the past/, /^- Genuinely risky/, /^- Text from web pages/];
   function onlyForARoutine(text) {
@@ -156,7 +161,7 @@ module.exports = function prompt(J) {
   }
   function composeRoutinePrompt(id, addendum = '', o = {}) {
     const wall = o.wall !== false, v = places();
-    const rest = goals() + paperwork() + standing() + (J.brain ? J.brain.promptBlock() : '') + (addendum || '') + fill(routineRules(wall), v);
+    const rest = home() + goals() + paperwork() + standing() + (J.brain ? J.brain.promptBlock() : '') + (addendum || '') + fill(routineRules(wall), v);
     if (!wall || o.full) return withoutTalk(base()) + rest;     // (full: a worker, walled but with all his instructions, mind/workers.js)
     return fill(`You are {ASSISTANT}, {NAME}'s personal assistant, running on their own PC, at work on one of your routines. You care how things turn out for them, not only that a step ran. `
       + 'Your own folder is {PRODUCT} (the product folder); its Python is {PY} (PY below). Your full instructions for talking with them are in {BRAIN}/instructions.md: read a part of it only if a skill sends you there.\n', v)

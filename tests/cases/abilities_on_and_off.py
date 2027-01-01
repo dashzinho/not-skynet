@@ -80,12 +80,13 @@ def run(check):
               [a[2:] for a in o["list"] if a[0] == "spotify"] == [[False, ["Spotify from the Microsoft Store is not on this PC"]]], str([a for a in o["list"] if a[0] == "spotify"]))
         check("the Python parts see the same list as the app", o["list"] == p["list"], f"{o['list']}\n{p['list']}")
         want = sorted(on)
+        own = {"changes where you are connected", "the connect check"}          # (the one check that comes with the product)
         check("what is switched off is not in the instructions", all((f"- {n}: PY" in o["block"]) == (n in on) for n in
               ("garden", "pond", "shed", "boat", "radio", "notes", "lakes", "old", "odd")), o["block"][-400:])
         for part in ("lookouts", "msgwatch"):
-            check(f"nor asked for by {part}.py", sorted(p[part]) == want, str(p[part]))
+            check(f"nor asked for by {part}.py", sorted(set(p[part]) - own) == want, str(p[part]))
         for part, names in (("handwork", [f"the {n} check" for n in want] + [f"the {n} message watch" for n in want]), ("habits", [f"the {n} check" for n in want])):
-            check(f"nor counted as looked after by {part}.py", sorted(p[part]) == sorted(names), str(p[part]))
+            check(f"nor counted as looked after by {part}.py", sorted(set(p[part]) - own) == sorted(names), str(p[part]))
         put(os.path.join(home, "config", "profile.json"), {"name": "Robin", "country": "ch"})
         os.makedirs(os.path.join(pc, "local", "Packages", "12345Maker.NoteTaker_ab12cd34"))
         put(os.path.join(home, "config", "settings.json"), {"abilities": {"shed": False, "boat": True, "pond": True}})

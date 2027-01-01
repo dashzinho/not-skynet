@@ -1,0 +1,24 @@
+{
+  "about": "A mailbox of Gmail the connector does not have. Shows: a page that draws itself late (rows and none say when it is ready), a search, one mail by the page for printing, which leaves it unread.",
+  "way": "browser",
+  "at": "https://mail.google.com/mail/u/0/",
+  "called": "their second mailbox",
+  "catchup": true,
+  "pages": {
+    "new": "?hl=en#search/in%3Ainbox+newer_than%3A3d+-category%3Apromotions+-category%3Asocial+-category%3Aforums",
+    "find": "?hl=en#search/{words}",
+    "open": "?ui=2&view=pt&search=all&th={id}"
+  },
+  "rows": {
+    "each": "div[role=main] tr.zA",
+    "none": "div[role=main] .TC",
+    "fields": {
+      "id": "[data-legacy-thread-id]@data-legacy-thread-id",
+      "from": "last: .yW [email]@name",
+      "address": "last: .yW [email]@email",
+      "subject": ".bog",
+      "snippet": ".y2",
+      "when": ".xW span[title]@title"
+    }
+  }
+}

@@ -389,13 +389,13 @@ def open_lines(log):
         if e.get("e") != "open":
             continue
         after = [(x, (u - t).total_seconds()) for u, x in evs[i + 1:] if (u - t).total_seconds() <= 60]
-        what = "refused" if not e.get("meant") else "taken" if e.get("live") else "would have taken"
+        what = "refused" if not e.get("meant") else "taken" if e.get("live") or e.get("why") == "said" else "would have taken"
         if what == "taken":                     # (the first of these after it is what came of the take itself)
             own = next((k for k, (x, _) in enumerate(after) if x.get("e") in ("text", "cancelled")), -1)
             after = after[own + 1:]
         within = lambda s, *kinds: any(x.get("e") in kinds and d <= s for x, d in after)
         rows[(what, str(e.get("why")))].append({
-            "voice": e.get("voice"), "pc": e.get("pc"), "soon": e.get("soon"), "named": within(15, "wake"),
+            "voice": e.get("voice"), "pc": e.get("pc"), "named": within(15, "wake"),
             "stopped": within(15, "bargein", "stop"), "bye": within(60, "goodbye"), "alone": not within(60, "text")})
     if not rows:
         return []
@@ -406,10 +406,6 @@ def open_lines(log):
     for (what, why), v in sorted(rows.items()):
         voice = [r["voice"] for r in v if isinstance(r["voice"], (int, float))]
         lines.append(f"| {what}: {why} | {len(v)} | {f'{statistics.median(voice):.2f}' if voice else '-'} | {n(v, 'pc')} | {n(v, 'named')} | {n(v, 'stopped')} | {n(v, 'bye')} | {n(v, 'alone')} |")
-    asked = [r for (what, _), v in rows.items() if what == "refused" for r in v if r["soon"] is not None]
-    if asked:
-        would = [r for r in asked if r["soon"]]
-        lines.append(f"- any words in the first minute (\"openSoon\") would have taken {len(would)} of {len(asked)} refused for their words, {n(would, 'named')} of which were followed by his name")
     lines.append("- a refusal followed by his name was probably wrong; a wrong take shows only if they stop him, which they rarely do, so wrong takes are "
                  "undercounted: this compares rules, it does not show that one is safe")
     return lines

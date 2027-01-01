@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
+const { shared } = require('./answerpage');
 
 const VERDICT_WORDS = 9;      // a spoken line this long before a page is written is the answer itself, not a status line
 
@@ -110,7 +111,7 @@ module.exports = function display(J) {
     if (show && !immediate.has(show) && J.workers && typeof J.workers.owner === 'function' && J.workers.owner(show)) { J.log(`display: ${show} written by a worker (kept for its report)`); show = null; }
     const helper = show && !immediate.has(show) && !refreshing.has(show) ? helperPage(show, (next.find((p) => p.id === show) || {}).title) : null;
     if (helper && J.tray) J.tray.page(helper, show);
-    if (show && immediate.delete(show)) { ownShown = show; held = held.filter((x) => x !== show); /* J.showNow / J.ownPage: Assistant's own page, shown at once, never also held */ }
+    if (show && immediate.delete(show)) { held = held.filter((x) => x !== show); if (shared(show) && company > requestAt) { J.log(`display: ${show} not shown (asked for before somebody else came in)`); show = null; } else ownShown = show; /* J.showNow / J.ownPage: Assistant's own page, shown at once, never also held */ }
     else if (show && helper && J.tray && J.s.turnOpen && Date.now() - J.s.turnOpenAt < 15 * 60e3) {
       // (8 Dec 2026: the briefing's overview, written by its helper while he answered "open the music app", came up
       // as that answer's page, and the answer was taken for the briefing's headline)
@@ -258,8 +259,11 @@ module.exports = function display(J) {
     else if (popupLive()) J.sendTo('popup', { t: 'spot', slot: popup.slot, text: String(text || '').slice(0, 400) });
   });
   J.on('request', () => { requestAt = Date.now(); });
-  let talking = false, talkSlot = -1;
+  let talking = false, talkSlot = -1, company = 0;      // (company: since when)
   setInterval(() => {
+    // (somebody else is heard: the page of an answer goes, for they see it too. Only as the company begins: what is asked for after that is meant to be seen)
+    const was = company; company = J.companyHere && J.companyHere() ? was || Date.now() : 0;
+    if (company && !was && ((card && shared(card.id)) || upWith(shared).length)) { card = shownAway = null; cardStack = []; closeAll(); J.log('display: the page of the answer closed (somebody else is in the room)'); }
     const now = popupLive() && J.isSpeaking();
     if (now !== talking || (now && talkSlot !== popup.slot)) {
       if (talkSlot >= 0 && talkSlot !== popup.slot) J.sendTo('popup', { t: 'talking', slot: talkSlot, on: false });

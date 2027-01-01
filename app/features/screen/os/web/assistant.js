@@ -18,7 +18,7 @@ function state(d) {
   light.state(name, talking ? clamp((d.vlev || 0) * 1.6, 0, 1) : listening ? clamp((d.level || 0) * 3, 0, 1) : null);
   if (d.fx && (!fxNow || fxNow.k !== d.fx.k || d.fx.age < fxNow.age)) (d.fx.k === 'heard' ? light.heard : d.fx.k === 'miss' ? light.miss : light.pulse)(); fxNow = d.fx;
   if (name === 'speaking' && wasNow === 'thinking') light.answer(); wasNow = name; light.mind(d);
-  light.loaded(d.ready ?? (!d.down || d.down === 'voice'), !!d.sleeps, !!d.wakes || d.down === 'start', d.back || 0); const down = d.down || d.nomic && 'nomic'; if (down !== downNow) { downNow = down; line_($('nohim'), DOWN[down] || ''); }
+  light.loaded(d.ready ?? (!d.down || d.down === 'voice'), !!d.sleeps, !!d.wakes || d.down === 'start', d.back || 0, !!d.full); const down = d.down || d.nomic && 'nomic'; if (down !== downNow) { downNow = down; line_($('nohim'), DOWN[down] || ''); }
   asked(c.ask?.text ? c.ask.at : 0); light.doing((c.bg || []).filter((x) => x.state === 'working').length + (c.steps?.length ? 1 : 0), !!c.ask?.text);
   said(c.said); you(c.you); work(c);
 }

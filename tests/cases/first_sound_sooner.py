@@ -110,7 +110,7 @@ def run(check):
     # ---- 1. a long first sentence starts with a short piece ----
     try:
         ns, src = load(("pieces", "flowing", "quick_head", "may_cut"),
-                       ("FLOW_WORDS", "FLOW_WORDS_OTHER", "HEAD_OVER", "HEAD_MIN", "HEAD_MAX", "HEAD_CUT", "DANGLING", "ABBREVIATIONS", "TAGS_RX"),
+                       ("FLOW_WORDS", "FLOW_WORDS_OTHER", "HEAD_OVER", "HEAD_MIN", "HEAD_MAX", "HEAD_CUT", "DANGLING", "ABBREVIATIONS", "SENTENCES", "TAGS_RX"),
                        {"re": re, "languages": languages})
     except Exception as e:
         check("the short start is there", False, repr(e)); return
@@ -122,9 +122,12 @@ def run(check):
     check("nothing of it is lost", " ".join(p) == ten, str(p))
     num = "It costs 1,200 euros today and tomorrow more than that"
     check("a number is never cut (\"1,200\")", pieces(num, True) == [num], str(pieces(num, True)))
+    check("nor after an abbreviation that a quotation opens with", not ns["may_cut"]('His first words were "Mr.', 'Vale, come here at once."', True) and ns["may_cut"]("His first words were kind.", "Then he sat down.", True), "")
     num2 = "The total is now 1, 250 francs which is more than before"
     check("...nor one written with a space (\"1, 250\")", pieces(num2, True) == [num2], str(pieces(num2, True)))
     seven = "The disk is fine, it has room."
+    dr = "Done. Ten o'clock with Dr. Lamp, then Mrs. Vale."
+    check("the point in a title ends nothing: a name is never said in two halves", not [x for x in pieces(dr, True) if re.search(r"\b(?:Dr|Mrs)\.$", x)] and ns["SENTENCES"].split(dr) == ["Done.", "Ten o'clock with Dr. Lamp, then Mrs. Vale."], str(pieces(dr, True)))
     check("a sentence of seven words is not cut", pieces(seven, True) == [seven], str(pieces(seven, True)))
     eight = "The disk is fine, it has enough room."
     check("...nor one of eight", pieces(eight, True) == [eight], str(pieces(eight, True)))

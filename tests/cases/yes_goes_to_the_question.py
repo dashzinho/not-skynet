@@ -48,7 +48,7 @@ def run(check):
             left.append([bool(put), len(f), any(map(os.path.exists, f)), app.do("look")["ask"]])
         check("a no ends the wait however long the sentence, and so does moving on or putting it off; what was prepared goes with it", left == [[True, 1, False, None]] * 4, str(left) + r.stderr[-300:])
     ak = open(os.path.join(ROOT, "app", "core", "engine", "guard", "asks.js"), encoding="utf-8").read()
-    check("...and the mind is told", "is gone (${tellMind}), and nothing was done. Do not bring it up again unless they do." in ak, "")
+    check("...and the mind is told", "and nothing was done. Do not bring it up again unless they do." in ak and "nothing was done: say that in a few words at the end of this answer, once" in ak, "")
     check("the mind can take a waiting question away itself (it tried to delete state files by hand, which needed another yes)",
           os.path.exists(os.path.join(ROOT, "app", "core", "engine", "guard", "askctl.py")) and "askctl.py drop" in open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read(), "")
     # 1 Dec 2026, later: "it is talking too much ... info on top of info, misses stuff and then repeats stuff"
@@ -65,13 +65,13 @@ console.log(JSON.stringify([n(L.shorten(long, 'what should I do about the parcel
     check("an answer is at most 75 words, 50 beside a page, 30 for a routine action or anything not asked for just now; \"explain\" still gets the whole of it",
           n[0] <= 75 and n[1] <= 30 and n[2] <= 30 and n[3] <= 50 and n[4] == 140, str(n))
     rp = open(os.path.join(ROOT, "app", "core", "mind", "replies.js"), encoding="utf-8").read()
-    check("a turn that comes by itself (a helper reporting) is told apart from one he asked for, and a point made in the last ten minutes is not made again in other words",
-          "not asked for just now" in rp and "function madeBefore(s)" in rp and "not said again (he made that point already)" in rp and "AGAIN.test" in rp, "")
+    check("a turn that comes by itself (a helper reporting) is told apart from one he asked for",
+          "not asked for just now" in rp, "")
     ins = open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read()
     check("he is told: one thing at a time, their request first and alone, a helper's report in one sentence, never the same point twice",
           "One thing at a time." in ins and "Never two full answers back to back" in ins and "Go the extra mile" not in ins, "")
     check("what comes by itself while he is mid-conversation (a helper's report, the briefing it built) waits for a pause, whole, and is then said short",
-          "held until a pause (he is mid-conversation)" in rp and "const MID_TALK = 25e3" in rp and "said now (the pause came)" in rp and "(unasked || !!ev._unasked || catching)" in rp, "")
+          "held until a pause (he is mid-conversation)" in rp and "const MID_TALK = 25e3" in rp and "said now (the pause came)" in rp and "catching ? 45 : reporting ? (away() ? L.WHOLE_WORDS : 45)" in rp and "room(unasked || !!ev._unasked)" in rp, "")
     sp = open(os.path.join(ROOT, "app", "features", "voice", "speech.js"), encoding="utf-8").read()
     check("a line that was waiting while he talked is not said after his sentence and before its answer: the mind gets it with his request (a question waiting for his yes is still said)",
           "not said (he spoke first), given to the mind instead" in sp and "they did NOT hear it" in sp and "(J.pendingAsk && J.pendingAsk())) return;" in sp

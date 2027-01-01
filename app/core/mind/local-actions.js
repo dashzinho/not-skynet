@@ -4,7 +4,7 @@
 'use strict';
 
 module.exports = function localActions(J) {
-  const L = J.L;
+  const L = J.L, STATUS = require('../../features/screen/status');
   // what can be taken back is noted as it is done (app/features/abilities/pc/undo.py); "undo that" takes the newest back
   const UNDO = () => J.abilities.tool('undo.py');
   function undoNote(kind, what, data) {
@@ -12,6 +12,25 @@ module.exports = function localActions(J) {
     if (u) require('child_process').execFile(J.P.PY, [u, 'note', kind, what, JSON.stringify(data || {})], { windowsHide: true, timeout: 8000 }, () => {});
   }
   J.undoNote = undoNote;
+  // What the app is looking up by itself, by its command ("what's on today?" may read the calendar anew, for seconds). It is work like any
+  // other: he shows it and says it, a stop or a "wait" is for it too, and the same asked again meanwhile is the one look.
+  const looks = new Map();
+  J.localLooking = () => [...looks.values()].map((l) => l.text).pop() || '';
+  if (J.on) J.on('cancelled', () => looks.clear());
+  // what he was looking up is not said any more. tell: the mind hears what it was, with their next words
+  J.dropLooking = (tell) => { const text = J.localLooking(); looks.clear(); if (text && tell) did = { text, dropped: true, at: Date.now() }; };
+  const looksUp = (li) => li.speakOut && require('path').dirname(li.run[0]) === J.P.PRESENCE;      // (the folder of what is read for them; what does something is no look)
+  function look(key, text) {
+    const l = { text: String(text) }, tool = { name: 'Bash', input: { command: key } };
+    looks.set(key, l);
+    J.setThinking(true);
+    setTimeout(() => {
+      if (looks.get(key) !== l || (J.isSpeaking && J.isSpeaking()) || L.isQuiet() || (J.isMuted && J.isMuted()) || !STATUS.startLine(tool.name, tool.input)) return;
+      l.told = J.say(L.ack('working', text, tool), { interrupt: false, wait: true }) !== false;
+    }, 1500).unref?.();
+    // -> is it still wanted? (asked when it is back: 'after' the line that said he looks, which is not cut off)
+    return () => { const mine = looks.get(key) === l; if (mine) { looks.delete(key); if (!looks.size && !J.s.turnOpen) J.setThinking(false); } return mine && (l.told ? 'after' : 'now'); };
+  }
   // what the brain changed in its groups, taken back: what they were told of today, else the last night (python -m brain
   // undo --groups). What they said of a group themselves stays, and no page is touched
   function groupsBack() {
@@ -24,6 +43,13 @@ module.exports = function localActions(J) {
       J.say(line || "Sorry, I couldn't undo that.", { interrupt: true });
     });
   }
+  // What the app did by itself is told to his mind with the next request ("remind me in twenty minutes", then "no, make it forty": "forty what?").
+  let did = null;                    // { text, out, at } (dropped: it was still being looked up)
+  if (J.on) J.on('request:compose', (req) => {
+    const d = did; did = null;
+    if (!d || req.quiet || String(req.text || '').startsWith('[') || Date.now() - d.at > 5 * 60e3) { if (d && (req.quiet || String(req.text || '').startsWith('['))) did = d; return; }
+    req.prefix.push(d.dropped ? `[Just before, they asked "${d.text.replace(/["\[\]]/g, '').slice(0, 160)}". The app was still looking it up and has dropped it. A correction now is of that; if what they say is something else, this is still to be answered.]` : `[Just before, the app itself did what was asked with "${d.text.replace(/["\[\]]/g, '').slice(0, 160)}"${d.out ? ` (${d.out})` : ''}. A correction now is of that.]`);
+  });
   let undoStale = 0;
   // spoken: the request was said, not typed or tapped (mind/requests.js)
   function runLocal(li, text, spoken) {
@@ -35,7 +61,7 @@ module.exports = function localActions(J) {
       const u = UNDO();
       // "undo it" with nothing held back a moment ago is as often about something the mind was talking of
       if (!u || (li.undo === 'force' && Date.now() - undoStale > 60e3)) { J.sendRequest(text); return; }
-      require('child_process').execFile(J.P.PY, [u, li.undo === 'force' ? 'force' : 'last', '--json'], { windowsHide: true, timeout: 30000 }, (err, out) => {
+      require('child_process').execFile(J.P.PY, [u, li.undo === 'force' ? 'force' : 'last', '--json', ...(li.undo !== 'force' && J.s.askedAt ? ['--since', String(J.s.askedAt / 1000)] : [])], { windowsHide: true, timeout: 30000 }, (err, out) => {
         let o = null;
         try { o = JSON.parse(String(out).trim().split(/\r?\n/).pop()); } catch {}
         if (!o) { J.log(`undo failed: ${err ? err.message : 'no answer'}`); J.say("Sorry, I couldn't undo that.", { interrupt: true }); return; }
@@ -44,7 +70,8 @@ module.exports = function localActions(J) {
         if (o.none) {
           J.log('undo: nothing noted; the mind is asked');
           J.setThinking(true);
-          J.sendRequest(`[Nothing your tools did is noted as reversible. If you yourself just did something that you can put back, put it back and say so in a few words; if it cannot be taken back, say that plainly; if you did nothing, say there is nothing to undo.] ${text}`);
+          const app = did && did.at >= (J.s.askedAt || 0) - 1000 ? ` What they asked for last the app itself did: "${did.text.replace(/["\[\]]/g, '').slice(0, 160)}"${did.out ? ` (${did.out})` : ''}.` : '';
+          J.sendRequest(`[Nothing your tools did since what they last asked for is noted as reversible (undo.py list has what was before that). If you yourself just did something that you can put back, put it back and say so in a few words; if it cannot be taken back, say that plainly; if you did nothing, say there is nothing to undo.${app}] ${text}`);
           return;
         }
         if (o.groups) { groupsBack(); return; }
@@ -142,10 +169,10 @@ module.exports = function localActions(J) {
     }
     if (li.cached) {
       // from the prefetch cache when it is fresh; otherwise the tool runs now (still no model round trip)
-      const answer = (e, how) => {
+      const answer = (e, how, when) => {
         if (!e || !e.say) { J.log(`${li.cached}: no answer from the tool; handing to the harness`); J.sendRequest(text); return; }
         J.log(`${li.cached} (${how}): ${e.say}`);
-        J.say(e.say, { interrupt: true });
+        J.say(e.say, { interrupt: when !== 'after' });
         if (e && e.page && J.ownPage) J.ownPage(e.page);   // a page of Assistant's own: shown at once
         J.prefetch.show(e, J.P.DISPLAY);
       };
@@ -153,8 +180,10 @@ module.exports = function localActions(J) {
       if (c) return answer(c, `cached ${Math.round((Date.now() - c.at) / 60000)} min ago`);
       const j = J.prefetch.job(li.cached);
       if (!j) { J.sendRequest(text); return; }
-      J.setThinking(true);
-      J.prefetch.run(j, (err, e) => { J.setThinking(false); answer(err ? null : e, 'fetched now'); });
+      const key = `/${j.tool}`;                       // (two asked at once: the second found the tool running, and went to the mind beside the first)
+      if (looks.has(key)) return;
+      const wanted = look(key, text);
+      J.prefetch.run(j, (err, e) => { const when = wanted(); if (when) answer(err ? null : e, 'fetched now', when); });
       return;
     }
     if (li.voice) {
@@ -206,15 +235,23 @@ module.exports = function localActions(J) {
     if (li.pcmode === 'which') { J.say(J.pcmode ? J.pcmode.describe() : "I'm in automatic mode.", { interrupt: true }); return; }
     if (li.pcmode) { const l = J.pcmode && J.pcmode.set(li.pcmode); if (l) J.say(l, { interrupt: true }); return; }
     if (li.quiet !== undefined) { L.setQuiet(li.quiet, li.minutes); J.log(`quiet mode ${li.quiet ? 'on' : 'off'}`); J.say(L.ack(li.cat), { interrupt: true }); return; }
+    if (looksUp(li) && looks.has(li.run.join(' '))) { J.log(`already looking: ${li.run.slice(1).join(' ')}`); return; }
     if (li.also) J.skynet.ask(li.also);                // ("bring everything to the front": the windows of the screen, beside the apps)
     if (li.page && J.ownPage) J.ownPage(li.page);      // the page it writes is shown at once, with its line
+    const wanted = looksUp(li) ? look(li.run.join(' '), text) : () => 'now';
     L.runPy(li.run, (err, out) => {
+      const when = wanted();
+      if (!when) { if (li.page && J.disownPage) J.disownPage(li.page); J.log(`local action: ${li.run.slice(1).join(' ')}: back after they stopped it, not said`); return; }
       if (err && li.page && J.disownPage) J.disownPage(li.page);
       if (err) { J.log(`local action failed (${li.run.slice(1).join(' ')}): ${out || err.message}; handing to the harness`); J.sendRequest(text); return; }
       J.log(`local action: ${li.run.slice(1).join(' ')} -> ${out}`);
-      const line = li.speakOut ? L.spokenOutput(out, li.lines) : '';
+      did = { text: String(text), out: li.cat === 'remind' ? String(out || '').replace(/[\s\[\]"]+/g, ' ').trim().slice(0, 80) : '', at: Date.now() };
+      // (with its time, as it was understood: "twenty" for "thirty" is noticed now and not when the bread is black)
+      const due = li.cat === 'remind' && /^--(in|at) (\d+)(.*)$/.exec(li.run.slice(-2).join(' '));
+      const line = li.speakOut ? L.spokenOutput(out, li.lines) : !due ? '' : due[1] === 'at' ? `I'll remind you at ${due[2]}${due[3]}.`
+        : `I'll remind you in ${due[2]} ${{ s: 'second', m: 'minute', h: 'hour' }[due[3]] || 'minute'}${due[2] === '1' ? '' : 's'}.`;
       if (li.shortcut) J.log(`instant command: ${li.shortcut}`);
-      J.say(line || L.ack(li.cat, text), { interrupt: true });
+      J.say(line || L.ack(li.cat, text), { interrupt: when !== 'after' });
     });
   }
   J.runLocal = runLocal;

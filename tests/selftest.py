@@ -328,7 +328,7 @@ let t=1e12, said=[]; const h=new H.Healer({file:f,log:()=>{},say:(x)=>{said.push
 h.incident('voice','x','restarted it'); t+=1000; h.incident('voice','x','restarted it'); t+=1000; h.incident('voice','x','restarted it'); t+=1000; h.incident('voice','x','restarted it');
 h.incident('mic','changed','switched',{tell:'Switched to the headset.'});
 out.heal=[said.length, said[0]||'', said[1]||'', fs.readFileSync(f,'utf8').trim().split('\n').length];
-out.learn=[L.learnWords('I said Galaxus, not galaxies','check my galaxies basket'),L.learnWords('I said the weather','what is the weather'),L.learnWords('No, I meant Benfica','when do been fica play')];
+out.learn=[L.learnWords('I said Galaxus, not galaxies','check my galaxies basket'),L.learnWords('I said the weather','what is the weather'),L.learnWords('No, I meant Benfica','when do been fica play'),L.learnWords('No, I said everything','read me every kite'),L.learnWords("it's called galaxus",'check my galaxies basket')];
 out.spoken=L.spokenOutput('Nvidia is at 140 dollars, up 2%.\nDisplay page written: quotes.html');
 console.log(JSON.stringify(out));"""
 r = subprocess.run(["node", "-e", js2], capture_output=True, text=True, cwd=ROOT, encoding="utf-8")
@@ -346,6 +346,7 @@ try:
     check("learn: corrected word", o["learn"][0]["words"] == ["Galaxus"] and o["learn"][0]["pairs"] == [["galaxies", "Galaxus"]], str(o["learn"][0]))
     check("learn: nothing from ordinary words", o["learn"][1]["words"] == [], str(o["learn"][1]))
     check("learn: Benfica", o["learn"][2]["words"] == ["Benfica"], str(o["learn"][2]))
+    check("learn: an ordinary word of a correction is no name, unless they say that it is called that", o["learn"][3]["words"] == [] and o["learn"][4]["words"] == ["Galaxus"], str(o["learn"][3:]))
     check("tool output spoken", o["spoken"] == "Nvidia is at 140 dollars, up 2%.", o["spoken"])
 except Exception as e:
     check("node checks 2 ran", False, (r.stderr or str(e))[-300:])

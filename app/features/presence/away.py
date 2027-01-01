@@ -146,7 +146,8 @@ def things(n, days, events=None):
     for name, kind in (("reminders.json", "reminder"), ("deadlines.json", "deadline")):
         for r in rj(P.data(name)):
             # (the calendar's own entries are handed to the deadlines too: a journey there is still the journey)
-            if isinstance(r, dict) and isinstance(r.get("due"), (int, float)) and r.get("text") and not JOURNEY.search(str(r["text"])):
+            # (nor one they took off: the calendar itself gives that entry)
+            if isinstance(r, dict) and not r.get("off") and isinstance(r.get("due"), (int, float)) and r.get("text") and not JOURNEY.search(str(r["text"])):
                 out.append((dt.datetime.fromtimestamp(r["due"]), False, one(r["text"]), kind))
     for a in rj(P.data("tracking", "admin.json")):
         if isinstance(a, dict) and a.get("due") and a.get("what") and not a.get("auto") and a.get("status", "open") == "open":

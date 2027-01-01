@@ -147,7 +147,7 @@ setTimeout(() => { const t = fs.readFileSync(J.P.LOG, 'utf8').trim().split('\n')
     items[0]["nights"] = ["2026-11-20", "2026-11-21"]
     json.dump(items, open(f, "w", encoding="utf-8"))
     c = py(home, oi, "seen", "guard-chained-bash", "", "--evidence", "again")
-    check("the third night it must not wait any longer", c.get("nights") == 3 and c.get("due") is True and "Settle it tonight" in c.get("say", ""), str(c))
+    check("the third night it must not wait any longer", c.get("nights") == 3 and c.get("due") is True and "settle it tonight" in c.get("for_you", ""), str(c))
     d = py(home, oi, "seen", "idle-after-5", "he asked for idle after five minutes", "--needs", "him")
     due = py(home, oi, "due")
     check("what waits for his decision is due at once", d.get("due") is True and {x["key"] for x in due.get("due", [])} == {"guard-chained-bash", "idle-after-5"}, str(due))

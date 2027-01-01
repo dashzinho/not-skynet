@@ -25,6 +25,12 @@ def read_event():
     return d if isinstance(d, dict) else None
 
 
+def tool_name(tool):
+    """A connector's tool by the words of its name, whoever wrote it: sendMessage, SendMessage and send-message are send_message."""
+    n = re.sub(r"([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])", lambda m: f"{m[1] or m[3]}_{m[2] or m[4]}", str(tool or "").split("__")[-1])
+    return re.sub(r"[^a-z0-9]+", "_", n.lower()).strip("_")
+
+
 def heredocs(c):
     """[(first line index, last line index, tag)] of each heredoc in the command, and its lines. A body runs from the
     line after the one that opens it to the line that starts with its tag."""
@@ -93,6 +99,49 @@ def short_name(text, folders):
         if n and re.search(rf"(?i)(?<![\w-])(?:{re.escape(n[:6])}|{re.escape(n[:2])}[0-9a-f]{{4}})\\?~\d+(?:\.\w{{1,3}})?(?![\w.~-])", text):
             return True
     return False
+
+
+_QUOTED = r"\"(?:\\[\s\S]|[^\"\\])*\"|'[^']*'"
+# a program that only keeps or looks for the text it is given, and Python's -c (what is echoed may be run from where it
+# lands); and what on the same line could run that text after all
+_TEXT = re.compile(r"(?i)\s*(?:(?:rtk|proxy|then|do|else|if|!)\s+)*(?:git(?:\s+-C\s+\S+)?\s+(?:commit|tag|log|grep|notes)|[ef]?grep|rg|findstr|Select-String|(python[\d.]*|py)(?:\.exe)?)\s")
+_RUNS = re.compile(r"(?i)(?<![\w.-])(?:(?:ba|da|z|k)?sh|powershell|pwsh|cmd|wsl|ssh|eval|source|xargs|parallel|tee|trap|alias|iex|Invoke-Expression)(?:\.exe)?\b|(?:^|[;&|\n])\s*\.\s|"
+                   r">\s*(?![>&]|/dev/null)\S")
+
+
+def _only_text(line):
+    """-> a test for where a quoted piece of this line begins, and the piece: is it text, and no command anywhere?"""
+    seen = re.sub(_QUOTED, lambda m: m[0] if re.search(r"(?i)^\S+$|sh(?:\.exe)?.$", m[0]) else "_" * len(m[0]), line.replace("\\\n", "  "))
+    runs = bool(_RUNS.search(seen))
+
+    def test(at, piece):
+        m = None if runs else _TEXT.match(re.split(r"[;&|\n(){}`]", seen[:at])[-1])
+        if not m:
+            return False
+        return not m[1] or bool(re.search(r"\s-c\s+$", seen[:at])) and not re.search(r"(?i)system|popen|subprocess|exec|spawn|open|write", piece)
+    return test
+
+
+def run_by_a_shell(c):
+    """The parts of a command that a shell reads: the line itself, and the scripts it writes or hands to one. Not a note written with a
+    heredoc, nor a text in quotes that is only kept or looked for (a commit message, a search)."""
+    lines, found = heredocs(c)
+    out, rest, at = [], [], 0
+    for first, last, _tag, _col in found:
+        rest += lines[at:first + 1]
+        body = "\n".join(lines[first + 1:last])
+        if re.search(r"(?i)(?<![\w-])(?:ba|da|z)?sh\b", lines[first]) or re.match(r"#!.*sh\b", body):
+            out.append(body)
+        at = last
+    text = "\n".join(rest + lines[at:])
+    is_text = _only_text(text)
+
+    def piece(m):
+        if not m[2] or re.search(r"`|\$\(", m[2]) and m[2][0] == '"':
+            return m[0]
+        return (m[1] or "") + "''" if re.search(r"\s", m[2]) and is_text(m.start(2), m[2]) else m[0] if m[1] or "\n" not in m[2] else " "
+    text = re.sub(r"\\['\"]|(\s-\w*c\s+|\beval\s+)?(" + _QUOTED + ")", piece, text)
+    return [text, *out]
 
 
 def scrub(c):

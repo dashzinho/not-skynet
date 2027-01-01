@@ -19,7 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const out = {};
   const hs = {}, said = [], sent = [], logs = [];
-  const J = { L: { ...N, isQuiet: () => false }, P, settings: {}, s: { earState: 'standby', lastSubmit: 0 }, log: (m) => logs.push(m), on: (e, f) => { (hs[e] = hs[e] || []).push(f); },
+  const J = { L: { ...N, isQuiet: () => false, wantsAll: () => false }, P, settings: {}, s: { earState: 'standby', lastSubmit: 0 }, log: (m) => logs.push(m), on: (e, f) => { (hs[e] = hs[e] || []).push(f); },
     say: (t) => { said.push(t); return true; }, isSpeaking: () => false, isMuted: () => false, sessionUp: () => true, sessionReady: () => true, offer: () => {}, sendRequest: (t, o) => sent.push([t, o]),
     present: () => true };
   const emit = (e, a) => (hs[e] || []).forEach((f) => f(a));

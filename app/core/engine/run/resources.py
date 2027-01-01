@@ -14,7 +14,8 @@ card's FREE MEMORY, not how busy it is (busy only lowers his priority, so a game
   2 short       under 0.8 GB free: the natural voice goes too; its Kokoro twin speaks
   3 full        under 0.4 GB free: the ears leave the card as well
 With a game in front he lets go sooner, at 3 / 1.5 / 0.8 GB free: a game that runs out of the card's
-memory stutters well before the card reads full, and its frames come before his voice.
+memory stutters well before the card reads full, and its frames come before his voice. A game that leaves most of the
+card idle (a manager game, a card game) has frames to spare: there the ordinary limits hold, and he keeps his voice.
 A level goes up after 20 seconds (a median: a spike is ignored) and comes down one step after 60 calm seconds, only
 when the memory that step reloads is free with room to spare, so letting a model go never makes it come straight back.
 Processor: "cpu_heavy" (heavy background work waits). Memory (RAM): "ram_short" (no extra model is loaded, idle ones
@@ -37,6 +38,7 @@ DOWN = {1: 4.0, 2: 3.2, 3: 2.0}
 # the same with a game in front: the game keeps more of the card to itself
 UP_GAME = {1: 3.0, 2: 1.5, 3: 0.8}
 DOWN_GAME = {1: 4.5, 2: 4.0, 3: 2.5}
+HEAVY, LIGHT = 80, 60  # % busy (median): from here a game needs the card, below that it does not; between, as it was
 WINDOW = 10            # readings (every 2 s: 20 s)
 CALM = 60              # seconds of calm before stepping down
 CPU_BUSY = 85          # % (median): heavy background work waits
@@ -149,11 +151,17 @@ class Governor:
     def __init__(self, now=time.monotonic):
         self.now, self.level, self.busy, self.free = now, 0, [], []
         self.calm_since, self.reason = None, "normal"
+        self.heavy = True                               # the game in front needs the card (until it is seen that it does not)
 
     def feed(self, busy, free, own_busy=False, game=False):
-        up, down = (UP_GAME, DOWN_GAME) if game else (UP, DOWN)
         if not own_busy:
             self.busy = (self.busy + [busy])[-WINDOW:]
+        if not game:
+            self.heavy = True
+        elif len(self.busy) >= 3:
+            m = statistics.median(self.busy)
+            self.heavy = m >= HEAVY or (self.heavy and m >= LIGHT)
+        up, down = (UP_GAME, DOWN_GAME) if game and self.heavy else (UP, DOWN)
         self.free = (self.free + [free])[-WINDOW:]
         if len(self.free) < 3:
             return self.level

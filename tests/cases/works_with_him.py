@@ -13,8 +13,8 @@ fs.mkdirSync(path.join(home, 'brain', 'tracking'), { recursive: true });
 require(path.join(root, 'app/core/mind/prompt.js'))(J);
 const none = J.composePrompt('x');
 fs.writeFileSync(path.join(home, 'brain', 'tracking', 'goals.json'), JSON.stringify([{ id: 'g1', title: 'Save 200 a month', status: 'open', target: '200 CHF', why: 'a boat', next: 'cancel the unused magazine' }, { id: 'g2', title: 'Old one', status: 'done' }]));
-const some = J.composePrompt('x');
-console.log(JSON.stringify({ persona: none.includes('YOUR CHARACTER') && none.includes('Dry, quick and understated'), ask: none.includes('None are set yet'), goal: some.includes('1. Save 200 a month (target: 200 CHF)') && some.includes('cancel the unused magazine'), done: some.includes('Old one') }));"""
+const some = J.composePrompt('x'); J.P.profile = () => ({ city: 'Bergen' }); const lives = /WHERE THEY LIVE\nBergen\./.test(J.composePrompt('x')) && !none.includes('WHERE THEY LIVE');
+console.log(JSON.stringify({ lives, persona: none.includes('YOUR CHARACTER') && none.includes('Dry, quick and understated'), ask: none.includes('None are set yet'), goal: some.includes('1. Save 200 a month (target: 200 CHF)') && some.includes('cancel the unused magazine'), done: some.includes('Old one') }));"""
 
 
 def py(env, *args):
@@ -88,6 +88,7 @@ def run(check):
         check("the prompt is composed", False, (r.stderr or r.stdout)[-400:]); return
     check("his character is in every session (the product's own until the instance has one), and with no goals he is told to ask for them",
           o["persona"] and o["ask"], str(o))
+    check("he knows the city of the settings, and says nothing of one that is not set", o["lives"] is True)
     check("their open goals are in his head with target and next step; finished ones are not", o["goal"] and not o["done"], str(o))
     per = open(os.path.join(ROOT, "starter", "brain", "persona.md"), encoding="utf-8").read()
     check("the character is his own: understated, never gushing, humour a pinch and never at bad news, no lines from films, and it lives inside the length allowed",

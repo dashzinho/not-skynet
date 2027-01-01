@@ -80,7 +80,7 @@ def run(check):
         return Model(kind)
     e = {"threading": threading, "np": __import__("numpy"), "time": time, "HEAR_SERVER": None, "models": {"cpu": None, "gpu": Model("gpu")}, "on_gpu": True, "whisper": None, "moving": threading.RLock(),
          "BACK": threading.Event(), "BACK_MOST": 5, "_load": load, "emit": lambda *a, **k: said.append(a), "GPU_MODEL": "g", "WHISPER_MODEL": "c", "IDLE": False, "CFG": {"gpu": 1}, "gpu_busy": lambda: 0,
-         "LANGS": ("en",), "LAST": {}, "expect": lambda: None, "hotwords": lambda: None, "clean": lambda t: t}
+         "LANGS": ("en",), "LAST": {}, "SURE": threading.local(), "expect": lambda: None, "hotwords": lambda: None, "clean": lambda t: t}
     e["BACK"].set(); e["whisper"] = e["models"]["gpu"]
     for name in ("use", "_use", "memory_wanted", "set_idle", "_transcribe"):
         exec(pick(name), e)
@@ -99,9 +99,9 @@ def run(check):
     check("at rest the hearing leaves the card to an open game however much is free, and without a game stays", kept and left, str((kept, left)))
     check("...called again, his request waits for the good model, which is loaded once; a quick check does not wait", (quick, asked, loads) == ("cpu", "gpu", ["cpu", "gpu"]), str((quick, asked, loads)))
     o, err = node(FLAGS)
-    no, gone = [False, False, 0, True], [False, True, 0, True]
-    check("his screen is told what is loaded: let go, on its way and how far (by how long it took last time), not for ever when that fails; a voice that is off for good is not asleep; idle is, with his models still there; and he is ready unless his hearing is away or on its way back",
-          o == [no, gone, no, gone, [True, False, .5, True], [True, False, .92, True], no, no, [False, True, 0, False], [True, False, .5, False], gone, no], err or str(o))
+    no, gone = [False, False, 0, True], [False, True, 0, False]
+    check("his screen is told what is loaded: let go, on its way and how far (by how long it took last time), not for ever when that fails; a voice that is off for good is not asleep; idle is, with his models still there; and he is ready only with all of him there, his voice included",
+          o == [no, gone, no, [False, True, 0, True], [True, False, .5, False], [True, False, .92, False], no, no, [False, True, 0, False], [True, False, .5, False], [False, True, 0, True], no], err or str(o))
     web = lambda n: open(os.path.join(ROOT, "app", "features", "screen", "os", "web", n), encoding="utf-8").read()
     check("...and shows it without a word, in a picture that never stands still",
           "Waking up" not in web("assistant.js") and "Getting ready" not in web("assistant.js") and "light.loaded(d.ready" in web("assistant.js") and "unseen" not in web("light.js") and "resting = (now) => !S.wakes" in web("light.js"), "")

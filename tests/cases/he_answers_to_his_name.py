@@ -43,7 +43,7 @@ def run(check):
         return at, n[0], r and len(r[0]) // L.BLOCK
 
     at, n, r = play("q" * 300)
-    check("his name and nothing more: he answers once, after a second and a half, and then has the full eight seconds for the request", len(at) == 1 and 19 <= at[0] <= 22 and 118 <= n <= 125 and r is None, str((at, n, r)))
+    check("his name and nothing more: he answers once, within a second, and then has the full eight seconds for the request", len(at) == 1 and 8 <= at[0] <= 11 and 105 <= n <= 114 and r is None, str((at, n, r)))
     at, n, r = play("qqq" + "s" * 12)
     check("a request that follows the name is not talked over", at == [] and r, str((at, n, r)))
     at, n, r = play("q" * 300, called=False)
@@ -56,6 +56,28 @@ def run(check):
     check("...and what they say after it is", len(at) == 1 and r, str((at, n, r)))
     check("a faint voice is lost as it comes, and heard when the name set the measure", play("qqq" + "f" * 12, called=False)[2] is None and play("qqq" + "f" * 12, called=False, by=L.boost(0.13))[2], "")
     check("...a voice that is loud enough is left as it is, and nothing is made more than six times louder", (L.boost(1.0), L.boost(0.8), L.boost(0.01), L.boost(None)) == (1.0, 1.0, 6.0, 1.0), "")
+    # "Any other mail, Nova?": the wake word is handed what the open conversation held
+    keep = L.transcribe, L.not_theirs, L.wakename.current, L.emit, L.get_chunk, L.time
+    try:
+        def ends(words, before="qqq" + "s" * 20 + "q" * 3, theirs=""):
+            clock, at = Clock(), []
+            def chunk():
+                clock.t += 0.0801
+                if clock.t > 1030: raise RuntimeError("never ended")
+                return quiet
+            L.get_chunk, L.time = chunk, clock
+            L.transcribe, L.not_theirs, L.wakename.current, L.emit = (lambda s, **k: words), (lambda s, *a, **k: (theirs, 0.9, False)), (lambda: "Nova"), (lambda e, **d: at.append(e))
+            r = L.record(Vad(), 8.0, called=True, held=[{"q": quiet, "s": loud}[c] for c in before])
+            return r and r[1], at.count("called"), bool(L.LAST["held"])
+        good = [ends(t) for t in ("Any other mail, Nova?", "Who is it from, Nova?", "Dim the lamp, Nova.")]
+        check("a request with his name at its end is the request, whichever ear woke", [g[1:] for g in good] == [(0, True)] * 3 and good[0][0] == "Any other mail, Nova?", str(good))
+        none = [ends("The soup needs salt. Nova?"), ends("Nova?"), ends("Any other mail, Nova?", theirs="voice"), ends("any other mail, Nova?", before="s" * 26),
+                *(ends("Did you lock the door? Nova?", before="qqq" + "s" * 12 + "q" * gap + "s" * 5 + "q" * 7) for gap in (6, 12, 20))]
+        check("...not what was only said before his name, another voice, or half a sentence: he answers to his name as ever", none == [(None, 1, False)] * 7, str(none))
+        check("...a short breath before his name is no such pause", ends("Any other mail? Nova?", before="qqq" + "s" * 12 + "qqq" + "s" * 5 + "q" * 7)[2])
+    finally:
+        L.transcribe, L.not_theirs, L.wakename.current, L.emit, L.get_chunk, L.time = keep
     ear, src = (open(os.path.join(ROOT, "app", "features", "ears", f), encoding="utf-8").read() for f in ("ear.js", "listener.py"))
+    check("...and a yes before his name is held to the rule of one said without it", '(trigger == "open" or LAST["held"]) and not wakename.addressed(text)[0]) and openconv.is_yes(text)' in src, "")
     check("he says nothing of the kind while a question waits for their yes", "m.e === 'called' && !(J.pendingAsk && J.pendingAsk())" in ear, "")
     check("each wake sets the measure, and a wake that heard nothing keeps all of its sound", "BOOST = boost(woke_by.get(" in src and "BOOST" in L.main.__code__.co_names and "BOOST" not in L.main.__code__.co_varnames and "chunks[-int(20 * RATE" in src, "")

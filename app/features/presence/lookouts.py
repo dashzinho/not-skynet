@@ -15,7 +15,9 @@ that ability.json under
     "nudges": [{"name": "what it is", "run": ["tool.py", "--nudge"], "every": 30, "hours": [8, 22], "repeatHours": 8}]
 Make the line say what needs them, not only that a date is near ("deadline Saturday at twelve, and you have made no
 transfers yet"), and print nothing when all is in order. What a check prints reaches them aloud when they are at the
-PC, and as a note on their phone when they are away or he is muted. Looking and telling needs no yes."""
+PC, and as a note on their phone when they are away or he is muted. Looking and telling needs no yes.
+Before you call it done, run it on the very case that made them ask: it has to catch that one. What you built in that
+they did not ask for (another kind of thing, a limit you chose) is said aloud with the result."""
 import datetime as dt, html, json, os, sys, time
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -54,7 +56,7 @@ def main():
     watches = [w for w in read(P.data("watches.json"), []) if isinstance(w, dict)]
     now = time.time()
     rem = [r for r in read(P.data("reminders.json"), []) if isinstance(r, dict) and r.get("due", 0) > now]
-    dead = [d for d in read(P.data("deadlines.json"), []) if isinstance(d, dict) and d.get("due", 0) > now]
+    dead = [d for d in read(P.data("deadlines.json"), []) if isinstance(d, dict) and d.get("due", 0) > now and not d.get("off")]      # (off: they took its warning away)
     paper = []
     try:                                      # what has to be paid, renewed or replaced (mind/admin.py)
         sys.path.insert(0, P.MIND)
@@ -69,10 +71,11 @@ def main():
     if not n and not rem and not dead and not paper:
         print("Nothing yet. Tell me what to keep an eye on and I will.")
     else:
-        print(f"I keep an eye on {n} thing{'s' if n != 1 else ''} for you: " + ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "") + ".")
+        if n:
+            print(f"I keep an eye on {n} thing{'s' if n != 1 else ''} for you: " + ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "") + ".")
         if rem or dead or paper:
             k = len(rem) + len(dead)
-            print("And " + " and ".join(x for x in (f"{k} reminder{'s' if k != 1 else ''} or deadline{'s' if k != 1 else ''} ahead" if k else "", f"the days of {len(paper)} bill{'s' if len(paper) != 1 else ''} and renewal{'s' if len(paper) != 1 else ''}" if paper else "") if x) + ".")
+            print(("And " if n else "Nothing I check by myself, but there's ") + " and ".join(x for x in (f"{k} reminder{'s' if k != 1 else ''} or deadline{'s' if k != 1 else ''} ahead" if k else "", f"the days of {len(paper)} bill{'s' if len(paper) != 1 else ''} and renewal{'s' if len(paper) != 1 else ''}" if paper else "") if x) + ".")
     E = lambda s: html.escape(str(s))
     rows = [("Checked by itself", c[0], c[1]) for c in checks]
     for e in sched:

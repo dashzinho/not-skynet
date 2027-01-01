@@ -12,13 +12,15 @@ import asking
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 JS = r"""
-const H = require('./app/core/mind/helpermodel.js'), C = require('./app/core/engine/plugs/catalogue'), out = {};
+const { permits, refuses } = require('./app/features/ears/ear.js'), H = require('./app/core/mind/helpermodel.js'), C = require('./app/core/engine/plugs/catalogue'), out = {};
 out.nvidia = [H.remote('nvidia:meta/llama-3.1-8b-instruct'), H.resolve('nvidia:meta/llama-3.1-8b-instruct'), C.kinds('chat').includes('nvidia'), C.kinds('hear').includes('nvidia')];
+const his = 'Shall I take the lunch off?';
+out.voice = [permits('Yes.', ''), permits('That one can go.', his), permits('That one can go.', 'The soup is ready.'), refuses('Okay, keep it.'), refuses('Yes, go on.')];
 console.log(JSON.stringify(out));
 """
 
 # every way a yes is put (engine/guard/judge.js), and what only has such a word in it
-YES = ['Yes.', 'yeah go ahead', 'Okay, send it.', 'uh, yes please', 'Alright.', 'All right then', 'Fine.', 'Sounds good.', 'Of course.', 'Go on.', 'Go.', 'Proceed', 'That works.', 'Works for me', 'Definitely.', 'Exactly.', 'Mhm.', 'Uh huh.', 'Do that.', 'Just do it', 'Sure thing',
+YES = ['Yes.', 'Yes, go on.', 'Sure, go on then.', 'yeah go ahead', 'Okay, send it.', 'uh, yes please', 'Alright.', 'All right then', 'Fine.', 'Sounds good.', 'Of course.', 'Go on.', 'Go.', 'Proceed', 'That works.', 'Works for me', 'Definitely.', 'Exactly.', 'Mhm.', 'Uh huh.', 'Do that.', 'Just do it', 'Sure thing',
        "That's fine.", 'It is okay', 'I do.', 'Go for it', 'Run it.', 'Delete it.', 'You can.', 'You have my permission', 'I approve', 'Feel free.', 'Assistant, alright.', 'Assistant fine', 'Uh, fine.', 'Claro.', 'Oui.', 'S\u00ed.', 'Genau', 'yes yes yes go ahead and do it now']
 OTHER = ['Go to the next song.', 'Pause the music.', 'The fine print is long.', 'I do the dishes on Sunday.', 'Simple enough for me.', 'What time is it?', 'Change the second line first.']
 
@@ -67,6 +69,7 @@ def run(check):
     src = open(os.path.join(ROOT, "app", "features", "ears", "ear.js"), encoding="utf-8").read()
     a, b = src.find("J.asking.hear(m.text"), src.find("J.submit(m.text")
     check("it is decided before the words are heard by anything else or sent on", 0 < a < b and a < src.find("J.emit('heard', m.text"), str([a, b]))
+    check("a doubtful voice gives no yes, nor any answer to his own offer to delete; what it takes back is signed", o["voice"] == [True, True, False, True, False], str(o["voice"]))
     n = o["nvidia"]
     check("NVIDIA's service can fill a helper: its address, a bearer key, chat only",
           n[0] is True and n[1].get("base") == "https://integrate.api.nvidia.com/v1" and n[1].get("model") == "meta/llama-3.1-8b-instruct" and n[2] is True and n[3] is False, str(n))

@@ -167,7 +167,7 @@ const NOT_AN_APP = /\b(?:desk|decisions|current|currently|latest|newest|skills?|
 // "Are you awake?", "can you hear me?", a bare "hey Assistant": he checks that Assistant is there. Two in a hundred of his
 // requests (22 to 24 Nov 2026), each a model round trip of one to four seconds for one line. Not "speak again" or
 // "say something": that is him comparing voices, and wants a sentence worth hearing (the mind's).
-const PRESENCE = /^(?:are you (?:fully |still |even )?(?:awake|there|here|listening|alive|up|with me|ready)(?: already| yet)?|awake|(?:can you )?do (?:stuff|things) (?:already|yet)|can i use you(?: already| yet)?|wake up|(?:can|do) you hear me(?: okay| ok| well)?|hear me(?: okay| ok| well)?|you there|hello(?: there)?|(?:(?:hey|hi|hello)[, ]+)?assistant)$/;
+const PRESENCE = /^(?:are you (?:fully |still |even )?(?:awake|there|here|listening|alive|up|with me|ready)(?: already| yet)?|awake|(?:can you )?do (?:stuff|things) (?:already|yet)|can i use you(?: already| yet)?|wake up|(?:can|do) you hear me(?: okay| ok| well)?|hear me(?: okay| ok| well)?|you there|(?:we'll )?see you there|hello(?: there)?|(?:(?:hey|hi|hello)[, ]+)?assistant)$/;
 const HEARING = /hear me/;
 const presenceOf = (t) => { if (!PRESENCE.test(t)) t = t.replace(/[, ]+assistant$/, '').replace(/ now$/, ''); return PRESENCE.test(t) ? (HEARING.test(t) ? 'hearing' : 'here') : ''; };
 // "Restart", "go ahead and restart yourself": Assistant himself. Never an app that is named ("restart Discord"), never
@@ -401,7 +401,7 @@ function dockIntent(t, PC) {
 // Beyond clicks (1 Dec 2026), the phrases that need no model:
 //   watches (features/presence/watch.py): "tell me when the download finishes", "what are you watching?", "stop watching the build"
 //   workspaces (app/features/abilities/pc/workspace.py): "save this as my trading workspace", "set me up for trading", "my workspaces"
-//   his day (features/presence/dayreport.py): "what did you do today?", "anything waiting on me?"
+//   his day (features/presence/dayreport.py): "what did you do today?" ("anything waiting on me?" is his mind's: mail and people are in that too)
 //   files (app/features/abilities/pc/files.py): "what did I just download?"
 // Every other "tell me when ...", "find the file ..." is the mind's, which has the same tools.
 let wsNames = null, wsAt = 0;
@@ -437,10 +437,10 @@ function beyondIntent(t) {
     if ((m = /^(?:(?:can you |please |assistant )?(?:set me up for|get me set up for|get me ready for|i(?:'m| am) (?:going to|gonna) (?:do some |start )?|time for|let'?s do some|let'?s) ?(?:my |the |some )?([a-z0-9 ]{2,30}?)|([a-z0-9 ]{2,30}?) (?:mode|time))(?: please| now)?$/.exec(t))
       && workspaces().includes((m[1] || m[2] || '').trim())) return { run: [WS, 'open', (m[1] || m[2]).trim()], cat: 'done', speakOut: true, lines: 2 };
   }
-  if ((m = /^(?:(?:so |and |assistant )?(?:what (?:did|have) you (?:do|done|been doing|been up to|got done)(?: for me)?|what have you been up to|what did i miss|(?:show me |how was )?(?:your|my) day(?: so far)?|what(?:'s| is) waiting (?:on|for) me|is (?:there )?anything waiting (?:on|for) me|anything waiting (?:on|for) me|do you need anything from me))( today| so far| yesterday| while i was (?:away|out|gone|asleep|sleeping))?$/.exec(t)))
+  if ((m = /^(?:(?:so |and |assistant )?(?:what (?:did|have) you (?:do|done|been doing|been up to|got done)(?: for me)?|what have you been up to|what did i miss|(?:show me |how was )?(?:your|my) day(?: so far)?))( today| so far| yesterday| while i was (?:away|out|gone|asleep|sleeping))?$/.exec(t)))
     // ("what did you do?" on its own is about what he just did: it needs "today", "for me", "while I was out")
     if (!/^(?:so |and |assistant )?what (?:did|have) you (?:do|done)$/.test(t))
-    return { run: [path.join(P.PRESENCE, 'dayreport.py'), /yesterday/.test(m[1] || '') ? 'yesterday' : 'today'], cat: 'done', speakOut: true, lines: 2, page: 'my-day.html' };
+    return { run: [path.join(P.PRESENCE, 'dayreport.py'), /yesterday/.test(m[1] || '') ? 'yesterday' : 'today', '--or-mind'], cat: 'done', speakOut: true, lines: 2, page: 'my-day.html' };
   if (/^(?:what (?:are|do) you (?:keeping an eye on|keep an eye on|looking out for|look out for|tracking|track|monitoring|monitor|checking|check)(?: for me)?(?: by yourself| on your own| in the background)?|what(?:'s| is) on your (?:watch ?list|radar)|(?:show me |list )?(?:your|my) lookouts)$/.test(t))
     return { run: [path.join(P.PRESENCE, 'lookouts.py')], cat: 'done', speakOut: true, lines: 2, page: 'lookouts.html' };
   // his own plan for them (mind/agenda.py): "what's your plan?", "what are you planning?"
@@ -482,9 +482,6 @@ function beyondIntent(t) {
     if (/^(?:how(?:'s| is) the mission(?: going| doing| coming along)?|(?:what(?:'s| is) the )?mission status|(?:show|open)(?: me)? the missions?|where are we (?:on|with) the mission|what missions (?:are (?:open|running)|do you have))$/.test(t))
       return { run: [MI, 'show'], cat: 'done', speakOut: true, page: 'mission.html' };
     if (/^(?:stop|cancel|abort|call off|drop) the mission(?: please)?$/.test(t)) return { run: [MI, 'stop', 'last', 'they called it off'], cat: 'done', speakOut: true }; }
-  // what is left hanging between them (mind/threads.py)
-  if (/^(?:what(?:'s| is) (?:still open(?: between us)?|open between us)|what (?:did|have) i (?:forget|forgotten|miss|missed)|what are (?:we|you) (?:still )?waiting (?:on|for)|what do i owe you|what (?:did i say i would|was i going to) do|(?:show me |list )?(?:the |our )?open (?:threads|items|points|questions)|what did you ask me)$/.test(t))
-    return { run: [path.join(P.MIND, 'threads.py'), 'list'], cat: 'done', speakOut: true, page: 'open-threads.html' };
   const FILES = A.tool('files.py');
   if (FILES && /^(?:what did i (?:just |last )?download|what(?:'s| is| was) (?:my|the) (?:last|latest|newest) download|(?:show|list)(?: me)? (?:my |the )?(?:latest|recent|last|newest) downloads?)$/.test(t))
     return { run: [FILES, 'recent', '--in', 'downloads', '--limit', '5'], cat: 'done', speakOut: true };
@@ -612,6 +609,7 @@ function restAsked(said) {
   return got.pcmode || got.selfMute ? got : null;
 }
 function localIntent(said) {
+  const raw0 = String(said || '');
   const raw = P.asKnown(String(said || '')).replace(UH, '').replace(UH, '').replace(LEAD, '').replace(UH, ''), t = norm(raw);
   if (!t) return /^\W*(?:(?:hey|ok|okay|hi|hello)\W+)?assistant\W*$/i.test(String(raw)) ? { presence: 'here' } : null;
   { const r = restAsked(said) || restAsked(raw); if (r) return r; }
@@ -654,6 +652,11 @@ function localIntent(said) {
     if (m[1]) { const n = /half/.test(m[1]) ? 0.5 : num(m[1]) || 1; mins = /^h/.test(m[2]) ? n * 60 : n; }
     return { quiet: true, minutes: mins, cat: 'quietOn' };
   }
+  // ("be quiet for a while, I need to focus" muted him until they said the one word that lifts it: for a while is an hour)
+  if ((m = /^(?:(?:please |just |can you |could you )*(?:be|keep|stay|go) quiet(?: please)?|(?:please )?(?:don'?t|do not) (?:disturb|interrupt|bother) me|(?:quiet|silence)(?: please)?|(?:give me|i need) (?:some |a bit of )?(?:quiet|peace(?: and quiet)?)),?(?: for (?:a while|a bit|now|the next (?=\S)|(?=\S))(?:(\d+|an?|half an|ten|fifteen|twenty|thirty|forty|sixty|two|three) (minute|min|hour|hr)s?)?)(?: please)?(?:[,.]? (?:i|because|while|so) .{1,60})?$/.exec(t))) {
+    const n = !m[1] ? 60 : /half/.test(m[1]) ? 0.5 : num(m[1]) || 1;
+    return { quiet: true, minutes: m[2] && /^h/.test(m[2]) ? n * 60 : n, cat: 'quietOn' };
+  }
   if (/^(?:turn off |disable |end |stop |leave |exit |switch off )(?:quiet|focus|do not disturb|don'?t disturb) mode$|^(?:quiet|focus|do not disturb) mode off$/.test(t)) return { quiet: false, cat: 'quietOff' };
   // one app's volume: "spotify louder", "turn chrome down", "spotify volume 40", "mute discord"
   const APPV = { spotify: 'spotify', music: 'spotify', chrome: 'chrome', browser: 'chrome', edge: 'msedge', discord: 'discord', steam: 'steam', teams: 'teams', zoom: 'zoom', vlc: 'vlc', stremio: 'stremio', game: '' };
@@ -677,7 +680,14 @@ function localIntent(said) {
   // asks him to speak again means the same (that week it went to the mind, whose answer nobody heard); when he is
   // not, it is the mind's as ever. Done in mind/local-actions.js, and only for words that were said.
   if (/^(?:unmute yourself|unmute your(?: own)? voice|(?:turn|switch) your(?: own)? voice(?: back)? on)(?: please| now| again)*$/.test(t)
-      || (selfMuted() && /^(?:unmute|(?:i (?:want|need) you to|i(?: would|'d|d) like you to|you can|you may) (?:talk|speak)(?: again| to me| out loud)*)(?: please| now| again)*$/.test(t))) return { selfMute: false };
+      || (selfMuted() && /^(?:unmute|(?:i (?:want|need) you to|i(?: would|'d|d) like you to|you can|you may) (?:talk|speak)(?: again| to me| out loud)*|(?:talk|speak)(?: again| to me| out loud)+|stop being quiet)(?: please| now| again)*$/.test(t))) return { selfMute: false };
+  // (called by name first, "you can" is gone from it: "talk again")
+  const later = /\b(?:when|once|after|until|till|as soon as|if|unless|not|don't|in (?:an?|\w+) (?:minutes?|hours?|while|bit))\b/i.test(raw0);      // ("once my call is over, you can talk")
+  const mayTalk = !later && /^(?:.{0,24}|.{0,60}[,.!;] ?(?:so |and |now )*)\byou (?:can|may) (?:talk|speak)(?: again| now)*\W*$/i.test(raw0);
+  if (selfMuted() && mayTalk) return { selfMute: false };
+  // (what he was quiet for is over: "the meeting is done", "I'm off the phone")
+  const isOver = !/\?\W*$/.test(raw0) && /^(?:(?:okay|ok|right|so|well),? )*(?:(?:my|the|our) (?:call|meeting|phone call|film|movie|class|lesson|interview)(?: is|'s|s| has)? (?:over|done|finished|ended)|(?:i am|i'm|im) (?:off|done with|out of) (?:my|the) (?:call|phone|meeting))(?: now)?$/.test(t);
+  if (isQuiet(true) && (mayTalk || isOver || /^(?:(?:you can |you may )?(?:talk|speak)(?: again| to me| out loud)+|stop being quiet)(?: please| now| again)*$/.test(t))) return { quiet: false, cat: 'quietOff' };
   // (15 Dec 2026: both went to the one mute key, which only switches: "unmute" with the sound on muted the PC)
   if ((m = /^(un)?mute(?: (?:the )?(?:sound|volume|pc|computer|it))?$/.exec(t))) return withPc({ cat: 'volume' }, 'volume', 'mute', m[1] ? 'off' : 'on');
   // media

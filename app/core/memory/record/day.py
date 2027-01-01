@@ -3,7 +3,7 @@
     PY memory/record/day.py [YYYY-MM-DD | today | yesterday]   (default: yesterday)
     PY memory/record/day.py DAY --json     {"turns", "last": when the last one was (epoch seconds), "pages": [...]}
 
-The pages are what the app hands the tidy (memory/record/index.js). 23 Dec 2026: the tidy used to run this command itself and
+"Assistant (news)": said while he brought them up to date. The pages are what the app hands the tidy (memory/record/index.js). 23 Dec 2026: the tidy used to run this command itself and
 cut its answer short ("head -c 3000" of 111,622 characters), so most of a day never reached the notes."""
 import datetime as dt, json, os, sys, time
 
@@ -25,7 +25,7 @@ def pages(said):
             text = " ".join(raw.short(t).split())
             if t.get("role") != "user" and longest and len(text) > longest:
                 text = text[:longest] + "..."
-            lines.append(f"{time.strftime('%H:%M', time.localtime(t.get('t', 0)))} {'He' if t.get('role') == 'user' else 'Assistant'}: {text}")
+            lines.append(f"{time.strftime('%H:%M', time.localtime(t.get('t', 0)))} {'He' if t.get('role') == 'user' else 'Assistant (news)' if t.get('news') else 'Assistant'}: {text}")
         if sum(map(len, lines)) <= DAY:
             break
     out, size = [], PAGE

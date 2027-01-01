@@ -15,10 +15,10 @@ const cp = require('child_process'); let proc = null;
 cp.spawn = () => { proc = new EventEmitter(); proc.stdout = new EventEmitter(); proc.stderr = new EventEmitter(); proc.stdin = { writable: true, write() {} }; return proc; };
 const EAR = require(path.join(root, 'app/features/ears/ear.js'));
 function world() {
-  const hs = {}, c = { cancels: 0, hushes: 0, logs: [] };
+  const hs = {}, c = { cancels: 0, hushes: 0, holds: 0, logs: [] };
   const J = { settings: { wake: true }, s: {}, P: { PY: 'python', EARS: '.' }, EAR_KEYS: {}, TUNING: {}, log: (m) => c.logs.push(m), send: () => {}, fx: () => {}, ttsWrite: () => {},
     on: (e, f) => { (hs[e] = hs[e] || []).push(f); }, emit: (e, a) => { (hs[e] || []).forEach((f) => f(a)); }, onMessage: () => {}, onConnect: () => {}, route: () => {},
-    healer: { incident: () => {}, note: () => {}, resting: () => 0 }, hush: () => { c.hushes++; }, cancelJob: () => { c.cancels++; J.emit('cancelled'); }, submit: () => {} };
+    healer: { incident: () => {}, note: () => {}, resting: () => 0 }, hush: () => { c.hushes++; }, cancelJob: () => { c.cancels++; J.emit('cancelled'); }, submit: () => {}, holdOn: () => { c.holds++; J.hush(); } };
   EAR(J); J.startEar();
   const mine = proc;
   c.J = J;
@@ -39,6 +39,9 @@ c = world(); c.stop('Stop.'); c.wait(1000); c.stop('Stop.'); out.hisSecondAtOnce
 c = world(); c.J.emit('cancelled'); c.wait(1000); c.stop('Stop.', true); out.afterWords = c.at();
 c = world(); c.J.emit('cancelled'); c.wait(6000); c.stop('Stop.', true); out.afterWordsLater = c.at();
 c = world(); c.stop('Wait.', true); out.hush = c.at();
+// a "wait" holds his work only when the listener knows the voice for theirs (theirs), and not when it is a late one
+const mine = (m) => { const w = world(); proc.stdout.emit('data', JSON.stringify({ e: 'stop', text: 'Hang on.', ...m }) + '\n'); return [w.holds, w.hushes, w.cancels]; };
+out.holds = [{ theirs: true }, {}, { theirs: true, late: true }].map(mine);
 console.log(JSON.stringify(out)); process.exit(0);
 """
 
@@ -58,5 +61,6 @@ def run(check):
     check("a late stop by itself still stops", o["alone"] == [1, 0] and o["elevenLater"] == [2, 0], str([o["alone"], o["elevenLater"]]))
     check("his own second stop is still a second stop", o["hisSecond"] == [2, 0] and o["hisSecondAtOnce"] == [2, 0], str([o["hisSecond"], o["hisSecondAtOnce"]]))
     check("'wait' said late hushes, as it does on time", o["hush"] == [0, 1], str(o["hush"]))
+    check("'hang on' in their voice holds the work; in a voice nobody knows, or late, it is for his voice only", o["holds"] == [[1, 1, 0], [0, 1, 0], [0, 1, 0]], str(o["holds"]))
     lis = open(os.path.join(ROOT, "app", "features", "ears", "listener.py"), encoding="utf-8").read()
     check("the listener marks the stop it reports late", 'emit("stop", text=late, late=True)' in lis, "")

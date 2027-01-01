@@ -1,6 +1,6 @@
 // The raw record (docs/ARCHITECTURE.md, contract 2): everything that happened, append-only, one file per day:
 //   brain/raw/YYYY-MM-DD.jsonl   {"id": "r-20261121-000123", "at": ISO time, "t": epoch seconds, "kind": "turn", ...}
-// kinds: turn (role, text), feedback, page, event, research. Nothing edits it except forget (memory/record/forget.py).
+// kinds: turn (role, text), feedback, page, event, research, unheard (text: what they cut off). Nothing edits it except forget (memory/record/forget.py).
 // It is the ground truth: everything else in the brain can be rebuilt from it.
 'use strict';
 const fs = require('fs');

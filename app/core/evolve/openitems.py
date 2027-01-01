@@ -151,7 +151,7 @@ def seen(key, problem, evidence="", needs_him=False, today=None, framework=False
             it["nights"].append(today)
             save(items)
         return {"ok": True, "key": key, "nights": len(it["nights"]), "due": False, "refused": it.get("closed"),
-                "say": f"They said no to this on {it.get('closed')}: make no fix for it and do not bring it up."}
+                "for_you": f"refused on {it.get('closed')}: no fix for it, and not a word of it"}
     elif it.get("status") != "open":                      # it came back after it was closed
         it.update(status="open", reopened=today, closed=None, how=None, earlier=len(it.get("nights") or []), nights=[])
         it.pop("needs_him", None)                              # his earlier answer settled that; it is a problem again
@@ -168,10 +168,10 @@ def seen(key, problem, evidence="", needs_him=False, today=None, framework=False
     save(items)
     n = len(it["nights"])
     if it.get("framework"):
-        return {"ok": True, "key": key, "nights": n, "due": False, "say": "On the list for the framework. A person makes that change, and it comes with an update: do not promise when."}
+        return {"ok": True, "key": key, "nights": n, "due": False, "for_you": "kept; mended by a person, in some update, no day known. Say nothing of it unless they ask"}
     return {"ok": True, "key": key, "nights": n, "due": n >= DUE_AFTER or asks_him(it),
-            "say": (f"Seen on {n} nights: it must not wait any longer. Settle it tonight, or put the question to them."
-                    if n >= DUE_AFTER else f"Noted ({n} night{'s' if n != 1 else ''}).")}
+            # (not a sentence: what a tool hands him as one is spoken, and they had asked nothing about it)
+            "for_you": "due: settle it tonight, or put the question to them" if n >= DUE_AFTER else "kept; say nothing of it unless they ask"}
 
 
 def close(key, how, note="", today=None):

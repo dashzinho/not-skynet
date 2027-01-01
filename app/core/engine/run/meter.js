@@ -10,8 +10,8 @@
 //   cost    what the turn read (tokens, every call re-reads the conversation) and, where the harness says so, what
 //           it cost in dollars at list price, helpers included. By source: asked, scheduled (with its name), auto
 //           (a homecoming, a briefing started by itself), worker (a job in a session of its own, mind/workers.js,
-//           with `for`: the kind of request that set it going), front and lane (the two small sessions,
-//           mind/front.js and mind/lane.js: one row for a stretch of their turns, `turns` of them).
+//           with `for`: the kind of request that set it going), lane (the small session of mind/lane.js:
+//           one row for a stretch of its turns, `turns` of them; front in rows of before 31 Dec 2026 was another).
 //           15 Dec 2026: `tokens` was one number, what was read at full price, what was read from the cache at a
 //           tenth of it and what was written into the cache at more than full price all added up, and what he
 //           wrote not counted at all. A row now also has them apart, where the harness says: input, cache_read,

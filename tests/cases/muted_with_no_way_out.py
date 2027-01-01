@@ -13,7 +13,7 @@ him could not be told afterwards either: no change of it was written down. Here:
   - spoken to while muted, he answers with a chime of his own (not the one that means "go on") and a line by the
     orb that says how to be heard again; no word is said;
   - the mind is told what works, and that the setting is theirs to change."""
-import json, os, subprocess, tempfile
+import json, os, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -21,14 +21,22 @@ INTENTS = r"""const path = require('path'), fs = require('fs');
 const root = process.argv[1];
 const P = require(path.join(root, 'app/core/engine/settings/paths.js')), I = require(path.join(root, 'app/core/mind/intents.js'));
 fs.mkdirSync(P.data(), { recursive: true });
+const kept = ['quiet', 'asleep'].map((k) => { fs.mkdirSync(P.data(k), { recursive: true }); delete require.cache[require.resolve(path.join(root, 'app/core/engine/settings/paths.js'))]; require(path.join(root, 'app/core/engine/settings/paths.js')); const gone = !fs.existsSync(P.data(k)); if (k === 'quiet') { I.setQuiet(true, 5); const on = I.isQuiet(true); I.setQuiet(false); return gone && on && !I.isQuiet(true); } return gone; });
 const what = (r) => (!r ? null : r.run ? r.run.map((x) => String(x).split(/[\\/]/).pop()).join(' ') : r.selfMute === true ? 'mutes him' : r.selfMute === false ? 'unmutes him' : 'other');
 const WORDS = ['unmute', 'Unmute.', 'unmute yourself', 'Hey Assistant, unmute yourself please.', 'unmute your voice', 'turn your voice back on', 'mute yourself', 'mute your voice', 'turn your voice off',
   'mute', 'unmute the sound', 'unmute the pc', 'mute spotify', 'unmute spotify', 'talk', 'speak', 'mute yourself when the film starts',
   'I need you to speak again.', 'You can talk again now', "I'd like you to speak to me", 'I want you to speak to the plumber'];
 const all = () => Object.fromEntries(WORDS.map((w) => [w, what(I.localIntent(w))]));
-const out = { free: all() };
+const out = { kept, free: all() };
 fs.writeFileSync(P.data('muted'), '');
 out.muted = all();
+const named = ['Hey Assistant, you can talk again.', 'Assistant, you can speak.', 'Stop being quiet.', 'You can talk to the plumber.'];
+const kind = (w) => { const r = I.localIntent(w); return !r ? null : r.selfMute === false ? 'unmuted' : r.quiet === undefined ? 'other' : r.quiet ? r.minutes : 'back'; };
+out.named = named.map(kind);
+fs.rmSync(P.data('muted')); I.setQuiet(true, 60);
+out.quietNamed = named.map(kind); I.setQuiet(true); out.over = ['Hey Assistant, my call is over, you can talk.', 'The meeting is done.', "Okay, I'm off the phone.", 'My call is over at five, I think.', 'Robin says the film is over.', "When I'm done with this call, you can talk again.", 'In an hour you can talk again.', 'The meeting is done?'].map(kind); I.setQuiet(false); out.freeNamed = named.map(kind);
+out.awhile = ['Be quiet for a while, I need to focus.', "Don't disturb me for half an hour.", 'Please be quiet for the next two hours.', 'Quiet please, for twenty minutes.', 'I need some peace and quiet for a bit.',
+  'Be quiet.', 'The baby is quiet for a while.', "Don't bother me with that.", 'Be quiet for once.'].map(kind);
 console.log(JSON.stringify(out));
 """
 
@@ -57,6 +65,8 @@ function make(o = {}) {
   return { J, msgs, logs, spoken, sent, mutes, told, file, is: () => fs.existsSync(file) };
 }
 const out = {};
+// an answer held back while they talked, and the next one written before it was let out: the older is said first
+{ const O = make(); O.J.s.earState = 'listening'; O.J.say('It could not be done.', { part: true }); O.J.s.earState = 'standby'; O.J.say('Checking that.', { interrupt: false }); O.J.say('Done now.', { part: true }); out.order = O.spoken.slice(); }
 // muted when he starts: said so in the log; "unmute", said, lifts it and he says one word
 let A = make({ muted: true });
 out.start = A.mutes();
@@ -136,6 +146,14 @@ def run(check):
     check("the words run", "error" not in o, str(o.get("error")))
     if "error" not in o:
         f, m = o["free"], o["muted"]
+        subprocess.run([sys.executable, "-c", "import notskynet_paths"], cwd=os.path.join(ROOT, "app", "core", "engine", "settings"), env={**os.environ, "NOTSKYNET_HOME": home}, timeout=60)
+        live = os.path.join(home, "state", "live")
+        check("...and the Python side makes none of them either", os.path.isdir(live) and not [n for n in ("quiet", "asleep", "skynet-window") if os.path.isdir(os.path.join(live, n))], str(os.path.isdir(live) and os.listdir(live)))
+        check("quiet mode and his sleep are kept in files: a folder of that name, as every start made one, is taken away", o["kept"] == [True, True], str(o["kept"]))
+        check("muted or quiet, \"you can talk again\" brings him back with his name in front too, and means nothing when he is neither",
+              o["named"] == ["unmuted", "unmuted", "unmuted", None] and o["quietNamed"] == ["back", "back", "back", None] and o["freeNamed"] == [None] * 4, str([o["named"], o["quietNamed"], o["freeNamed"]]))
+        check("...so does that what he was quiet for is over", o["over"] == ["back"] * 3 + [None] * 5, str(o["over"]))
+        check("\"be quiet for a while\" is quiet for a while, and ends by itself", o["awhile"] == [60, 30, 120, 20, 60, None, None, None, None], str(o["awhile"]))
         him = ["unmute yourself", "Hey Assistant, unmute yourself please.", "unmute your voice", "turn your voice back on"]
         check("\"mute yourself\" mutes him and \"unmute yourself\" lifts it, muted or not: neither is the PC's sound",
               all(x[w] == "unmutes him" for x in (f, m) for w in him) and all(x[w] == "mutes him" for x in (f, m) for w in ("mute yourself", "mute your voice", "turn your voice off")), str(o))
@@ -153,6 +171,7 @@ def run(check):
     o = node(MUTE)
     check("the mute runs", "error" not in o, str(o.get("error")))
     if "error" not in o:
+        check("what was held back while they talked is said before the answer that came after it", o["order"] == ["Checking that.", "It could not be done.", "Done now."], str(o["order"]))
         check("muted when he starts: the log says so, once", len(o["start"]) == 1 and o["start"][0].startswith("mute: on at the start"), str(o["start"]))
         x = o["lifted"]
         check("\"unmute\", said: his voice is back at once and he says one word; the log says who lifted it",

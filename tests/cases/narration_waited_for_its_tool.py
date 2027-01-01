@@ -9,14 +9,14 @@ import json, os, subprocess, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-JS = r"""function make(front) {
+JS = r"""function make(waitLine) {
   const h = {}, said = [], seen = [];
   const J = { L: require('./app/core/engine/run/local'), settings: {}, s: { thinking: true, turnOpen: true, lastUserText: 'how much disk space is left' },
     P: { person: () => ({ He: 'They', s: '' }) }, log: () => {}, send: () => {}, setStatus: () => {}, setThinking: () => {}, hush: () => {}, tellEar: () => {},
     on: (ev, f) => { (h[ev] = h[ev] || []).push(f); }, emit: (ev, a) => { if (/^(reply|reply:part|work:narration|said)$/.test(ev)) seen.push([ev, a && a.text !== undefined ? a.text : a, a && a.final]); (h[ev] || []).forEach((f) => f(a)); },
     // (as voice/speech.js: a line that is not part of a block goes into the record as it is said)
     say: (t, o) => { said.push(t); if (!(o && (o.part || o.held))) J.emit('said', { text: t }); },
-    harness: { handleError: () => false }, lastRequest: () => ({}), isDisplayPath: () => false, walkthroughActive: () => false, lastSpoken: () => '', explore: null, front };
+    harness: { handleError: () => false }, lastRequest: () => ({}), isDisplayPath: () => false, walkthroughActive: () => false, lastSpoken: () => '', explore: null, waitLine };
   require('./app/core/mind/replies')(J);
   return { h, said, seen, feed: (ev) => h.harness.forEach((f) => f(ev)) };
 }
@@ -24,7 +24,7 @@ JS = r"""function make(front) {
 // piece; the text once more when the block is over, marked `whole`; then the block's own event, as narration before
 // a tool call or as the answer. asBefore: without the mark (how it was until now)
 function run(pieces, o = {}) {
-  const X = make(o.front), when = [], id = 'm1:0', full = pieces.join('');
+  const X = make(o.waitLine), when = [], id = 'm1:0', full = pieces.join('');
   X.h.request.forEach((f) => f({ text: 'x' }));
   let stage = 'writing';
   const give = (ev) => { X.feed(ev); while (when.length < X.said.length) when.push(stage); };
@@ -48,8 +48,8 @@ out.two = both(['The disk is nearly full.', ' Let', ' me see what takes the room
 out.twoAnswer = both(['Forty gigabytes are free.', ' That', ' is plenty for now.'], {});
 out.paras = both(['Forty gigabytes are free.', '\n\n', 'The rest is in the table.'], {});
 const covers = { covers: (s) => /^let me look/i.test(s) };
-out.covered = both(['Let me look', ' at the disk.'], { tool: true, front: covers });
-out.coveredAnswer = both(['Let me look', ' at the disk.'], { front: covers });
+out.covered = both(['Let me look', ' at the disk.'], { tool: true, waitLine: covers });
+out.coveredAnswer = both(['Let me look', ' at the disk.'], { waitLine: covers });
 const long = 'Let me go through ' + 'the folders one after the other and '.repeat(8) + 'see what takes the room.';
 out.long = both([long], { tool: true });
 out.longChars = long.length;
@@ -93,7 +93,7 @@ def run(check):
               and x["now"]["parts"] == x["before"]["parts"], str(x))
     check("the last of two sentences before a tool call no longer waits for the call either", o["two"]["now"]["when"][-1] == "block over" and o["two"]["before"]["when"][-1] == "its event", str(o["two"]))
     c = o["covered"]
-    check("what the first word already said is still left out (only the block's event knows it is narration)",
+    check("what a line of the wait already said is still left out (only the block's event knows it is narration)",
           c["now"]["said"] == c["before"]["said"] == [] and c["now"]["record"] == c["before"]["record"], str(c))
     c = o["coveredAnswer"]
     check("...and an answer that only looks like it is still said, once", c["now"]["said"] == c["before"]["said"] == ["Let me look at the disk."] and c["now"]["finals"] == c["before"]["finals"], str(c))

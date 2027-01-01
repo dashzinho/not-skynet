@@ -47,8 +47,8 @@ def run(check):
     check("any other \"tell me when ...\" is the mind's (it has the watch tool), not a guess here", i[3] is None, str(i[3]))
     check("\"save this as my trading workspace\" and \"open my trading workspace\" need no model; \"save this as a note\" is not a workspace",
           i[4] == "workspace.py save trading" and i[5] == "workspace.py open trading" and i[6] is None, str(i[4:7]))
-    check("\"what did you do today\" and \"anything waiting on me\" are answered from his own records; a question about one thing is the mind's",
-          i[7] == "dayreport.py today" and i[8] == "dayreport.py today" and i[9] is None, str(i[7:10]))
+    check("\"what did you do today\" is answered from his own records; what waits for them, and a question about one thing, is the mind's",
+          i[7] == "dayreport.py today --or-mind" and i[8] is None and i[9] is None, str(i[7:10]))
     check("\"undo that\" and \"put it back\" take back what he did; \"undo the trade\" is not his to undo here",
           '"undo":"last"' in str(i[10]) and '"undo":"last"' in str(i[11]) and i[12] is None, str(i[10:13]))
     check("\"what did I just download\" lists the newest downloads; \"game mode\" is still the PC mode, not a workspace",
@@ -138,6 +138,10 @@ def run(check):
     code, out2, _ = py(env, U, "last")
     check("\"undo that\" twice puts it back in its folder and gives it its name again, newest first",
           os.path.exists(os.path.join(d, "Zebra Report Q3.txt")) and not os.path.exists(os.path.join(d, "sub", "Zebra Final.txt")) and "back" in out1.lower(), out1 + " / " + out2)
+    os.remove(uj)
+    py(env, U, "note", "command", "the watch on the ferry", json.dumps({"run": ["x.py"]}))
+    code, out, _ = py(env, U, "last", "--json", "--since", str(time.time() + 1))
+    check("what was done before their last request is not what \"undo that\" means: the mind is asked", '"none": true' in out and "ferry" not in out, out)
     os.remove(uj)
     code, out, _ = py(env, U, "last", "--json")
     check("with nothing left to take back he says so (and the app asks the mind, which knows what it did itself)", '"none": true' in out, out)

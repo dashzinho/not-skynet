@@ -37,7 +37,7 @@ def run(check):
     check("with the app not running that is a note, never a problem", [x["ok"] for x in rows(o, "running")] == [None] and "not running" in rows(o, "running")[0]["what"], str(rows(o, "running")))
     check("only the parts asked for are looked at", {x["part"] for x in o["rows"]} <= set(MINE.split(",")) and not rows(o, "product"), "")
 
-    cfg("settings.json", {"voiceEngine": "elevenlabs:AbCdEf123", "hearingEngine": "nonsense:xyz", "frontModel": "openrouter:some/model"})
+    cfg("settings.json", {"voiceEngine": "elevenlabs:AbCdEf123", "hearingEngine": "nonsense:xyz", "laneModel": "openrouter:some/model"})
     code, o = doc("--json", "--only", MINE)
     v, h, f = bad(o, "voice"), bad(o, "hearing"), bad(o, "helpers")
     check("a service chosen with no key is a problem that names the keys file and the place in it", code == 1 and o["ok"] is False and len(v) == 1 and "keys.json" in v[0]["fix"] and "elevenlabs" in v[0]["fix"]

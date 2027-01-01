@@ -78,19 +78,31 @@ def inbox(days=3):
     for t in said.get("threads") or []:
         try:
             m = (t.get("messages") or [{}])[-1]
-            subject, first = (documents.told(html.unescape(str(m.get(k) or ""))) for k in ("subject", "snippet"))
             labels = [str(x).upper() for x in m.get("labelIds") or ()]
-            if not m.get("id") or not m.get("date") or "SENT" in labels or CODE.search(PLAIN.sub(" ", f"{subject} {first}")):
+            if not m.get("id") or not m.get("date") or "SENT" in labels:
                 continue
             address = str(m.get("sender") or "").lower()
             names = {str(n.get("emailAddress")).lower(): str(n.get("displayName") or "") for n in m.get("addressDisplayNames") or ()}
-            name, firm = documents.told(names.get(address, "")), address.partition("@")[2]
-            hold = bool(MAYBE.search(PLAIN.sub(" ", f"{subject} {first}"))) or any(documents.private(x) or appointments.PRIVATE.search(intake._bare(x)) for x in (subject, name, re.sub(r"[@.\-_+]", " ", address)))
-            out.append({"id": str(m["id"]), "at": datetime.fromisoformat(m["date"]).timestamp() * 1000, "from": (name or firm or "somebody")[:60] + (f" ({firm})" if name and firm and not FREE.match(firm) else ""),
-                        "subject": "" if hold else subject[:200], "snippet": "" if hold else first[:240]})
+            out.append(_shown(str(m["id"]), datetime.fromisoformat(m["date"]).timestamp() * 1000, address, names.get(address, ""), m.get("subject"), m.get("snippet")))
         except (ValueError, TypeError, AttributeError):         # (one odd mail does not cost them the others)
             continue
-    return sorted(out, key=lambda x: -x["at"])
+    return sorted(filter(None, out), key=lambda x: -x["at"])
+
+
+def _shown(key, at, address, name, subject, snippet):
+    """A mail as the catch-up may have it. None: a code to get in with."""
+    subject, first, name = (documents.told(html.unescape(str(x or ""))) for x in (subject, snippet, name))
+    if CODE.search(PLAIN.sub(" ", f"{subject} {first}")):
+        return None
+    firm = address.partition("@")[2]
+    hold = bool(MAYBE.search(PLAIN.sub(" ", f"{subject} {first}"))) or any(documents.private(x) or appointments.PRIVATE.search(intake._bare(x)) for x in (subject, name, re.sub(r"[@.\-_+]", " ", address)))
+    return {"id": key, "at": at, "from": (name or firm or "somebody")[:60] + (f" ({firm})" if name and firm and not FREE.match(firm) else ""), "subject": "" if hold else subject[:200], "snippet": "" if hold else first[:240]}
+
+
+def others(rows):
+    """The same of what is new elsewhere (the ability connect): what is private and what is a code stay out of it in the same way."""
+    out = [(_shown(str(m["id"]), float(m["at"]), str(m.get("address") or "").lower(), m.get("from"), m.get("subject"), m.get("snippet")), m) for m in rows]
+    return [{**s, "from": f"{s['from']}, in {m['in']}" if m.get("from") or m.get("address") else m["in"]} for s, m in out if s]
 
 
 def _fetch():

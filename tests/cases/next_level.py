@@ -134,7 +134,7 @@ console.log(JSON.stringify(t.map(k))); setTimeout(() => process.exit(0), 50);"""
         modes[m], e2 = node(r"""const said = [], sent = [], own = [], ran = [];
 const cp = require('child_process'); cp.execFile = (cmd, args, opts, cb) => { ran.push(cmd + ' ' + args[args.length - 1].replace(/\\/g, '/').split('/').pop()); if (process.argv[1] === 'fail') cb(new Error('ENOENT')); };
 const L = { ...require('./app/features/voice/phrasing'), runPy: (run, cb) => { ran.push(run.slice(1).join(' ')); cb(process.argv[1] === 'stale' ? new Error('exit 3') : null, 'Today you have Dentist at four.'); }, spokenOutput: (o) => o };
-const J = { L, P: require('./app/core/engine/settings/paths'), s: { thinking: false, turnOpen: false }, brain: { logTurn() {} }, log() {}, say: (t) => { said.push(t); return true; }, sendRequest: (t) => sent.push(t),
+const J = { L, P: require('./app/core/engine/settings/paths'), s: { thinking: false, turnOpen: false }, brain: { logTurn() {} }, log() {}, setThinking() {}, say: (t) => { said.push(t); return true; }, sendRequest: (t) => sent.push(t),
   running: { say: () => (process.argv[1] === 'loading' ? 'My voice is still loading.' : '') }, helpers: { scan() {}, active: () => (process.argv[1] === 'helper' ? [1] : []), list: () => [1, 2] },
   jobsRunning: () => (process.argv[1] === 'job' ? 1 : 0), ownPage: (n) => own.push('+' + n), disownPage: (n) => own.push('-' + n), resumeAgenda: () => process.argv[1] === 'paused' };
 require('./app/core/mind/local-actions.js')(J);
@@ -200,7 +200,7 @@ setTimeout(() => { console.log(JSON.stringify({ said, sent, own, ran })); proces
     r5 = a("set", "--from", tom.isoformat(), stdin=json.dumps([{"title": "Flight", "start": iso(tom, 9, 30)}]), at=(10, 30))
     dl = json.load(open(dfile))
     check("setting one day again changes that day only (a re-read of another day used to wipe today), and an event already announced stays announced",
-          r5.returncode == 0 and "Today you have Dentist" in out(a("today", at=(10, 30))) and "Flight at half past nine" in out(a("tomorrow", at=(10, 30)))
+          r5.returncode == 0 and "Today you have Dentist" in out(a("today", at=(10, 2))) and "Flight at half past nine" in out(a("tomorrow", at=(10, 30)))
           and "Busy" not in out(a("tomorrow", at=(10, 30))) and next(d for d in dl if d["text"] == "Dentist")["fired"] == [15]
           and round(next(d for d in dl if d["text"] == "Flight")["due"]) == round(dt.datetime.combine(tom, dt.time(9, 30)).timestamp()), out(r5) + str(dl))
     check("an event that has begun is not announced, nor one that left the calendar",
@@ -210,12 +210,12 @@ setTimeout(() => { console.log(JSON.stringify({ said, sent, own, ran })); proces
     b("set", stdin=json.dumps(events[:1]))
     shift = a("set", "--from", tom.isoformat(), stdin=json.dumps([{"title": "Night shift", "start": iso(today, 22), "end": iso(tom, 6)}, {"title": "Flight", "start": iso(tom, 9, 30)}]), at=(11, 30))
     check("an event that began before the days named (a night shift) is left out, not a reason to refuse them; \"as of\" is the read of the day asked about, not of another",
-          shift.returncode == 0 and "kept: 1 event" in out(shift) and out(a("tomorrow", at=(11, 45))).startswith("Tomorrow you have Flight")
+          shift.returncode == 0 and "kept: 1 event" in out(shift) and out(a("tomorrow", at=(11, 32))).startswith("Tomorrow you have Flight")
           and out(a("today", at=(12, 45))).startswith("As of eleven this morning"), out(shift) + out(a("tomorrow", at=(11, 45))) + out(a("today", at=(12, 45))))
     check("a day that was not read is not answered for, and \"next\" does not say nothing is coming when it only knows today",
           a("week").returncode == 3 and "next is Flight, tomorrow at half past nine." in out(a("next", at=(23, 0)))
           and b("today").returncode == 0 and b("tomorrow").returncode == 3 and b("next").returncode == 3, out(a("next", at=(23, 0))) + out(b("next")))
-    check("read more than an hour ago, the answer says when", out(a("today", at=(15, 0))).startswith("As of eleven this morning, today you have"), out(a("today", at=(15, 0))))
+    check("not read just now, and no app there to read it again, the answer says when", out(a("today", at=(11, 20))).startswith("As of eleven this morning, ") and out(a("today", at=(15, 0))).startswith("As of eleven this morning, today you have"), out(a("today", at=(15, 0))))
     ng = src("app", "features", "reminders", "nudger.js")
     check("the deadlines are written whole on both sides, and a heads-up never comes for what has begun",
           "os.replace(tmp, path)" in src("app", "features", "presence", "agenda.py") and "fs.renameSync(f + '.tmp', f)" in ng and "left <= lead && left > 0 &&" in ng, "")
@@ -370,7 +370,7 @@ console.log(JSON.stringify({ ok, opens, details, chips: [...String(got).matchAll
   n.sensible = () => true;
   await n.tick();
   const first = own.length;                       // (learned.py --nudge has nothing to say in its first week: its page is not claimed)
-  console.log(JSON.stringify({ heads: said.filter((s) => /^Heads up\. Call in \d+ minutes\.$/.test(s)).length, first, left: JSON.parse(fs.readFileSync(P.data('deadlines.json'), 'utf8')).length }));
+  console.log(JSON.stringify({ heads: said.filter((s) => /^Heads up\. In \d+ minutes: Call\.$/.test(s)).length, first, left: JSON.parse(fs.readFileSync(P.data('deadlines.json'), 'utf8')).length }));
   process.exit(0);
 })();""", env=env)
     check("one bad entry among the deadlines stops nothing (it used to stop every nudge); a page is claimed as his own only when its line is said",

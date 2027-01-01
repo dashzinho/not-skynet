@@ -220,7 +220,7 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   said once when you are back, and what was kept survives a restart.
 - **Reminders are kept until you were told.** A reminder leaves its file only when it was said or is on your
   phone. Due while he is muted, it stays and is said the moment he is unmuted, once. The log says how late it was,
-  never what it was.
+  never what it was. After one is said he listens as after a question: "five more minutes" needs no name.
 - **Open threads.** A question of his that got no answer, what he said he would find out, what you said you would
   do or tell him: kept in `self/tracking/threads.json` (five days, brought up three times at most), and handed to his mind
   with the first request after a pause, to bring up one when it fits.
@@ -230,10 +230,13 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
 - **He shows a report and comments on it.** A background job is asked to report in 45 words and to put the rest on a page.
   One that runs on (over 50 words) is said by its first sentences, and all of it stands on the screen. It is still said
   whole when it asks you something, or when nothing on the screen would be seen, and bad news late in it is said too.
-- **A second look.** Before a mission closes or a background job's report is told, a small model that did none of
-  the work reads what was asked, what each step returned and the result (`app/core/mind/secondlook.js`). What it does
-  not find holds a mission back once, or is added to a job's report in one sentence. It only reads, and can be
-  wrong: it never ends or undoes anything.
+- **A finished job is told once, by him** (`app/core/mind/tray.js`, `bring`). A worker's report that comes by itself goes to his
+  mind, which knows what was said before and what you want; the jobs of one request are told in one answer (the first waits
+  up to a minute for the others). It leaves the queue only when the first of it is said: with no session, at the usage limit, or
+  when the turn says nothing, the app says the report as it was written. Asked for by name or with a yes, it is said at
+  once, by the app.
+- **A second look.** Before a mission closes, a small model that did none of the work reads what was asked, what each step returned and the result (`app/core/mind/secondlook.js`). What it does
+  not find holds the mission back once. It only reads, and can be wrong: it never ends or undoes anything.
 - **The screen at rest** shows what needs you, what he is working on, what is coming up and what he keeps an eye
   on, before the weather and the markets.
 
@@ -323,8 +326,14 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   entries, his own records and what abilities hand over (`"catchup": [{ "run": ["tool.py", "--catchup"] }]`: a line each, or a line of JSON with
   `id`, `kind`, `text`, `more`, `image`, `minor`, or `home`, `away`, `time` for a match). What was told is kept as keys in `state/marks/caught-up.json`,
   never the text of a mail, and only once it was really handed over. The mind gets one note and tells one thing a turn; when they say nothing to it the next one
-  comes by itself, six at most. It learns: what they say they want told is a line in `rules.md`, and what they did with each thing told
-  (`self/tracking/catch-up.jsonl`) is read by the nightly review, with what they ask and look at most days.
+  comes by itself, six at most; a "nice" or "what else?" keeps it going, and after anything else you say he is quiet until you ask. It learns: what they say they want told is a line in `rules.md`, and what they said to each thing told
+  (in the record, where such a line is marked `news`) is read by the nightly review, with what they ask and look at most days.
+- **What comes in while you talk.** While you have talked with him in the last ten minutes, the same file reads the inbox and the calendar again as you
+  speak, when its last try is two minutes old, and every five minutes after your last words (a small model starts for a few seconds to fetch each; never over
+  a game, a film or a call, in quiet mode, muted or at the usage limit). Every request says how old that picture is; a reading that his own calendar change
+  overtook is made again. What is new, changed or gone goes to his mind once, with your next request. A new mail, or a changed plan for today or tomorrow, is
+  put to him at the next pause, at most every five minutes and never between two steps he is leading you through; he stays silent unless it cannot wait.
+  On a page you did not ask for, mail, what he found and what waits for you stand only as numbers. `"homecoming": false` turns it off.
 - **Coming home to him.** Three moments are prepared from his own records, with no model and nothing looked up
   (`app/features/presence/homecoming.py`), so that the mind only has to say them well. Back after three hours or more: what
   his routines found and whether you were told, what is waiting for you (mail with a reply drafted, a question, a
@@ -369,11 +378,16 @@ Visuals that take work arrive asynchronously: he answers at once, a background h
   said while he is quiet is looked at on each pause, on a thread of its own, so his name still wakes him meanwhile. In
   order: the voiceprint (the usual full bar, and the enrolled voice at 0.5 while it rises and falls with the PC's own
   sound), then the words. For a minute after a question of his the next words are the answer, at the bar of short
-  answers; a bare yes is then an answer and never a permission. While another app is recording (a call), nothing is taken without his name. Refused speech leaves one line in the log with the
+  answers; a bare yes is then an answer and never a permission. While another app is recording (a call), nothing is taken without his name. While you talk with somebody else, "did you ..."
+  takes his name, except right after his own words and for "did you hear me?". A "wait" without his name holds his work only in your own voice
+  with nobody else heard in the last two minutes; else it only quiets him. Refused speech leaves one line in the log with the
   reason, the voice's score, its length and how long after him it came, never the words; the nightly review has a table
-  of what followed each. `"openTrial": true` counts in By name and answers nothing; in Open conversation it logs what
-  `"openSoon": true` would have taken: any words in the first minute after an exchange, when there is a second of speech,
-  nothing alike playing, no other app on the microphone and no bare yes. That rule is off.
+  of what followed each. `"openTrial": true` counts in By name and answers nothing.
+- **A word he asks for** ("Say next when it's boiling.") is heard without his name, in By name too: for ten minutes from that
+  line, and again from each time you say it, the microphone listens for just that word at the end of a short sentence, in
+  your voice; in By name whatever else is said is dropped on this PC, with nothing in the log. In Open conversation all that your voice
+  says goes to him while he leads you, unless it is plainly to somebody else or another voice was heard in the last two minutes. Meanwhile "next" is his next step and
+  not the next song.
 - **What you say right after him** counts from the moment he stops: the listening for an answer starts about a second
   later and is given what was said meanwhile, if you are still talking or it was in your voice (`said_in_the_gap`);
   with echo cancellation and your voice enrolled from where you began, also when that was over his last words. A bare
@@ -492,19 +506,12 @@ Whatever shows a page of his (the screen, a pop-up, a card) draws it with the sa
   Each time he lowered his voice, and each stop, leaves one `bargetry` line in the log, in numbers only: how long the speech was, the best voice score, how many transcripts were looked at, empty or all his own words, and the time to the stop.
   What a stop or an interrupting line threw away is in `state/logs/voice.jsonl` (`dropped`: the pieces not made, the ones not played out, their seconds), and a line not said because he is muted, at volume 0 or in quiet mode leaves one line in his log: its kind and length, never its words.
 - **Replies:** the harness reports what it writes and which tools it uses as it happens (Claude Code through its session log, OpenCode through its event stream), and what he writes is spoken as it arrives. With `"stream": true` inside the `"claude-code"` options (not the top-level `stream`, which only says whether narration before a tool call is spoken) the session runs in Claude Code's streaming mode: every sentence is spoken the moment it is complete, while the rest of the answer is still being written, and "stop" is answered at once (the terminal session stays the default and the fallback).
-- **The first word** (`app/core/mind/front.js`): a second, warm session of the small model that says the one short line
-  a person says at once ("Checking tomorrow's calendar.") while the session that does the work gets going. It has no
-  tools, no connectors, no settings, no record and none of the app's keys; it can write a line and nothing else.
-  It stays silent for small talk, a yes or anything unclear (it writes PASS), for a request of fewer than three
-  words, when its line is more than six words, a question, a number, a claim that something is done or names a
-  risky action, when it comes later than about two seconds, and when anything has been said or the answer has begun.
-  It only ever says that he is looking, checking or getting something ready: a line that says the thing you asked
-  for is happening ("Opening it now.") is not said, because the answer may still be a question, a no or a failure.
-  And it is not asked at all while a question waits for your yes, when you are answering a question he asked in the
-  last minute, or when your words were heard unclearly.
-  Absent or failing, the "working on it" line comes after `ackAfter` seconds as before; when no first word is
-  coming and a tool is already at work, the line that says what he is doing comes from one and a half seconds on.
-  No line of the wait is said while the session is writing words of its answer.
+- **What he says while you wait** (`app/core/mind/requests.js`): as soon as a tool is at work for something you asked he says what it is
+  ("Searching the web.", "Checking your calendar."), from a fixed set, and only what is true: nothing for his own notes, for a
+  helper, or for what makes, sends or changes something. With nothing to say of that kind, one plain line comes after
+  `ackAfter` seconds. Then a "still ..." line for as long as nothing else is said: after ten seconds with a tool at work,
+  else sixteen, then every forty. None is said while the session is writing words of its answer, over a voice, muted or
+  in quiet mode, and his mind's own "let me check" right after one is left out.
 - **When he needs your yes** (`app/core/engine/guard/asks.js`): the app itself says one short question about what will
   happen, taken from the step and not from the model's words for it, and listens. A plain yes in your voice counts the first
   time, in several languages; "yes, but only the first" is less than all; what it could not make out is asked once more.
@@ -518,7 +525,7 @@ Whatever shows a page of his (the screen, a pop-up, a card) draws it with the sa
   that is late, asks back or claims an action is not said either. Started when first needed, stopped after ten
   minutes unused. Both sessions are one class (`app/features/models/claude-code/minisession.js`).
 - **The times of every request** (`app/core/mind/timing.js`): one line per request in `state/logs/turns.jsonl`: how it
-  came, when the first word, the first tool, the first sentence and the end were, in milliseconds, how many steps
+  came, when the first sound, the first tool, the first sentence and the end were, in milliseconds, how many steps
   and tools, how many pages of the brain came along (`recalled`) and how often it was looked at (`looked`). Never
   the words. `node tests/live/bench.js` asks a running assistant a fixed list of harmless requests
   and prints the times from that file; it runs only while he is muted, sends each request as a tap (never a spoken
@@ -569,6 +576,19 @@ Whatever shows a page of his (the screen, a pop-up, a card) draws it with the sa
     route, which needs the key of this run like everything that steers the app): "stopping: reason" is logged and
     the parts close what they started. Every start logs "started after:" restart, update, watchdog (the tray found
     him gone for 25 seconds and started him), boot, or unknown (ended without a word: a crash, a kill).
+
+### Your accounts and services
+
+Say what you want him to reach ("connect my kite club") and he sets it up (`app/features/abilities/connect`). No service is built in. He takes the way
+that fits and says why; yours goes first:
+- **A connector** belongs to the AI he runs on, and each says in its own `connect.md` how one is added there. You press Connect on its page.
+- **A key** for the service's own API. You copy it, press Yes in a small window of the app, and he never sees it. It is sent to that one address only.
+- **A browser with no window.** You sign in once, in a window of its own; from then on he only reads there and cannot press anything. Not for sites that
+  sign you out when the window closes, as most banks do.
+
+`how.md` tells him how it is done, `examples/` shows three, and what he learns of a service (its pages, what a row is) is data he writes, no code. Anything he
+taught can be in your catch-up, or be looked at every hour and told by itself when something is new, changed or gone. Nothing opens before your yes.
+A new way is one file in `ways/`.
 
 ### Your apps, through their own command lines
 
@@ -749,7 +769,7 @@ assistant/                 THE PRODUCT (this repository: generic, nothing person
     abilities/          the basic abilities every assistant has: pc (control the PC), web (look things up), apps (learning
                         a desktop app: onboard.py)
   app/gateway/          where another AI they plugged in hands something over (docs/socket.md)
-  starter/              what a new assistant starts with: instructions, BRAIN.md, twelve starter skills (arrival-briefing, daily-round,
+  starter/              what a new assistant starts with: instructions, BRAIN.md, eleven starter skills (daily-round,
                         errands, first-awakening, goals, house-admin, inbox-watch, message-watch, my-evening,
                         self-improve, trip-prep, week-plan), an empty profile
   tests/                selftest.py (every fixed behaviour), cases/ (one file per bug), screen/ (the tests of that part; the brain's
@@ -803,14 +823,12 @@ In the file (quit him first: he writes it himself while he runs). Some of these 
 
 | Key | Default | What it does |
 |---|---|---|
-| `front` | `true` | The first word: one short line at once while the answer is on its way. `false` turns it off |
 | `turnModel` | `1` | A small model that hears whether you have finished speaking (`app/features/ears/turnend.py`): `0` off, `1` its opinion is logged, and when it is 0.9 or surer it cuts the long "patient" wait (after words that do not read as finished) to 1.5 s, `2` it also moves the wait after a finished sentence. It needs its file in `downloads/voice-engines/smart-turn/`; without the file it has no opinion and costs nothing |
-| `frontModel` | the harness in use | The model of the first word: nothing set follows the harness (Claude Code: `haiku`); or a Claude model, `"opencode:PROVIDER/MODEL"`, `"codex:MODEL"`, or a service (`"openai:..."`, `"openrouter:..."`, `"local:..."`, `"server:..."`) |
 | `lane` | `true` | The second lane: a quick question answered while a tool runs. `false` turns it off |
-| `laneModel` | the harness in use | The model of the second lane, spelled as `frontModel` (Claude Code: `sonnet`). On OpenCode and Codex, `"helperModel"` in that harness's options names one model for all its helpers |
-| `secondLook` | `true` | A long job's result is checked against what was asked before it is called done. `false` turns it off |
-| `lookModel` | the harness in use | The model of that second look, spelled as `frontModel` (Claude Code: `haiku`) |
-| `ackAfter` | `2.5` | Seconds of silence after a request before the "working on it" line |
+| `laneModel` | the harness in use | The model of the second lane: nothing set follows the harness (Claude Code: `sonnet`); or a Claude model, `"opencode:PROVIDER/MODEL"`, `"codex:MODEL"`, or a service (`"openai:..."`, `"openrouter:..."`, `"local:..."`, `"server:..."`). On OpenCode and Codex, `"helperModel"` in that harness's options names one model for all its helpers |
+| `secondLook` | `true` | A mission's result is checked against what was asked before it is called done. `false` turns it off |
+| `lookModel` | the harness in use | The model of that second look, spelled as `laneModel` (Claude Code: `haiku`) |
+| `ackAfter` | `4` | Seconds after a request before a plain "One moment.", when no tool is known to be at work |
 | `sideRuns` | `true` | Routines run beside the conversation. `false`: they go to the session he talks in |
 | `workers` | `true` | Long work in a run of its own beside the conversation. `false` turns it off |
 | `dailyBudget` | one and a half times the median of the last seven days, once four are known | Dollars a day for unasked work; over it, scheduled requests not marked essential wait for tomorrow. `0`: no limit |
@@ -880,7 +898,7 @@ running already finishes on the model it started with.
 |---|---|---|
 | **His name and wake word** | The name you gave him at your first meeting ("Friday" until then); you wake him with "Hey" and that name | Any name: tell him. Three names have a trained wake word (Alexa, Mycroft, Rhasspy); any other is matched by a small English keyword model, with a second look by the speech model when it is not sure. Said by 28 computer voices across a room, "Hey Friday" was caught about as often as "Hey Mycroft"; on one person's own microphone a trained word did better. To have one for your name, train an [openWakeWord](https://github.com/dscripka/openWakeWord) model for your name and point `"wakeModel"` in `settings.json` at the file (or give it the name of a model that project publishes). If the recogniser keeps writing your name another way, list those spellings in `"wakeHeard"`. |
 | **Thinking (the text model)** | Claude Code with your own Claude login | Any Anthropic-compatible provider (`self/settings/providers.json`), or Codex with a ChatGPT plan (`"harness": "codex"`), or OpenCode with any `provider/model` it knows, local models through Ollama included. A new harness is one folder in `app/core/mind/` ([the contract](../app/features/models/README.md)). |
-| **The small helpers** (the first word of a reply, the second lane, the screen pilot, the second look at a long job) | They run on the harness you chose: Claude's small models on Claude Code, a session of its own on OpenCode or Codex. One that is too slow for its job there rests by itself. | `"frontModel"`, `"laneModel"`, `"pilotModel"`, `"pilotEyes"`, `"lookModel"` in `settings.json`: a Claude model (`"haiku"`), a harness's model (`"opencode:PROVIDER/MODEL"`, `"codex:MODEL"`), or a service: `"openai:MODEL"`, `"openrouter:VENDOR/MODEL"`, `"local:MODEL"` (a model Ollama holds on your PC) or `"server:ADDRESS#MODEL"` for anything that speaks the OpenAI chat protocol. Key for a service: `"helpers"`, or the service's own name, in `self/settings/keys.json`. On OpenCode and Codex a helper has no tool at all (the guard refuses every call it makes), and none can be shown a picture, so the pilot's eyes need Claude Code or a service. |
+| **The small helpers** (the second lane, the screen pilot, the second look at a mission) | They run on the harness you chose: Claude's small models on Claude Code, a session of its own on OpenCode or Codex. One that is too slow for its job there rests by itself. | `"laneModel"`, `"pilotModel"`, `"pilotEyes"`, `"lookModel"` in `settings.json`: a Claude model (`"haiku"`), a harness's model (`"opencode:PROVIDER/MODEL"`, `"codex:MODEL"`), or a service: `"openai:MODEL"`, `"openrouter:VENDOR/MODEL"`, `"local:MODEL"` (a model Ollama holds on your PC) or `"server:ADDRESS#MODEL"` for anything that speaks the OpenAI chat protocol. Key for a service: `"helpers"`, or the service's own name, in `self/settings/keys.json`. On OpenCode and Codex a helper has no tool at all (the guard refuses every call it makes), and none can be shown a picture, so the pilot's eyes need Claude Code or a service. |
 | **Hearing** | Whisper on your PC, the large model on an NVIDIA card and the small one on the processor | `"hearingEngine"` in `settings.json`: `"whisper:medium"` for another Whisper size, `"server:http://127.0.0.1:8000#model"` for any program or service that speaks the OpenAI transcription protocol, `"openai:whisper-1"` or `"elevenlabs"`. |
 | **Speaking** | Kokoro, on the processor | Its other voices ("change your voice"), the natural voice (Chatterbox) on a card with 6 GB or more, or `"voiceEngine"`: `"server:http://127.0.0.1:8880#model@voice"` for any program or service that speaks the OpenAI speech protocol, `"openai:tts-1@alloy"` or `"elevenlabs:VOICE_ID"`. Kokoro says the line whenever that engine cannot. The OpenAI and ElevenLabs engines follow those services' published protocols and have not been tried against the live services. An engine of your own can also be a Python file in `app/features/engines/` ([how](../app/features/engines/README.md)); Windows' own voice is there as `"voiceEngine": "sapi"`. |
 

@@ -848,9 +848,13 @@ def pause_after(text):
     return 0.18
 
 
+# (the point in "Dr. Lamp" ends nothing: her name was said in two halves. The same as sentences() in phrasing.js)
+SENTENCES = re.compile(r"(?<=[.!?])(?<!\b[DMSJ]r\.)(?<!\bMrs\.)(?<!\bMs\.)(?<!\bProf\.)(?<!\bSt\.)\s+")
+
+
 def pieces(text, first):
     """Sentences, with a long first sentence split at its first comma so speech can start sooner."""
-    sents = [c.strip() for c in re.split(r"(?<=[.!?])\s+", text) if c.strip()]
+    sents = [c.strip() for c in SENTENCES.split(text) if c.strip()]
     head = []
     if first and sents:
         s0 = sents[0]
@@ -947,7 +951,7 @@ def may_cut(head, tail, sentence):
         return False
     last = head.split()[-1].rstrip(",;:").lower()
     if last.endswith("."):
-        w = last.rstrip(".")
+        w = last.rstrip(".").lstrip("\"'(\u201c\u2018\u00ab")
         if w in ABBREVIATIONS or "." in w or len(w) == 1:
             return False
     return not (sentence and tail[:1].islower())     # a small letter after a full stop: that was no sentence end
@@ -973,7 +977,7 @@ def gap_split(text, by, buffered):
 def marks(chunk, samples):
     """Where each sentence of a chunk starts in its audio (by its share of the letters), so pop-ups still follow
     him sentence by sentence."""
-    sents = [c.strip() for c in re.split(r"(?<=[.!?])\s+", chunk) if c.strip()]
+    sents = [c.strip() for c in SENTENCES.split(chunk) if c.strip()]
     total = sum(len(s) for s in sents) or 1
     at, res = 0, []
     for s in sents:

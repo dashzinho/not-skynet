@@ -96,7 +96,7 @@ console.log(JSON.stringify(out));""", proj)
         check("switching one on or off keeps it in exactly one list, by its exact name", o["choose"][0] == {"keep": ["claude_ai_Canva"], "off": []} and o["choose"][1] == {"keep": [], "off": ["claude_ai_Canva"]}, str(o["choose"]))
         check("a setting left in the wrong shape by hand does not break the plan", o["bad"][0] is True and o["bad"][1] == {"keep": [], "off": []}, str(o["bad"]))
     check("the route refuses what it does not know, never leaves the browser out, and a stop drops a pending switch",
-          "['list', 'on', 'off'].includes(c)" in ix and "it is never left out" in ix and "mine.cancel = () => { pendingSwitch = null; }" in ix, "")
+          "['list', 'new', 'on', 'off'].includes(c)" in ix and "it is never left out" in ix and "mine.cancel = () => { pendingSwitch = null; }" in ix, "")
     check("the session is started without the left-out connectors, and told which they are and how to bring one back",
           "...off.map((sv) => `mcp__${sv}`)" in ix and "CONNECTORS LEFT OUT" in ix and "connectors.py" in ix, "")
     check("bringing one back restarts the session and asks the request again", "J.retryLastRequest(); J.restartHarness(`connector" in ix, "")

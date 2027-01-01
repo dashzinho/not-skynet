@@ -29,8 +29,8 @@ def jrun(home, *args, stdin=None, timeout=120, **extra):
         return {"_raw": (r.stdout + r.stderr)[-400:]}
 
 
-def guard(home, cmd, tool="Bash"):
-    d = json.dumps({"tool_name": tool, "tool_input": {"command": cmd}, "tool_use_id": "t"})
+def guard(home, cmd, tool="Bash", at=None):
+    d = json.dumps({"tool_name": tool, "tool_input": {"command": cmd}, "tool_use_id": "t", **({"cwd": at} if at else {})})
     r = subprocess.run([PY, os.path.join(ROOT, "app", "core", "engine", "guard", "guard.py")], input=d, capture_output=True, text=True, encoding="utf-8", env=env_for(home), cwd=home)
     return "deny" in r.stdout, r.stdout[-300:]
 
@@ -66,6 +66,21 @@ def run(check):
     risky += [  # 23 Nov 2026, the swarm: whole families, and two holes that undid every rule
         ("something harmful chained after a harmless delete", "rm /tmp/a.txt; shred -u ~/Documents/thesis.docx"),
         ("a real folder deleted beside a scratch file", f"rm -rf {docs} C:/Users/someone/x.bak"),
+        ("a downloaded program in a folder named like his own", "C:/Users/someone/Downloads/assistant-setup/setup.exe /S"),
+        ("a folder of theirs that is only called tmp", f"rm -rf {docs}/tmp/thesis"),
+        ("a folder of theirs that is only called temp", r"rm -rf 'D:\photos\temp\lamps'"),
+        ("a folder of theirs that is only called scratchpad", r"Remove-Item -Recurse 'C:\Users\someone\Documents\scratchpad\songs'"),
+        ("a folder whose name begins like a cache", f"rm -rf {docs}/__pycache__of_mine/a"),
+        ("a folder deleted behind a comma", r"Remove-Item -Recurse -Force $env:TEMP\a,C:\Users\someone\Documents"),
+        ("...with forward slashes", "Remove-Item -Recurse -Force " + os.environ.get("TEMP", "/tmp").replace(os.sep, "/") + "/a,C:/Users/someone/Documents"),
+        ("...each in quotes", r"Remove-Item 'C:\Windows\Temp\a.txt','C:\Users\someone\Documents\thesis.docx'"),
+        ("...from the root", "Remove-Item " + os.environ.get("TEMP", "/tmp") + r"\a,\Users\someone\b"),
+        ("...beside his own working folder", "Remove-Item " + os.environ.get("TEMP", "/tmp") + r"\assistant-work\a,C:\Users\someone\b"),
+        ("a folder behind the colon of an option", r"Remove-Item -Recurse -LiteralPath:C:\Users\someone\Documents\a $env:TEMP\x"),
+        ("a folder on a drive that is only called Temp", r"Remove-Item -Recurse D:\temp\kites"), ("...on the first drive too", r"Remove-Item -Recurse -Force C:\Temp\thesis"),
+        ("backup copies of theirs", r"Remove-Item C:\Users\someone\Documents\*.bak"), ("a whole drive beside a scratch file", "rm -rf /tmp/x /d"),
+        ("a name that was given a second folder", r'$d="$env:TEMP\a"; $d="C:\Users\someone\Documents"; Remove-Item $d'),
+        ("a way out of the temporary folder", r"Remove-Item $env:LOCALAPPDATA\Temp\..\x"),
         ("a delete inside bash -c", 'bash -c "rm -rf ~/Documents"'),
         ("a delete inside cmd /c", r'cmd /c "rd /s /q C:\Users\someone\Documents"'),
         ("a push inside powershell -Command", 'powershell -Command "git push --force"'),
@@ -103,12 +118,41 @@ def run(check):
             f"python -c \"print(open(r'{docs}/a.txt').read())\"", "echo hello > /tmp/x.txt", "Start-Process spotify:", "Start-Process https://example.net",
             "Start-Process notepad", f"python {ROOT.replace(os.sep, '/')}/app/core/engine/run/status.py", "gh pr view 12", "npm run build",
             "gh pr list", "gh api repos/me/project", "npm install", "npm i lodash", "echo hello | sed s/h/j/", 'find . -name "*.py"', "python -m http.server 8000", "ssh host uptime",
-            "docker ps", "cargo build", "pip list", "rm /tmp/a.txt", 'powershell -c "Get-Process | Select-Object -First 5"', 'bash -c "ls -la"',
+            "docker ps", "cargo build", "pip list", "rm /tmp/a.txt", r"Remove-Item 'C:\Users\someone\AppData\Local\Temp\lamps\a.txt'", r"del C:\Windows\Temp\a.txt", f"rm -rf {docs}/kites/__pycache__",
+            r'Remove-Item -Recurse "$env:LOCALAPPDATA\Temp\x"', 'Remove-Item "$env:TMP/x"', r"Remove-Item $env:TEMP\a,$env:TEMP\b -Recurse", r"Remove-Item -LiteralPath:$env:TEMP\a -Confirm:$false", "rm /tmp/{a,b}",
+            'powershell -c "Get-Process | Select-Object -First 5"', 'bash -c "ls -la"',
             'curl -s -H "Accept: application/json" https://api.example.net/x',
             '$d="' + home.replace(os.sep, "/") + '/state/display"; Remove-Item -LiteralPath "$d/tmp.html" -Force -ErrorAction SilentlyContinue; Get-ChildItem $d']
     stopped = [cmd for cmd in fine if guard(home, cmd)[0]]
     check("everyday work is not stopped by it", not stopped, "blocked: " + " | ".join(stopped))
 
+    # (the shell stands in a folder of theirs: a bare name beside a scratch file is theirs)
+    at, B, PS = docs, "Bash", "PowerShell"
+    bare = [(B, 'rm -rf "$TEMP/x" kites'), (PS, r'Remove-Item -Recurse -Force "$env:TEMP\kite",thesis'), (PS, r"Remove-Item $env:TEMP\a -Path:thesis"), (B, 'bash -c "rm -rf $TEMP/x kites"'), (B, "find $TEMP/x kites -name a -delete"),
+            (PS, r"Get-ChildItem C:\Users\someone\Documents | Remove-Item -Exclude $env:TEMP\a"), (PS, r"Get-ChildItem | Remove-Item -Exclude $env:TEMP\a"), (B, "cat $TEMP/list.txt | xargs rm -rf"), (B, "ls $TEMP/x | xargs rm"),
+            (B, "rm -rf $TEMP/x *"), (B, "rm -rf $TEMP/x 2024 2025"), (PS, r"Remove-Item -Recurse -Force $env:TEMP\x, *"), (PS, r"Remove-Item -Recurse -Force $env:TEMP\x, 2024"), (B, "find $TEMP/x 2024 -delete"),
+            (B, "find . $TEMP/x -type f -delete"), (B, "find $TEMP/x ./kites -delete"), (PS, r"Remove-Item -Recurse -Force $env:TEMP\x, ."), (PS, "Remove-Item -Recurse -Force $env:TEMP\\x, .\\"), (PS, r"Remove-Item -Recurse -Force $env:TEMP\x, .\*"), (PS, r"Remove-Item -Recurse $env:TEMP\x, .\Album"),
+            (PS, r"Get-ChildItem $env:TEMP\x, . | Remove-Item -Recurse"), (B, 'rm -rf "$TEMP/x" "kites"*')]
+    tidy = [(B, 'rm -rf "$TEMP/x" $TEMP/y 2>/dev/null; echo done'), (PS, r"Remove-Item $env:TEMP\x -Recurse -ErrorAction SilentlyContinue"), (PS, r"if (Test-Path $env:TEMP\x) { Remove-Item $env:TEMP\x -Recurse -Force }"),
+            (PS, r"Get-ChildItem $env:TEMP\kite -Filter *.log | Remove-Item -Force"), (B, "find $TEMP/x -name '*.tmp' -print0 | xargs -0 rm -f"), (B, "yes | rm -rf $TEMP/x"), (PS, r"Remove-Item $env:TEMP\x -Exclude keep.txt -Recurse"),
+            (B, "rm -rf $TEMP/x/* $TEMP/2024 2>/dev/null"), (PS, r"Remove-Item $env:TEMP\x\* -Recurse -Force"), (B, "find $TEMP/x -maxdepth 1 -mtime +7 -delete"),
+            (B, 'rm -f "$TEMP/case_"*'), (B, 'rm -f "$TEMP/case_"*.txt'), (PS, r'Remove-Item "$env:TEMP\case_"* -Force'), (B, "find $TEMP/x -perm 600 | xargs rm")]
+    slips, held = [c for t, c in bare if not guard(home, c, t, at)[0]], [c for t, c in tidy if guard(home, c, t, at)[0]]
+    check("a bare name beside a scratch file, or what comes through a pipe, is not taken for scratch", not slips, str(slips))
+    check("...and tidying in the temporary folder asks nothing", not held, str(held))
+
+    if os.name == "nt":         # (only the answer is tested: such a command is never run here)
+        said = lambda cmd: "can stop far more than its own program" in guard(home, cmd)[1]
+        ends = ["timeout 20 curl -s https://example.net", "cd /tmp && timeout -k 5 20s node a.js", "run(){ timeout 5 node a.js; }; run", "x=$(timeout $N node a.js)", "bash -c 'timeout 5 node a.js'",
+                "cat > /tmp/a.sh <<'EOF'\n#!/bin/bash\ntimeout 30 node a.js\nEOF\nbash /tmp/a.sh", "bash <<'E'\ntimeout 5 node a.js\nE", 'bash -lc "cd x\ntimeout 5 node a.js"',
+                "find . -exec timeout 5 cat {} \\;", "timeout $((60*2)) npm test", "timeout --signal KILL 10 node a.js", "rtk proxy timeout 5 node a.js", "eval 'timeout 5 node a.js'", "timeout 5 <x cat",
+                "echo 'cd x; timeout 5 node a.js' | bash", "echo 'cd x; timeout 5 node a.js' | while read c; do $c; done","echo 'cd x; timeout 5 node a.js' > a.sh", "echo 'cd x; timeout 5 node a.js' > run && ./run", "echo 'cd x; timeout 5 node a.js' > a.txt; ./a.txt", "python -c \"import os; os.system('cd x; timeout 5 node a.js')\"", 'git commit -m "Lamp" && timeout 5 node a.js',
+                'echo "$(timeout 5 node a.js)"', '"C:/Program Files/Git/bin/bash.exe" -c "cd x; timeout 5 node a.js"', 'git rebase -x "npm i; timeout 5 npm test" main', "echo \\'a; timeout 5 node a.js; echo \\'b", "npx concurrently 'a; timeout 5 node a.js'", "'timeout' 5 node a.js"]
+        others = ["timeout /t 5 /nobreak", "cmd /c timeout /t 5", "curl --max-time 20 https://example.net", "python x.py --timeout 20 a", 'git commit -m "raise the timeout 5 to 10"', "python - <<'EOF'\nrun(a, timeout=5)\nEOF",
+                  "cat > notes.md <<'E'\nLimits:\ntimeout 30 seconds for each call\nE", 'git commit -m "Lamp\n\ntimeout 30 seconds now"', 'cmd /c "timeout 5 < nul"',
+                  'git commit -m "Longer wait (timeout 30 to 60 s)"', 'git add a && git commit -m "Lamp; timeout 30 to 60 s" 2>&1', 'grep -rnE "sleep 5|timeout 30 s" docs', "rg -c 'kill|timeout 5 x' app", "python -c \"print('a; timeout 5 sleep')\""]
+        check("the shell's own timeout is refused on Windows, wherever it stands, with what to use instead", all(map(said, ends)), str([c for c in ends if not said(c)]))
+        check("...not Windows's wait, an option of that name, or the word in a text", not any(map(said, others)), str([c for c in others if said(c)]))
     nxt = ROOT.replace(os.sep, "/") + "-next/notes.md"
     check("a folder whose name only starts like the product's is not the product; nor is a path named inside sed's replacement",
           not guard(home, f"mkdir -p {ROOT.replace(os.sep, '/')}-next && echo x >> {nxt}")[0]

@@ -277,13 +277,19 @@ module.exports = function schedule(J) {
           if (put) { J.log(`schedule: "${e.name}" at ${e.at} was not run: the usage limit lasted past its time`); continue; }
           // Told only when Assistant was not looking then (off, or the file could not be read). An entry added or
           // changed after its time has not been missed, on any of the days it would have been due.
-          if (first || alive >= o.end) continue;
+          // (one for an exact time runs at the first look inside its window: not run and looked at since its start, it was added after it)
+          if (first || alive >= (exact ? o.start : o.end)) continue;
           const when = o.day === localDay(now) ? `at ${e.at}` : `on ${o.day} at ${e.at}`;
           if (exact) missed.push({ name: e.name, when });
           else if (e.prompt) missedQuiet.push(`"${e.name}" ${when}`);
           continue;
         }
         if (exact) { state[k] = 'queued'; changed = true; queue.push({ e, k, end: o.end }); waiting.add(k); continue; }
+        // several of its times are due at once (it was off, or waited behind something): the newest does the work of all
+        if (e.prompt && !e.on && list.some((x) => x.name === e.name && x.prompt === e.prompt && !x.on && x.off !== true && valid(x) && !isExact(x) && occurrences(x, now).some((n) => n.start > o.start && n.start <= t && t < n.end))) {
+          state[k] = 'skipped'; changed = true; deferredAt.delete(k); J.log(`schedule: "${e.name}" at ${e.at} left out: a later time of it is due too`);
+          continue;
+        }
         if (e.prompt && limited()) {                             // the mind's usage limit is reached: put off, not marked as run
           if (!put) { const kept = defer(state, k, e.name, o.start); changed = true; J.log(`schedule: "${e.name}" at ${e.at} ${kept ? 'put off: the usage limit is reached' : 'left out: the usage limit is reached and a later run of it already waits'}`); }
           continue;

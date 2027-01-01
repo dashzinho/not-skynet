@@ -38,6 +38,11 @@ JS = r"""
   // 1. words that never reached the mind do not end the wait; two requests do
   let c = mk();
   c.ask();
+  { const e = mk(); e.busy(true); e.ask(); e.hear('Yes, empty the shed list.', { score: 0.7 }); out.early = e.waits(); }
+  { const d = mk(); d.busy(true); d.ask(); const n = [d.said.length]; d.busy(false); d.J.emit('turn:end'); n.push(d.said.length); d.J.emit('ear:unheard'); d.J.emit('ear:unheard'); d.J.emit('ear:unheard');
+    d.hear('Yes.', { score: 0.55, after: 0.9 }); out.retried = d.waits();
+    out.last = [n, d.said.slice(-2), d.said.length]; }
+  c.ask();
   c.busy(true); c.hear('mm, the'); c.hear('hmm right'); c.hear('nine entries', { score: 0.3, after: 0.4 }); c.busy(false);
   out.unheard = { waits: c.waits(), sent: c.sent.length, mine: c.mine().length };
   c.hear('what is the weather like in Lisbon'); c.busy(false);
@@ -63,7 +68,7 @@ JS = r"""
     const c = mk();
     c.busy(true);
     if (o.held) c.held = 1;
-    if (!o.none) c.ask(o.ask);
+    if (!o.none) c.ask({ at: now() - 7, ...o.ask });      // (a turn that goes on is waited for six seconds)
     await sleep(15);
     if (o.before) o.before(c);
     const words = o.words || 'yes';
@@ -113,6 +118,7 @@ function after(name, last, waiting, follow) {
     J.s.earState = 'listening'; J.say('The shed list has nine entries.'); J.s.earState = 'standby';
     got.kept = [J.heldSpeech(), spoken];
   }
+  if (name === 'r') { J.openTalk = () => told.push('open talk'); proc.stdout.emit('data', '{"e":"ready"}\n'); J.say(last, { interrupt: false, forThem: true }); }
   const mine = proc;
   mine.stdout.emit('data', '{"e":"speaking","on":true}\n');
   setTimeout(() => mine.stdout.emit('data', '{"e":"speaking","on":false}\n'), 300);
@@ -124,6 +130,7 @@ const out = {
   nothing: after('b', 'I am about to empty the shed list.', false, false),
   follow: after('c', 'I am about to empty the shed list.', false, true),
   question: after('d', 'Shall I empty the shed list?', false, false),
+  reminder: after('r', 'Just a reminder: water the ferns.', false, false),
 };
 setTimeout(() => { console.log(JSON.stringify(out)); process.exit(0); }, 2200);
 """
@@ -149,6 +156,9 @@ def run(check):
     o = node(load("only_a_spoken_yes").JS.split("const FLIGHTS")[0] + JS, ROOT, env={**env, "NOTSKYNET_HOME": home})
     check("the requests run", "error" not in o, str(o.get("error")))
     if "error" not in o:
+        check("a yes said before the question was spoken is none, also when it names the act", o["early"] is True, str(o["early"]))
+        check("a short yes after he asked again is not taken for his own echo", o["retried"] is False, str(o["retried"]))
+        check("his question is the last thing of its turn, and something short he could not make out has it asked again, twice at most", o["last"][0] == [0, 1] and o["last"][1] == ["Sorry, I didn't catch that. Empty the shed list, all nine entries?"] * 2 and o["last"][2] == 3, str(o["last"]))
         x = o["unheard"]
         check("his echo and two fragments while he works: nothing reached the mind, and the question still waits, what was prepared with it",
               x == {"waits": True, "sent": 0, "mine": 0}, str(x))
@@ -176,4 +186,6 @@ def run(check):
         check("a line said while they talk is kept back and counted as such, with no word that it was said", x.get("kept") == [1, 0], str(x.get("kept")))
         check("nothing waits and it was no question: no listening (as before)", not [t for t in w["nothing"]["told"] if t.startswith("listen")] and w["nothing"]["asked"] == 0, str(w["nothing"]))
         check("...the short one, with follow-up on (as before)", [t for t in w["follow"]["told"] if t.startswith("listen")] == ["listen"], str(w["follow"]))
+        x = w["reminder"]
+        check("a reminder of theirs is answered like a question (\"five more minutes\"): the conversation is open, then the listening for an answer", [t for t in x["told"] if t in ("open talk", "listen 20")] == ["open talk", "listen 20"] and x["asked"] == 1, str(x))
         check("a question of his own: twenty seconds (as before)", w["question"]["told"].count("listen 20") == 1 and w["question"]["asked"] == 1, str(w["question"]))

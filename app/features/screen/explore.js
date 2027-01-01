@@ -85,7 +85,7 @@ module.exports = function explore(J, S) {     // S: { page(id), open(page, size,
   }
   const topicHtml = (t) => { const p = t.parent && x.topics.find((k) => k.key === t.parent);
     return `<p class="muted k-deck">${esc(x.title)} · ${p ? `${esc(p.title)} · ` : ''}${esc(t.title)}</p>${plain(t.html)}`; };
-  const unseen = () => x.topics.filter((t) => !t.seen);
+  const unseen = () => (x ? x.topics.filter((t) => !t.seen) : []);
 
   function askLine() {
     const ts = x.topics;

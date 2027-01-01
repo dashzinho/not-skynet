@@ -154,7 +154,7 @@ def main(a):
             print("You have not told me what you are working towards yet. Tell me the two or three things you most want to move, and I will work on them with you.")
         else:
             quiet = [g for g in live if (last_entry(g) and days_since(last_entry(g)["t"]) >= 14) or (not last_entry(g) and days_since(g["added"]) >= 7)]
-            print(f"You are working towards {len(live)} thing{'s' if len(live) != 1 else ''}: " + ", ".join(g["title"] for g in live) + "."
+            print((f"One thing: {live[0]['title'][:1].lower() + live[0]['title'][1:]}." if len(live) == 1 else f"You are working towards {len(live)} thing{'s' if len(live) != 1 else ''}: " + ", ".join(g["title"] for g in live) + ".")
                   + (f" {quiet[0]['title']} has gone quiet." if quiet else ""))
             for i, g in enumerate(live, 1):
                 print(line_for(g, i))

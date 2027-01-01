@@ -73,34 +73,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   c.J.emit('heard', 'there was a delay before the chart came up');
   const n1 = c.note('there was a delay before the chart came up');
   out.name = [/called you while you were still speaking/.test(n1), /had heard 3 of its 6 sentences/.test(n1), /NOT heard: "The second book has just been sent/.test(n1),
-    /kept that unheard rest in the queue as #1/.test(n1), /do not say it now/.test(n1), c.T.shown().map((x) => [x.name, x.part, x.done, x.left])];
+    /queuectl\.py hold "short name"/.test(n1), c.names()];
   c.ask('there was a delay before the chart came up'); later(1); c.text('Sorry about that delay.'); c.end(); c.speechEnd = Date.now();
-  later(5); c.T.tick(); const early = c.last();
-  later(14); c.T.tick(); const asked = c.last();
-  later(40); c.T.tick(); c.T.tick();
-  out.nameAsk = [early, asked, c.said.filter((s) => /^I hadn't finished/.test(s)).length];
-  c.lastEnd = asked;
-  const y = c.hear('Yes.');
-  out.nameYes = [y, c.last().slice(0, 60), /Month by month|The chart is up/.test(c.last()), /pass it on once a day is fixed/.test(c.last()), c.names()];
+  later(20); c.T.tick(); later(40); c.T.tick(); c.T.tick();
+  out.nameAsk = c.said.filter((s) => /want the rest/i.test(s)).length;
   // (his name after his last word cuts nothing: nothing is kept, nothing is told)
   c = world();
   c.ask('is it going to rain'); c.J.say('No rain tomorrow. A light wind from the west.'); c.play(2); c.speaking = false; later(6); c.byName();
   out.nameAfter = [c.note('and on sunday'), c.names()];
 
-  // ---- cut off to be corrected: the rest of that answer is not wanted ----
-  c = world();
-  c.ask('how far did I walk there'); c.J.say(ANSWER); c.play(2); c.cutIn();
-  const n2 = c.T.cutNote('no no, those numbers are steps, not metres');
-  out.corrected = [c.names(), /kept that unheard rest/.test(n2), /work it into this answer/.test(n2)];
-  // cut off for something else (they talked over him): kept, and the mind's own answer that covers it lets it go
-  c = world();
-  c.ask('plot next year and check the library mail'); c.J.say(ANSWER); c.play(4); c.cutIn();
-  const n3 = c.T.cutNote('you need to show numbers on the screen');
-  const keptNames = c.names();
-  c.ask('what about the book then'); later(1);
-  c.text('The second book has just been sent to your branch with a shelf number, the mail gives no pickup day so nothing was noted, and I will pass it on once a day is fixed.'); c.end();
-  out.covered = [/kept that unheard rest in the queue as #1/.test(n3), keptNames, c.names()];
-  // "Assistant, stop": kept, never asked about
+  // "Assistant, stop": nothing to go back to
   c = world();
   c.ask('plot next year and check the library mail'); c.J.say(ANSWER); c.play(4); c.byName(); c.J.emit('cancelled');
   out.stopKeeps = c.note('what is the weather');
@@ -146,6 +128,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   c.J.s.thinking = true;
   c.J.submit('for the second walk I have found the map by the way');
   await wait(2100);
+  out.askedAt = Date.now() - c.J.s.askedAt < 5000;
   out.both = [c.sent.length, /did you use the new route for that forecast/.test(c.sent[1] || ''), /one more request, not a replacement/.test(c.sent[1] || ''), /I have found the map by the way\]$/.test(c.sent[1] || '')];
 
   // ---- he asks during housekeeping: its silence is lifted, his answer is said, and whoever sent it is told no ----
@@ -157,6 +140,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const silentSaid = c.said.length;
   later(30);
   c.J.submit('what is the status of the stuff you are doing');
+  out.noAddition = [c.said.filter((s) => /that as well|noted|add/i.test(s)).length, c.sent.length, c.sent[c.sent.length - 1]];
   c.J.emit('harness', { k: 'user' });
   c.text('The helper has finished its changes and its self-test is still running.');
   c.text('done');
@@ -209,18 +193,10 @@ def run(check):
     if o.get("error"):
         check("the nothing-left-behind test ran", False, o["error"][:900])
         return
-    check("called by name while speaking: the mind is told what was heard and what was not, and that the app kept the rest",
-          o["name"][:5] == [True] * 5 and o["name"][5] == [["Rest of what I was saying", True, 3, 3]], str(o["name"]))
-    check("when what came in between is over he asks once whether they want the rest, not in the first seconds",
-          o["nameAsk"][0] != o["nameAsk"][1] and o["nameAsk"][1] == "I hadn't finished what I was telling you. Want the rest?" and o["nameAsk"][2] == 1, str(o["nameAsk"]))
-    check("a yes says the rest and only the rest, and it leaves the queue",
-          o["nameYes"][0] is True and o["nameYes"][1].startswith("Here is the rest. The second book has just been sent") and not o["nameYes"][2] and o["nameYes"][3] and o["nameYes"][4] == [], str(o["nameYes"]))
+    check("called by name while speaking: the mind is told what was heard, what was not, and how to hold the rest", o["name"] == [True, True, True, True, []], str(o["name"]))
+    check("...and the app does not offer the rest by itself afterwards: the mind keeps the thread", o["nameAsk"] == 0, str(o["nameAsk"]))
     check("his name said after he had finished cuts nothing: nothing kept, nothing told", o["nameAfter"] == ["", []], str(o["nameAfter"]))
-    check("cut off to be corrected: the rest of that answer is let go, and the mind is only told what was not heard",
-          o["corrected"] == [[], False, True], str(o["corrected"]))
-    check("cut off for something else: kept; and when the mind's next answer covers it, it leaves the queue by itself",
-          o["covered"] == [True, ["Rest of what I was saying"], []], str(o["covered"]))
-    check("\"Assistant, stop\" keeps nothing to ask about", "kept that unheard rest" not in o["stopKeeps"], str(o["stopKeeps"]))
+    check("\"Assistant, stop\" keeps nothing to ask about", "NOT heard" not in o["stopKeeps"], str(o["stopKeeps"]))
     check("an overview sent away before any topic was opened stays in the queue, theirs to call back, and is not asked about",
           o["sentAway"] == [["Evening briefing"], 0], str(o["sentAway"]))
     check("\"what's in the queue\" names it", o["sentAwayListed"][0] is True and "the evening briefing" in o["sentAwayListed"][1], str(o["sentAwayListed"]))
@@ -232,6 +208,8 @@ def run(check):
           o["both"] == [2, True, True, True], str(o["both"]))
     check("a question asked during housekeeping is answered out loud, the housekeeping's own word is not, and its sender is told it did not go through",
           o["housekeeping"] == [0, 1, 0, False, True], str(o["housekeeping"]))
+    check("when they last asked for something is kept, for \"undo that\"", o["askedAt"] is True, "")
+    check("...and it is a request of its own, sent at once: never \"got it, that as well\" to work they know nothing of", o["noAddition"][0] == 0 and o["noAddition"][2] == "what is the status of the stuff you are doing", str(o["noAddition"]))
     check("housekeeping left alone ends as before, in silence", o["housekeepingAlone"] == [True, 0], str(o["housekeepingAlone"]))
     check("housekeeping that only met the usage limit did not go through: its sender and the app are told, he is not",
           o["housekeepingAtTheLimit"] == [False, [["limit", False]], 0], str(o["housekeepingAtTheLimit"]))

@@ -11,7 +11,7 @@ take it back", never a silent nothing.
     undo.py note KIND "WHAT" [JSON]     written by a tool that is not Python (the app)
 
 From Python: import undo; undo.note("typed", "the 42 characters typed into Notepad", hwnd=..., n=42)"""
-import ctypes, json, os, subprocess, sys, time
+import ctypes, json, os, re, subprocess, sys, time
 from ctypes import wintypes
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -211,9 +211,10 @@ BACK = {"workspace": back_workspace, "typed": back_typed, "moved": back_moved, "
         "appvolume": back_appvolume, "keys": back_keys, "command": back_command}
 
 
-def last(as_json=False, force=False):
+def last(as_json=False, force=False, since=0.0):
+    """since: only what was done after this moment (what they asked for last): \"undo that\" after a note took back a watch of before it"""
     items = read()
-    live = [e for e in items if not e.get("undone")]
+    live = [e for e in items if not e.get("undone") and e["t"] >= since]
     out = {"ok": False}
     if not live:
         out["say"] = "There is nothing of mine to undo."
@@ -254,7 +255,8 @@ def last(as_json=False, force=False):
 
 def main(a):
     if a[:1] == ["last"]:
-        return last("--json" in a)
+        since = a[a.index("--since") + 1] if "--since" in a[:-1] else ""
+        return last("--json" in a, since=float(since) if re.fullmatch(r"\d+(?:\.\d+)?", since) else 0.0)
     if a[:1] == ["force"]:                                   # "yes, undo it": the newest one, however old
         return last("--json" in a, force=True)
     if a[:1] == ["list"]:

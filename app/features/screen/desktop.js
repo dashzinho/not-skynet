@@ -33,13 +33,16 @@ module.exports = function desktop(J) {
   // ---- the stage (screen/stage.pyw + os/): his own screen on the orb's monitor, the desktop orb hidden
   // while it is up; "give me the screen back" hides it (the desktop orb comes back), "take the screen" shows it ----
   // stageOnce: switched off in the settings, it is up for Settings all the same, until it is put away again (openSettings)
-  let stageHidden = false, stageSeenAt = 0, stageOnce = false;
+  let stageHidden = false, stageSeenAt = 0, stageStartedAt = 0, stageOnce = false;
   // (asked for, it comes to the front; by itself, at a start or a repair, it comes up behind what is open on that screen)
   // (the one window that is read: their hand on the Yes or No of the waiting question, seen by the window itself,
   // screen/press.py. Its output is a way only that process has: no token, no page and no tool can say it.)
+  // (--instead: one that has not been heard from for a minute, though its process may be there, makes way for this one)
   const startStage = (asked) => {
+    const stuck = !J.hasRole('stage') && Date.now() - Math.max(stageSeenAt, stageStartedAt, J.bootAt) >= 60000;
+    stageStartedAt = Date.now();
     try {
-      const p = spawn(J.P.PYW, [path.join(J.P.DESKTOP, 'stage.pyw'), ...(asked === true ? ['--front'] : [])], { detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+      const p = spawn(J.P.PYW, [path.join(J.P.DESKTOP, 'stage.pyw'), ...(asked === true ? ['--front'] : []), ...(stuck ? ['--instead'] : [])], { detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
       let buf = '';
       p.on('error', (e) => J.log(`stage failed ${e.message}`)); p.stdout.on('error', () => {});
       p.stdout.on('data', (d) => {
@@ -99,7 +102,7 @@ module.exports = function desktop(J) {
     if (process.env.NOTSKYNET_HUD_NO_ORB || !stageOn() || now - J.bootAt < 90000 || now - (stageSeenAt || J.bootAt) < 60000) return;
     if (J.healer.resting('stage')) return;
     J.healer.incident('stage', 'the stage is not running', 'restarted it', { detail: tailOf('stage.log') });
-    stageSeenAt = now; startStage();
+    startStage(); stageSeenAt = now;
     if (settings.popups !== false && !J.hasRole('popup')) startPopup();      // meanwhile, the pop-ups
   }, 10000);
   const startOrb = () => detached(J.P.PYW, [path.join(J.P.DESKTOP, 'orb.pyw')], 'orb');
@@ -144,11 +147,12 @@ module.exports = function desktop(J) {
     // (with a game open it was measured at nearly a minute, 27 Dec 2026). back: how far, by how long it took the last time.
     const his = J.running && J.running.get && J.running.get().voice, v = !muted && !down && his, loads = !!v && v.state === 'loading' && Date.now() - v.since < 90000, rest = listens && ear.rest || '';
     const wakes = loads || rest === 'back', sleeps = !!(J.idleMode && J.idleMode.on && J.idleMode.on()) || rest === 'off' || !!his && his.state === 'off' && /^idle/.test(his.detail || '');
-    // how far: by how long it took the last time (45 s, until one was measured); one that takes longer goes on, ever slower
-    const far = loads ? (Date.now() - v.since) / (v.took || 45000) : (Date.now() - (ear.restAt || 0)) / 4000, back = wakes ? Math.round((far < .8 ? far : .8 + .18 * (1 - Math.exp(.8 - far) ** 2)) * 50) / 50 : 0;
+    // how far: by how long it took the last time (45 s, until one was measured); one that takes longer goes on, ever slower. A whole start: some 25 s
+    const far = loads ? (Date.now() - v.since) / (v.took || 45000) : wakes ? (Date.now() - (ear.restAt || 0)) / 4000 : process.uptime() / 25, back = wakes || down === 'start' ? Math.round((far < .8 ? far : .8 + .18 * (1 - Math.exp(.8 - far) ** 2)) * 50) / 50 : 0;
     // (idle is shown as idle also while the PC has room to keep his models: he is then back at once, and his core stays)
-    // he hears and can answer now: the core of the brain is that, and nothing else (27 Dec 2026: "no core = no ready")
-    const ready = !bad && !waking && !rest;
+    // all of him is there: he hears, can answer and has his own voice. The core of the brain is that, and nothing else:
+    // standing there while his voice was still loading, it did not tell them when he was fully awake
+    const gone = !muted && !!his && his.state === 'off' && /^idle/.test(his.detail || ''), ready = !bad && !waking && !rest && !loads && !gone;
     return { muted, quiet: L.isQuiet(true), down, ready, wakes, sleeps, back, nomic: listens && ear.lost && !ear.mic,
       // how near he is to falling idle by himself, and the mode they chose: the brain pales, the core is smaller or fuller
       tired: J.idleMode && J.idleMode.tired ? J.idleMode.tired() : 0, mode: J.settings && J.settings.resourceMode || 'auto', job: jobsRunning() > 0, full: fullScreenNow() };

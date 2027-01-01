@@ -63,7 +63,7 @@ module.exports = function focus(J) {
     }
     if (f.warned || Date.now() - f.started < 5 * 60e3) return;
     let drift = 0; try { drift = driftFor(J.L.recentActivity(12), f.what); } catch {}
-    if (drift < 240 || asking || (J.present && !J.present()) || J.isSpeaking() || J.s.thinking || J.isMuted() || (J.L.isQuiet && J.L.isQuiet())) return;
+    if (drift < 240 || asking || (J.present && !J.present()) || (J.toldToWait && J.toldToWait()) || J.isSpeaking() || J.s.thinking || J.isMuted() || (J.L.isQuiet && J.L.isQuiet())) return;
     f.warned = Date.now(); write(f);
     J.log('focus: they have drifted; asked once');
     J.say(f.what ? `You set this block for ${f.what}. Still on it?` : 'This was a focus block. Still on it?', { interrupt: false });

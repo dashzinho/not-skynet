@@ -22,9 +22,9 @@ def run(check):
     check("one row for every part of the table, in its order: its name and whether a key was found, nothing else", o["parts"] == list(cat["parts"]) and o["rows"] == ["key,part"], str((o["parts"], o["rows"])))
     check("the row says whether a key was found: missing, found, or none needed", o["keyMissing"] is False and o["keyFound"] is True and o["noKeyNeeded"] is None, f"{o['keyMissing']} {o['keyFound']} {o['noKeyNeeded']}")
     check("the key itself reaches no window, no state and no log", o["leak"] is False, "")
-    check("parts put back at once land under their own settings, and an empty one is taken out of the file", o["put"] == {"frontModel": "claude:sonnet", "hearingEngine": "whisper:medium", "voiceEngine": "sapi", "lane": False, "look": False} and o["saves"] == 1, str((o["put"], o["saves"])))
+    check("parts put back at once land under their own settings, and an empty one is taken out of the file", o["put"] == {"pilotModel": "claude:sonnet", "hearingEngine": "whisper:medium", "voiceEngine": "sapi", "lane": False, "look": False} and o["saves"] == 1, str((o["put"], o["saves"])))
     check("hearing's change takes the listener round, as a repair of its own and not as a fault", o["killed"] == 1 and o["healing"] is True, f"{o['killed']} {o['healing']}")
-    check("a helper's change is announced, hearing's and the voice's are not (the voice reads its engine for every line), and one that did not change is not", o["events"] == ["front", "lane"], str(o["events"]))
+    check("a helper's change is announced, hearing's and the voice's are not (the voice reads its engine for every line), and one that did not change is not", o["events"] == ["pilot", "lane"], str(o["events"]))
     check("a helper keeps its session when its part was not what changed, and lets go of it when it was", o["keptWhenSame"] and o["droppedWhenChanged"], "")
     models, desk, page, main = src("app", "core", "engine", "plugs", "models.js"), src("app", "core", "engine", "settings", "settingsdesk.js"), src("app", "features", "screen", "os", "web", "settings.js"), src("app", "core", "engine", "run", "main.js")
     check("the keys file is read here and never written: not by this part, not by the desk of Settings, not by its page", o["keysUntouched"] is True and "writeFile" not in models and "renameSync" not in models

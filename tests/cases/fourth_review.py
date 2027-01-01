@@ -184,7 +184,7 @@ console.log(JSON.stringify({ auth: auth.map((e) => [e.err, e.final, /^API Error:
     cc, sd, rp = src("app", "features", "models", "claude-code", "index.js"), src("app", "core", "mind", "side.js"), src("app", "core", "mind", "replies.js")
     check("a side run that the session could not make is told once and not tried again; one that broke before its first step is tried once more",
           "r.kind === 'auth' || r.kind === 'billing'" in sd and "J.mindFailed(r.kind, false" in sd and "!job.again" in sd and "again: true" in sd and "ST.failKind(m)" in cc, "")
-    check("a failed turn is asked again by itself only when nothing was done or said in it", "owedTurn && !unasked && tool === null && said.length === 0" in rp, "")
+    check("a failed turn is asked again by itself only when nothing was done or said in it", "!unasked && tool === null && said.length === 0" in rp, "")
 
     # ---- the schedule: an end date, and the tools it may run ----
     o, err = node(r"""const fs = require('fs'), path = require('path'), os = require('os');

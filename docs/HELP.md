@@ -116,7 +116,7 @@ Nothing here is tied to one name or one model. Each part can be swapped on its o
 |---|---|---|
 | **His name and wake word** | The name you gave him ("Friday" until then), after "Hey" | Any name: tell him |
 | **Thinking** | Claude Code with your own login | Codex, OpenCode with any model it knows, a model on this PC, or any Anthropic-compatible provider |
-| **The small helpers** (the first word of a reply, the screen pilot, ...) | They follow what he thinks with | A model of your choice for each |
+| **The small helpers** (a quick answer while he works, the screen pilot, ...) | They follow what he thinks with | A model of your choice for each |
 | **Hearing** | Whisper on your PC | Another Whisper size, any server that speaks the OpenAI protocol, OpenAI or ElevenLabs |
 | **Speaking** | Kokoro on your PC | The natural voice (Chatterbox), such a server or service, Windows' own voice, or a Python file of yours |
 | **The brain's reader** | What he thought with at his first start | Claude Code, Codex, or a model on this PC (`~/not-skynet-brain/learning/settings.json`) |

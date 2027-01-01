@@ -62,9 +62,14 @@ function choose(J, id) {
 const DENY = [
   // (an Edit rule covers Write too: Claude Code warns that Write(...) deny rules never match)
   'Edit(~/.ssh/**)', 'Edit(~/.aws/**)', 'Edit(~/.gnupg/**)', 'Edit(~/.claude/settings.json)', 'Edit(~/.claude/settings.local.json)', 'Edit(~/.claude/.credentials.json)',
+  // (a server named in these starts with the next session, as a program with all their rights)
+  'Edit(~/.claude.json)', 'Edit(~/.mcp.json)',
   'Bash(rm -rf /:*)', 'Bash(rm -rf ~:*)', 'Bash(rm -rf C:/:*)', 'Bash(diskpart:*)', 'Bash(format:*)',
   'PowerShell(Format-Volume:*)', 'PowerShell(Clear-Disk:*)', 'PowerShell(diskpart:*)',
 ];
+// Their keys and what the brain keeps locked: closed to reading and searching in the conversation too. (A rule and not the guard,
+// which would start a Python before every file it reads. Tried: it holds for Read, and Grep and Glob leave such files out.)
+const shut = (J) => [...(J.P.SHARED ? [`${J.P.fwd(path.resolve(J.P.brainSettings()))}/locked/**`] : []), `${J.P.fwd(path.resolve(J.P.CONFIG))}/keys.json`].map((f) => `Read(${f})`);
 // "personal": true in this harness's options brings the person's own Claude Code setup (settings, skills, plugins,
 // instructions) into Assistant's session, as before 23 Nov 2026. Also used by itself when a session will not start without it.
 // What this run of the app has learnt about starting sessions. It lives with the app, not in one session object (a new
@@ -101,10 +106,12 @@ function writeSettings(J) {
       streams(J) ? { matcher: `^(?!(?:${QUIET_TOOLS})$).*`, hooks: [py(J.P.PY_STDLIB, path.join(H, 'progress.py'))] } : { hooks: [py(J.P.PY_STDLIB, path.join(H, 'progress.py'))] },
     ],
     // the change gate, after an edit: a broken data file or gutted instructions are put back, a broken tool reported
-    PostToolUse: [{ matcher: 'Write|Edit|MultiEdit|NotebookEdit', hooks: [{ ...py(J.P.PY_STDLIB, path.join(J.P.GUARD, 'changegate.py')), args: [path.join(J.P.GUARD, 'changegate.py'), 'post'] }] }],
+    PostToolUse: [{ matcher: 'Write|Edit|MultiEdit|NotebookEdit', hooks: [{ ...py(J.P.PY_STDLIB, path.join(J.P.GUARD, 'changegate.py')), args: [path.join(J.P.GUARD, 'changegate.py'), 'post'] }] },
+      // a site that refuses the page reader is read in their own browser (refused.py). Not for a run beside the conversation, which has none
+      { matcher: 'WebFetch', hooks: [py(J.P.PY_STDLIB, path.join(H, 'refused.py'))] }],
   },
   // a second layer behind the guard, enforced by Claude Code itself: things Assistant never does, even with a yes
-  permissions: { deny: DENY } };
+  permissions: { deny: [...DENY, ...shut(J)] } };
   // The two hooks of the terminal session: the answer read aloud when a turn ends (speak.ps1), and a prompt typed
   // into the terminal hushing the voice, with a chime (ack.py). A streaming session has no terminal to type into and
   // its words are spoken as they are written: what speak.ps1 sends is thrown away there (voice/speech.js, /say from
@@ -141,7 +148,7 @@ function writeSideSettings(J) {
       { matcher: 'mcp__.*', hooks: [py(path.join(J.P.GUARD, 'guard_send.py'))] },
     ],
     PostToolUse: [{ matcher: 'Write|Edit|MultiEdit|NotebookEdit', hooks: [py(path.join(J.P.GUARD, 'changegate.py'), 'post')] }],
-  }, permissions: { deny: DENY } };
+  }, permissions: { deny: [...DENY, ...shut(J)] } };
   if (!personal(J)) {
     const home = J.P.fwd(J.P.HOME);
     Object.assign(s, { claudeMdExcludes: ['**/.claude/CLAUDE.md', `${home}/.claude/CLAUDE.md`, `${home}/CLAUDE.md`, `${home}/CLAUDE.local.md`],
@@ -257,7 +264,8 @@ function create(J) {
   if (J.route) J.route('/connector', (req, res, url) => {
     const c = url.searchParams.get('c'), name = url.searchParams.get('name') || '';
     const say = (t) => res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end(t);
-    if (!['list', 'on', 'off'].includes(c)) return say('Usage: connectors.py list | on NAME | off NAME');
+    if (!['list', 'new', 'on', 'off'].includes(c)) return say('Usage: connectors.py list | new | on NAME | off NAME');
+    if (c === 'new') { if (Date.now() - (J._newConnectorAt || 0) < 10 * 60e3) return say('Your session has just started again for this. Is its tool not there, then it is not connected on their account: say so, and do not run this again.'); J._newConnectorAt = Date.now(); pendingSwitch = 'a new one'; return say('Your session starts again by itself in a moment, and this request is asked once more. Say only that you are having a look at it, and end your turn. Is its tool not there then, say so: do not connect it again.'); }
     const st = connectors(), cfg = CN.sane(opts().connectors);
     if (c === 'list') { const p = CN.plan(st, cfg); return say(`On: ${p.on.map(CN.label).join(', ') || 'none'}. Left out: ${p.off.map(CN.label).join(', ') || 'none'}.`); }
     const on = c === 'on';
@@ -403,11 +411,11 @@ function create(J) {
   }
   const sweepTimer = setInterval(sweep, 60000);
 
-  function send(text) {
+  function send(text, words) {
     if (stream) {
       if (note) { text = `${note} ${text}`; note = ''; }
       // it would not take the request (its input is closed): asked again of a fresh session, never lost
-      if (!stream.send(text)) { J.queueRequest(text); J.restartHarness('the session would not take a request'); }
+      if (!stream.send(text, words)) { J.queueRequest(text); J.restartHarness('the session would not take a request'); }
       return;
     }
     watcher.expect(String(text).replace(/[\x00-\x1f\x7f]/g, ' '));
@@ -545,7 +553,7 @@ function create(J) {
     stop: () => { stop(); clearInterval(sweepTimer); clearInterval(statTimer); },
     alive: () => !!term || !!(stream && stream.alive()),
     lastActivity: () => (stream && stream.lastAt) || 0,      // when the streaming session last wrote anything at all (engine/plugs/harness.js: hung)
-    send, interrupt: () => { if (stream) stream.interrupt(); else if (term) term.write('\x1b'); },          // Escape ends a running turn
+    send, interrupt: (stop) => { if (stream) stream.interrupt(stop); else if (term) term.write('\x1b'); },          // Escape ends a running turn
     input: (d) => { if (term) term.write(d); },
     resize: (c, r) => { if (term) term.resize(c, r); },
     handleError, errorLine, watch,

@@ -60,12 +60,14 @@ module.exports = function manager(J) {
       try { mine.start({ cols, rows }); } catch (e) { J.healer.incident('session', `${H.label} did not start: ${e.message}`, 'trying again'); exited(e.message, mine); }
     });
   }
+  let sending = null;
+  J.on('cancelled', () => clearTimeout(sending));              // ("stop" in the moment before it goes out)
   function harnessReady(h = cur) {
     if (h !== cur || ready) return;
     ready = true; downSince = 0;
     J.log(`session ready (${describe()})`);
     J.emit('session:ready');
-    if (queued) { const q = queued; queued = null; setTimeout(() => J.sendToHarness(q), 300); }
+    if (queued) { const q = queued; queued = null; clearTimeout(sending); sending = setTimeout(() => J.sendToHarness(q), 300); }
   }
   // the session ended by itself (crash, update, exit): bring it back so Assistant never goes deaf; back off if it keeps dying
   function exited(why, h = cur) {
@@ -109,15 +111,16 @@ module.exports = function manager(J) {
   // refresh). Here and not where a request is composed, because not everything that reaches a session was composed:
   // a request that waited for the session to be ready, one asked again after a restart, the housekeeping. Once per
   // session, whatever comes first.
+  // words: what the person said of it, for the panel; the rest of a request is notes of the app's, and those are not shown
   let opened = false;
-  function send(text) {
+  function send(text, words = '') {
     if (!cur || !ready || !cur.alive()) { queued = text; return false; }
     if (!opened) {
       opened = true;
       let o = ''; try { o = J.brain && J.brain.openingBlock ? J.brain.openingBlock(String(text)) : ''; } catch (e) { J.log(`session opening: ${e.message}`); }
       if (o) text = `${o} ${text}`;
     }
-    cur.send(text);
+    cur.send(text, words);
     askedAt = heardAt = Date.now(); toolOpen = false;      // (the watchdog below: a request is with the session from now)
     return true;
   }
@@ -202,7 +205,7 @@ module.exports = function manager(J) {
     if (!ev || ev._late) return;
     heardAt = Date.now();
     if (ev.k === 'tool') toolOpen = true; else if (ev.k === 'text' || ev.k === 'end' || ev.k === 'user') toolOpen = false;
-    if (ev.k === 'end') askedAt = 0;
+    if (ev.k === 'end' && !ev.more) askedAt = 0;
   });
   // (a request he stopped is over, whether or not the session says so; and only while the conversation itself still
   // holds the request open, J.s.turnOpen: a terminal session does not report the end of a turn that was stopped)

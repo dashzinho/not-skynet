@@ -119,7 +119,8 @@ module.exports = function helpers(J) {
           const s = firstSentence(t.text);
           if (s && s !== h.step) { h.step = s; h.steps = h.steps.concat({ t: s, at: t.at }).slice(-6); }
         }
-        if (h.ended !== 'session') h.state = 'working';         // it wrote something: it is alive (again)
+        // it wrote something: it is alive (again). (Not the last lines of one he has just stopped: "I'm still on the hotel search", minutes after "stopped")
+        if (h.ended !== 'session' && !(h.ended === 'by him' && now - (h.stoppedAt || 0) < 20e3)) { h.state = 'working'; if (h.ended === 'by him') h.ended = ''; }
       }
       // (sent back with a word, it can be done again before it was seen at work: a new report, and nothing else changed)
       if (t && t.kind === 'done' && was === 'done' && t.at !== h.doneAt) J.emit('helper', { ...h, event: 'again', text: t.text });
@@ -162,7 +163,7 @@ module.exports = function helpers(J) {
     if (ev.k !== 'tool' || !/^(?:TaskStop|KillShell|KillBash)$/.test(ev.name || '')) return;
     const inp = JSON.stringify(ev.input || {});
     for (const h of known.values()) {
-      if ((h.state === 'working' || h.state === 'quiet') && inp.includes(h.id)) { h.state = 'stopped'; h.ended = 'by him'; h.lastAt = Date.now(); changedState(h); persist(Date.now()); }
+      if ((h.state === 'working' || h.state === 'quiet') && inp.includes(h.id)) { h.state = 'stopped'; h.ended = 'by him'; h.lastAt = h.stoppedAt = Date.now(); changedState(h); persist(Date.now()); }
     }
   });
   // the session ended (a restart, a refresh, a crash): what it had started ended with it

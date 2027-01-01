@@ -12,9 +12,9 @@ SAID = {"Yes, mute yourself and go to sleep.": BOTH, "Go to sleep and mute yours
         "I want to go to sleep": None, "Mute yourself when the film starts": None, "Mute yourself and play some music": None, "Yes, don't mute yourself": None,
         "Why did you mute yourself and go to sleep?": None, "I go to sleep at eleven and wake at seven": None, "Go to sleep? No.": None, "Go to sleep, no": None, "Mute yourself? No, thanks.": None, "Computer, go to sleep": SLEEP, "No, I said go to sleep.": SLEEP, "We said mute yourself": MUTE,
         "I said don't go to sleep": None, "Yes": None, "Nice to meet you": None, "Don't go to sleep": None}
-UP = ["Wake up, Nova.", "wake up nova", "Hey, wake up Nova!", "Week up Nova", "Wait up, Nova", "Way cup Nova.", "Nova, wake up", "Nova wake up please", "Okay Nova, can you wake up?", "Weck up Nova",
+UP = ["They wake up Nova.", "The wake up, Nova.", "They Nova, wake up.", "Wake up, Nova.", "wake up nova", "Hey, wake up Nova!", "Week up Nova", "Wait up, Nova", "Way cup Nova.", "Nova, wake up", "Nova wake up please", "Okay Nova, can you wake up?", "Weck up Nova",
       "Wakey, Nova", "Good morning, Nova.", "Acorda, Nova", "Réveille-toi Nova", "Nova, Nova!", "Nova. Nova.", "Walkie-ope Nova.", "Wacky up Nova", "Walk your Nova", "Wacken up it Nova", "Nova, walk you up", "Nova Wacoup", "That is fine. Wake up, Nova.", "And wake up Nova", "Alright, wake up, Nova", "Well, wake up Nova", "Wake up Nova, is it late?"]
-STAYS = ["", "I told Nova that", "Did Nova say so?", "when I wake up Nova talks too much", "Don't wake up Nova", "Nova is asleep", "I think Nova is good at it", "wake up", "Come here", "So Nova and Nova again are names",
+STAYS = ["They wake up Nova every morning.", "They wake up Nova, and then he talks.", "He woke up Nova.", "They come back, Nova.", "Did they wake up Nova?", "", "I told Nova that", "Did Nova say so?", "when I wake up Nova talks too much", "Don't wake up Nova", "Nova is asleep", "I think Nova is good at it", "wake up", "Come here", "So Nova and Nova again are names",
          "the way of Nova", "Nova, open Spotify", "I wake up early", "Walk with Nova", "Work on Nova", "We are done with Nova", "Welcome Nova", "What is Nova?", "Nova walked over to them yesterday", "Nova wakes me up.",
          "Nova walks the dog.", "Nova, weekend plans?", "Nova wake word is broken", "Wake up Nova is a nice line"]
 JS = """const P = require(process.argv[1] + '/app/core/engine/settings/paths.js'); P.assistant = () => 'Nova';
@@ -42,6 +42,8 @@ function make() {
   a.J.emit('addressed', {});
   out.woken = [a.J.idleMode.told(), a.ear.splice(0), a.mute.slice(), fs.existsSync(path.join(dir, 'asleep'))];
   const c = make(); c.J.emit('heard', 'I am off to bed');
+  { const q = [], e = make(); e.J.L = { setQuiet: (on, m) => q.push(on ? m : 'off') }; const say = (t, m) => { if (t) e.J.emit('heard', t); return e.rest('quiet&m=' + m); };
+    out.quiet = [say('no more news for ten minutes', '10'), say('', '0'), say('I am free again', '0'), say('Look over this page for me', 'off'), say("you don't have to be quiet anymore", '0'), say('silence is over', '0'), say('what does this page say', '0'), q]; }
   out.mind = [c.rest('sleep'), c.rest('unmute'), c.rest('wake')]; c.J.s.turnOpen = true; await wait(700);
   out.answers = c.J.idleMode.told(); c.J.s.turnOpen = false; await wait(700); out.then = c.J.idleMode.told();
   c.J.emit('ear:state', 'listening'); out.pressed = c.J.idleMode.told();
@@ -128,12 +130,13 @@ def run(check):
 
     r = subprocess.run(["node", "-e", IDLE, ROOT], capture_output=True, text=True, encoding="utf-8", timeout=60)
     x = last(r) or {}
-    check("the made-up app ran", len(x) == 16, (r.stderr or r.stdout)[-500:])
-    if len(x) == 16:
+    check("the made-up app ran", len(x) == 17, (r.stderr or r.stdout)[-500:])
+    if len(x) == 17:
         check("told to sleep: the listener knows it, nobody is heard without his name, and he is muted with it when that was asked", x["slept"][0] and "asleep 2" in x["slept"][1] and "talk closed" in x["slept"][1] and x["slept"][2] == [True], str(x["slept"]))
         check("a round of his own does not end it", x["own"][0] and "asleep 0" not in x["own"][1], str(x["own"]))
         check("nor does a restart, of him or of his hearing", x["restarted"][0] and "asleep 2" in x["restarted"][1], str(x["restarted"]))
         check("woken, he is up, and heard again", x["woken"][0] is False and "asleep 0" in x["woken"][1] and x["woken"][2] == [True, False] and not x["woken"][3], str(x["woken"]))
+        check("quiet 0 ends the quiet, only on words of theirs about it (it was an hour of quiet)", x["quiet"] == ["ok", "no", "ok", "no", "ok", "ok", "no", [10, "off", "off", "off"]], str(x["quiet"]))
         check("his mind can put him to sleep, only when they have just spoken, and cannot wake or unmute him", x["unasked"] == "no" and x["mind"] == ["ok", "no", "no"], str([x["unasked"], x["mind"]]))
         check("...once his answer is out", x["answers"] is False and x["then"] is True, str([x["answers"], x["then"]]))
         check("a press on him, or a request they type, wakes him too", x["pressed"] is False and x["typed"] is False, str([x["pressed"], x["typed"]]))

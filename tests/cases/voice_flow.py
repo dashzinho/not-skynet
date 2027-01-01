@@ -14,7 +14,7 @@ def load():
     src = open(os.path.join(ROOT, "app", "features", "voice", "tts_daemon.py"), encoding="utf-8").read()
     tree = ast.parse(src)
     # (15 Dec 2026: pieces() asks quick_head() for a short start of a long first sentence, tests/cases/first_sound_sooner.py)
-    names = ("FLOW_WORDS", "FLOW_WORDS_OTHER", "HEAD_OVER", "HEAD_CUT", "DANGLING", "ABBREVIATIONS", "TAGS_RX")
+    names = ("FLOW_WORDS", "FLOW_WORDS_OTHER", "HEAD_OVER", "HEAD_CUT", "DANGLING", "ABBREVIATIONS", "SENTENCES", "TAGS_RX")
     keep = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in ("pieces", "flowing", "marks", "quick_head", "may_cut"))
             or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") in names or any(getattr(e, "id", "") in names for e in getattr(t, "elts", [])) for t in n.targets))]
     ns = {"re": re, "languages": languages}

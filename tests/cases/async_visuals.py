@@ -65,4 +65,4 @@ def run(check):
     check("in the floater the steps build up (earlier ones stay, dimmed)", "k-build" in kit and "k-step-done { display: block" in css.replace(".k-step-done, body.k-steps.k-build article[data-step].k-step-done", ".k-step-done"), "")
     check("the pop-up passes sentences to the page and glows while he talks", "t: 'spot'" in pop and "classList.toggle('talking'" in pop, "")
     ins = open(os.path.join(ROOT, "starter", "brain", "instructions.md"), encoding="utf-8").read()
-    check("his instructions: slow visuals go to a background helper, he answers at once", "Visuals that take work" in ins and "never wait in silence" in ins, "")
+    check("his instructions: slow visuals go to a background helper, he answers at once", "Visuals that take work" in ins and "are built in the background. Answer at once" in ins, "")

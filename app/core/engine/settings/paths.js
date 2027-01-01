@@ -50,7 +50,11 @@ try { LAYOUT = JSON.parse(fs.readFileSync(process.env.NOTSKYNET_LAYOUT || path.j
 // one is made by instance.js)
 try {
   if (fs.existsSync(ONE ? CONFIG : HOME_DIR)) {
-    for (const d of new Set(Object.entries(LAYOUT).filter(([k, v]) => k !== '_' && /^(state|brain)\//.test(v)).map(([k, v]) => (/\.[a-z0-9]+$/i.test(k) ? path.dirname(v) : v)))) {
+    // (what stands in state/live is a file, with an ending or without. "quiet" and "asleep" were made folders here, so quiet mode and his sleep
+    // over a restart were never kept, without a word: an empty folder of that name goes)
+    const FILES = Object.values(LAYOUT).filter((v) => /^state\/live\/[^./]+$/.test(v));
+    for (const v of FILES) try { fs.rmdirSync(area(v)); } catch {}
+    for (const d of new Set(Object.entries(LAYOUT).filter(([k, v]) => k !== '_' && /^(state|brain)\//.test(v)).map(([k, v]) => (/\.[a-z0-9]+$/i.test(k) || FILES.includes(v) ? path.dirname(v) : v)))) {
       if (/^(state\/|brain\/(tracking|upkeep)$)/.test(d)) fs.mkdirSync(area(d), { recursive: true });
     }
   }
@@ -192,6 +196,8 @@ module.exports = {
   selfPages: () => [...new Set(['not-skynet', module.exports.assistant().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')])].map((n) => path.join(KNOWLEDGE, 'systems', `${n}.md`)),
   personal: () => readJson(data('personal.json'), {}) || {},   // his hot words, sites, what each connector is
   firstName: () => String((readJson(data('profile.json'), {}) || {}).name || '').trim().split(/\s+/)[0],
+  // how they like to be addressed, when they asked for it (profile.json "title": "boss"): a word or two, else nothing
+  title: () => (/^\p{L}[\p{L} .'-]{0,19}$/u.exec(String((readJson(data('profile.json'), {}) || {}).title || '').trim()) || [''])[0],
   // What the assistant is called (18 Dec 2026: it was written into the program). The person's own choice
   // (profile.json "assistant"), else the product's default (engine/settings/product.json). A name is a word or two: letters
   // first, then letters, digits, spaces or dashes, at most 24 characters; anything else is not a name and the default stands (the name goes into
