@@ -145,10 +145,11 @@ function dots(n, i) {
   stateChip();
 }
 // what he is doing, in the corner: working on it, presenting (slide 2 of 5), speaking
+let called = '%ASSISTANT%';
 function stateChip() {
   const w = cur.id === 'assistant-working.html' && cur.open;
   $('shell').classList.toggle('working', w);
-  $('state').textContent = w ? 'Working' : dots.n > 1 ? `Presenting · ${dots.i + 1}/${dots.n}` : $('shell').classList.contains('talking') ? 'Speaking' : '%ASSISTANT%';
+  $('state').textContent = w ? 'Working' : dots.n > 1 ? `Presenting · ${dots.i + 1}/${dots.n}` : $('shell').classList.contains('talking') ? 'Speaking' : called;
 }
 // live captions: the sentence he is saying, word by word
 let capTimer = null;
@@ -216,7 +217,7 @@ $('x').onclick = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({
 addEventListener('keydown', (e) => { if (e.key === 'Escape') $('x').onclick(); });
 function connect() {
   ws = new WebSocket(`ws://${location.host}/?t=${token}&role=popup&slot=${SLOT}`);
-  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.slot != null && +m.slot !== SLOT) return; if (m.t === 'popupquit') withApi((a) => a.quit()); else if (m.t === 'popup') apply(m); else if (m.t === 'popupcmd' && cur.open && m.cmd === 'scroll') toFrame({ t: 'scroll', dir: m.dir }); else if (m.t === 'spot' && cur.open && ready) toFrame({ t: 'spot', text: m.text });   /* captions: by the orb (22 Nov 2026) */ else if (m.t === 'vlevel' && cur.open && $('shell').classList.contains('talking')) document.documentElement.style.setProperty('--vl', Math.min(1, (+m.v || 0) * 1.6).toFixed(3)); else if (m.t === 'talking') { $('shell').classList.toggle('talking', !!m.on && cur.open); if (!m.on) document.documentElement.style.setProperty('--vl', '0'); stateChip(); } else if (m.t === 'popupstep' && cur.open && m.id === cur.id) { cur.step = m.step; if (ready) toFrame({ t: 'step', i: m.step }); } };
+  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.slot != null && +m.slot !== SLOT) return; if (m.t === 'named') { called = m.name; stateChip(); } else if (m.t === 'popupquit') withApi((a) => a.quit()); else if (m.t === 'popup') apply(m); else if (m.t === 'popupcmd' && cur.open && m.cmd === 'scroll') toFrame({ t: 'scroll', dir: m.dir }); else if (m.t === 'spot' && cur.open && ready) toFrame({ t: 'spot', text: m.text });   /* captions: by the orb (22 Nov 2026) */ else if (m.t === 'vlevel' && cur.open && $('shell').classList.contains('talking')) document.documentElement.style.setProperty('--vl', Math.min(1, (+m.v || 0) * 1.6).toFixed(3)); else if (m.t === 'talking') { $('shell').classList.toggle('talking', !!m.on && cur.open); if (!m.on) document.documentElement.style.setProperty('--vl', '0'); stateChip(); } else if (m.t === 'popupstep' && cur.open && m.id === cur.id) { cur.step = m.step; if (ready) toFrame({ t: 'step', i: m.step }); } };
   ws.onclose = () => setTimeout(connect, 1500);
 }
 connect();

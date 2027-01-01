@@ -29,7 +29,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from . import ask, brief, checks, computer, connect, conversations, documents, feed, files, gate, health, intake, lately, lookup, outside, settings, store, tend, write
+from . import ask, brief, checks, computer, connect, conversations, documents, feed, files, gate, health, intake, lately, lookup, named, outside, settings, store, tend, write
 from .start import start
 from .search import search
 
@@ -76,9 +76,11 @@ def run(once=False, again=False):
                     break
                 tell("The new program does not load: it goes on with the one from before.")
                 mine, his = now, owned.pid
-            for part in ("papers", "conversations", "night", "sources"):
+            for part in ("name", "papers", "conversations", "night", "sources"):
                 try:
-                    if part == "papers" and settings.load()["papers"]:
+                    if part == "name":
+                        named.step(tell)
+                    elif part == "papers" and settings.load()["papers"]:
                         intake.step(tell)
                     elif part == "conversations" and (time.time() - heard >= 60 or conversations.asked()):
                         heard = time.time()

@@ -100,6 +100,33 @@ def was_seen(page, state):
     return day if mark == _mark(page.body) else None
 
 
+def renamed(olds, new, bodies):
+    """A page goes by another name (named.py): what is remembered of it does too. bodies: {page: (its text before, and now)}, of those
+    whose text that changed: there is nothing new in them to look at."""
+    was, state, one = _state(), _state(), lambda p: new if p in olds else p
+    for name, (before, now) in bodies.items():
+        its = state["seen"].get(name)
+        if isinstance(its, list) and its[:1] == [_mark(before)]:
+            state["seen"][name] = [_mark(now), *its[1:]]
+        if its := state.get("headed", {}).get(name):        # (a heading that is not there counts as taken out by hand: arrange.py)
+            called = dict(zip(*(re.findall(r"(?m)^## (.+)$", text) for text in (before, now))))
+            state["headed"][name] = [called.get(h, h) for h in its]
+    links, no_more = state.get("links", {}), state.get("not", {})
+    for its in (*(state.get(k) for k in ("seen", "failed", "arranged", "headed", "theirs")), links.get("shown")):
+        for old in sorted(olds & {*(its or {})}):
+            its.setdefault(new, its.pop(old))
+    pair = lambda some: sorted({*map(one, some)})
+    if links.get("named"):
+        links["named"] = {" ".join(pair(k.split(" "))): n for k, n in links["named"].items()}
+    for kind, its in no_more.items():       # (beside the pages stands the name of a group, or a day)
+        no_more[kind] = its if kind == "names" else [[one(x[0]), *x[1:]] for x in its] if kind == "apart" else [[*x[:2], *map(one, x[2:])] for x in its] if kind == "gone" \
+            else [pair(x) for x in its] if kind in ("linked", "unlinked") else [[*dict.fromkeys(map(one, x))] for x in its]
+    if state.get("mains"):
+        state["mains"] = {k: pair(x) if isinstance(x, list) else x for k, x in state["mains"].items()}
+    if state != was:
+        write.put(settings.folder() / "tend.json", json.dumps(state))
+
+
 def _mark(text):
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:12]
 

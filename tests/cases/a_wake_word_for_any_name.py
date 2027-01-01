@@ -60,7 +60,7 @@ def run(check):
         check("another name without the keyword engine installed: the ready-made word listens, and it says why", o["none"][:2] == ["ready", "hey_mycroft_v0.1"] and "not installed" in o["none"][2], str(o["none"]))
         check("the settings can name the engine, or a wake word model of the person's own; a file that is gone is not used", o["forced_ready"] == ["ready", "hey_mycroft_v0.1"] and o["file"] and o["gone_file"] == ["ready", "hey_mycroft_v0.1"], str(o))
         check("...or a model the wake word package publishes, by its name (19 Dec 2026)", o["named"] == ["ready", "hey_marvin_v0.1"], str(o["named"]))
-        check("what is listened for is the name with and without 'hey'", o["phrases"] == [["HEY NOVA", "NOVA"], ["HEY MARY ANN", "MARY ANN"], []] and o["said"] == "Hey Nova", str(o["phrases"]))
+        check("what is listened for is the name with and without 'hey'", o["phrases"] == [["HEY NOVA", "NOVA"], ["HEY MARY ANN TWO", "MARY ANN TWO"], []] and o["said"] == "Hey Nova", str(o["phrases"]))
         check("a name is a word or two and nothing else", o["valid"] == [True, True, False, False, False, False, False, False], str(o["valid"]))
         check("only the model's own files leave the archive, into its own folder", o["unpacked"] == o["want"] and not o["outside"], str(o["unpacked"]))
         check("the setup knows what a name still lacks", all(o["needs"]), str(o["needs"]))

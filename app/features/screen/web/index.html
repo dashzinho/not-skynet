@@ -523,6 +523,7 @@ function connect() {
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.t === 'out') term.write(m.d);
+    else if (m.t === 'named') location.reload();
     else if (m.t === 'exit') $('ended').classList.add('show');
     else if (m.t === 'hello') { silence = m.silence; ear = m.earState; earReady = m.earReady; render(); }
     else if (m.t === 'voice') {

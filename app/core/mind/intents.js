@@ -591,8 +591,7 @@ const HUSHED = /^(?:you (?:can|may) )?(?:(?:mute|meet|moot) (?:yourself|your sel
 const ROUND = /^(?:yes|yeah|yep|sure|no|nope|ok|okay|alright|all right|right|well|so|now|then|just|please|and|also|uh+|um+|thanks|thank you|(?:can|could|would|will) you)(?: |$)/;
 const TAIL = /(?:^| )(?:please|now|again|for now|for a (?:bit|while)|too|as well|thanks|thank you)$/;
 function restAsked(said) {
-  const own = String(P.assistant()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const name = `(?<![\\p{L}\\p{N}])(?:hey |ok |okay )?(?:${own}|assistant)(?![\\p{L}\\p{N}'])`;
+  const name = `(?<![\\p{L}\\p{N}])(?:hey |ok |okay )?(?:${P.heardName()}|assistant)(?![\\p{L}\\p{N}'])`;
   const text = String(said || '').replace(/[\u2018\u2019]/g, "'").replace(new RegExp(`\\bmute ${name}`, 'iu'), 'mute yourself').replace(new RegExp(name, 'giu'), ',').toLowerCase();
   const all = text.split(/[.!?]+(?:\s+|$)/).filter((s) => /\w/.test(s)), got = {};
   for (const [i, sentence] of all.entries()) {

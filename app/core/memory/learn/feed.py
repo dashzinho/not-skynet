@@ -18,7 +18,7 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
-from . import lately, links, settings, shape, store, theirs, worker, write
+from . import lately, links, named, settings, shape, store, theirs, worker, write
 from .arrange import LEANS, NOW, STARTS, blocks, leads
 from .keys import hide
 from .quote import claimed, given, holds, plain
@@ -162,7 +162,8 @@ def known(turns, folder, whole=False):
             near.append(h["page"])
     listed = "\n".join(f"- {p.id} ({p.type}{', FULL' if full(p) else ''}): {p.front.get('summary', '')}" for p in pages.values() if p.type not in ("log", "document"))
     groups = "\n".join(f"- {n}: {', '.join(sorted(g['pages']))}" for n, g in store.groups(pages).items()) or "(none yet)"
-    return pages, f"PAGES\n{listed}\n\nGROUPS NOW\n{groups}\n\nTHE CLOSEST ONES\n" + "\n\n".join(f"== {n}\n{_shown(pages[n], said)}" for n in near[:7])
+    told = named.told(pages)
+    return pages, (f"{told}\n\n" if told else "") + f"PAGES\n{listed}\n\nGROUPS NOW\n{groups}\n\nTHE CLOSEST ONES\n" + "\n\n".join(f"== {n}\n{_shown(pages[n], said)}" for n in near[:7])
 
 
 def full(page):
@@ -237,10 +238,11 @@ def learn(name, turns, folder="", ask=None, still=lambda: True):
     asked = [answer[k] for k in ("log", "facts", "corrections", "new_pages", "groups", "links", "projects") if k in answer]
     if not asked or not all(isinstance(v, list) and (not v or any(isinstance(x, dict) for x in v)) for v in asked):
         raise worker.Unclear("not in the form asked for")
+    named.lead(answer, pages)
     _elsewhere(answer, pages, plain("\n".join(t["text"] for t in new if t["who"] == "person")), ask or worker.ask)
     if not still():
         return [], 0
-    where, wrote, out = f"{name} conversation {day}", [], _struck(answer, name, time.strftime("%A %Y-%m-%d", then), talk, ask or worker.ask)
+    where, wrote, out = f"{name} conversation {day}", [], _struck(answer, name, time.strftime("%A %Y-%m-%d", then), "\n\n".join(filter(None, (talk, named.told(pages)))), ask or worker.ask)
     if not still():
         return [], 0
     theirs_said, all_said, happened = plain("\n".join(t["text"] for t in new if t["who"] == "person")), plain(said([t for t in new if t["who"] != "did"])), plain(said(new))

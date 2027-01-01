@@ -280,9 +280,9 @@ function report() {
 
 // ---------- his app ----------
 const on = {
-  up({ kit: k }) { kit = k; downAt = 0; told = ''; handed = undefined; homeAt = 0; line_($('nohim'), ''); if (!ui.there) { ui.there = true; win.arrange(); } desk.settings({ t: 'up' }); desk.writing({ t: 'up' }); },
+  up({ kit: k }) { kit = k; downAt = 0; told = ''; handed = undefined; homeAt = 0; line_($('nohim'), ''); if (!ui.there) { ui.there = true; win.arrange(); } desk.settings({ t: 'up' }); desk.writing({ t: 'up' }); on.named(); },
   down() { kit = null; downAt ||= Date.now(); state({ down: 'gone' }); desk.settings({ t: 'down' }); desk.writing({ t: 'down' }); },
-  state: (m) => state(m.d || {}), stage: page, spot: (m) => spot(String(m.text || '')), home: (m) => home(m.h || {}), screen: command, settings: (m) => desk.settings(m), talk: (m) => desk.writing(m),
+  named: () => terms.ask().catch(() => {}), state: (m) => state(m.d || {}), stage: page, spot: (m) => spot(String(m.text || '')), home: (m) => home(m.h || {}), screen: command, settings: (m) => desk.settings(m), talk: (m) => desk.writing(m),
   popupcmd: (m) => { if (m.cmd === 'scroll') post(inHand(), { t: 'scroll', dir: m.dir }); },
   stagewin: (m) => api()?.show?.(!!m.show), stagequit: () => { if (api()?.quit) api().quit(); else addEventListener('pywebviewready', () => api().quit(), { once: true }); },
 };

@@ -115,7 +115,17 @@ module.exports = function prompt(J) {
     let city = ''; try { city = String(J.P.profile().city || '').replace(/\s+/g, ' ').trim().slice(0, 60); } catch {}
     return city ? `\n\nWHERE THEY LIVE\n${city}. "Here", "near me" and a place to look in mean there, unless they say they are elsewhere.` : '';
   }
+  // The session that runs was told its name when it began. Renamed since (ears/wakesetup.py), it hears so once, with the next
+  // request; a session begun anew for it would cost the conversation and what it has running.
+  let called = '';
+  if (J.on) J.on('request:compose', (req) => {
+    const now = J.P.assistant();
+    if (!called || now === called) return;
+    req.prefix.push(`[You are called ${now} now, no longer ${called}, whatever your instructions say. Whoever calls you ${called} out of habit still means you.]`);
+    called = now;
+  });
   function composePrompt(id, addendum = '') {
+    called = J.P.assistant ? J.P.assistant() : '';
     told = asksFirst();
     return base() + persona() + rules() + home() + goals() + paperwork() + standing() + (J.brain ? J.brain.promptBlock({ journal: false }) : '') + (addendum || '');
   }

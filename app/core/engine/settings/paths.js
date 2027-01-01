@@ -192,8 +192,12 @@ module.exports = {
     return home;
   },
   profile: () => readJson(data('profile.json'), {}) || {},     // name, city, watchlist, chrome_profile
-  // the pages about him in a brain of its own, how they want him to be: under the name he is plugged in by, and theirs for him
-  selfPages: () => [...new Set(['not-skynet', module.exports.assistant().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')])].map((n) => path.join(KNOWLEDGE, 'systems', `${n}.md`)),
+  // the pages about him in a brain of its own, how they want him to be: under the name he is plugged in by, and theirs for him:
+  // where the brain says that page is (app/core/memory/write/named.py: it follows a new name a little later), else by his name
+  selfPages: () => {
+    const at = (n) => path.join(KNOWLEDGE, 'systems', `${n}.md`), own = SHARED && (readJson(path.join(brainSettings(), 'named.json'), {}) || {}).page;
+    return [...new Set(['not-skynet', own && fs.existsSync(at(own)) ? own : module.exports.assistant().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')])].map(at);
+  },
   personal: () => readJson(data('personal.json'), {}) || {},   // his hot words, sites, what each connector is
   firstName: () => String((readJson(data('profile.json'), {}) || {}).name || '').trim().split(/\s+/)[0],
   // how they like to be addressed, when they asked for it (profile.json "title": "boss"): a word or two, else nothing
@@ -207,6 +211,13 @@ module.exports = {
     const own = String((readJson(data('profile.json'), {}) || {}).assistant || '').trim();
     return /^\p{L}[\p{L}\p{N} -]{1,23}$/u.test(own) ? own : String((readJson(path.join(__dirname, 'product.json'), {}) || {}).assistant || 'Assistant');
   },
+  // The pattern of that name as a recogniser may write it: with its accents or without ("Zoe" for "Zoë": ears/wakename.py,
+  // plain), and with a space, a dash or nothing between two words
+  heardName: () => {
+    const own = module.exports.assistant(), PLAIN = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th' };
+    const plain = own.toLowerCase().replace(/[łøđðıßæœþ]/g, (c) => PLAIN[c]).normalize('NFD').replace(/\p{M}/gu, '');
+    return `(?:${[...new Set([own, plain])].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[ -]+/g, '[ -]?')).join('|')})`;
+  },
   // What they said, for the built-in phrases only: the assistant's name, where they address it, read as the plain word
   // "assistant", the one name those patterns are written with: at the start ("Nova, wait", "hey Nova open my mail") or
   // at the end after a pause ("yes, Nova"). The same word anywhere else in a sentence is left. opening: only the start
@@ -218,7 +229,7 @@ module.exports = {
   asKnown: (text, opening) => {
     const own = module.exports.assistant();
     if (typeof text !== 'string' || own.toLowerCase() === 'assistant') return text;
-    const n = own.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[ -]+/g, '[ -]?');
+    const n = module.exports.heardName();
     const t = text.replace(new RegExp(`^(\\W*(?:(?:hey|hi|ok|okay|oh|ah|eh|a|yes|yeah|no|and|so|well)\\b[\\s,.!?-]*)*)${n}(?![\\p{L}\\p{N}])`, 'iu'), '$1assistant');
     // at the end only after a pause or a single word ("yes, Nova", "thanks Nova"): "play Bossa Nova" is not calling it
     return opening ? t : t.replace(new RegExp(`(^\\W*[\\p{L}']+\\s+|[,.!?;:]\\s*)${n}(\\W*)$`, 'iu'), '$1assistant$2');

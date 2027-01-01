@@ -15,11 +15,13 @@ JS = r"""const path = require('path');
 const root = process.argv[1];
 const P = require(path.join(root, 'app/core/engine/settings/paths.js'));
 require(path.join(root, 'app/core/engine/run/instance.js')).ensure(P, () => {});
-const J = { P, settings: {}, abilities: require(path.join(root, 'app/core/engine/plugs/abilities.js')), brain: null };
+const hs = []; const J = { on: (e, f) => hs.push(f), P, settings: {}, abilities: require(path.join(root, 'app/core/engine/plugs/abilities.js')), brain: null };
 require(path.join(root, 'app/core/mind/prompt.js'))(J);
 const strip = (t) => t.split(P.fwd(root)).join('ROOT').split(root).join('ROOT').split(P.fwd(P.INSTANCE)).join('HOME').split(P.INSTANCE).join('HOME');
 const full = strip(J.composePrompt('x')), worker = strip(J.composeRoutinePrompt('x', '', { wall: true, full: true }));
-console.log(JSON.stringify({ name: typeof P.assistant === 'function' ? P.assistant() : null, first: full.split('\n')[0].slice(0, 40), workerFirst: worker.slice(0, 40),
+const asks = () => { const req = { text: 'hello', prefix: [] }; for (const f of hs) f(req); return req.prefix; }, was = P.assistant, before = asks();
+P.assistant = () => 'Clio'; const told = [before, asks(), asks()]; P.assistant = was;
+console.log(JSON.stringify({ told, name: typeof P.assistant === 'function' ? P.assistant() : null, first: full.split('\n')[0].slice(0, 40), workerFirst: worker.slice(0, 40),
   other: (full + worker).match(/[^\n]{0,40}\bAssistant\b[^\n]{0,30}/g) || [], unfilled: (full + worker).match(/\{ASSISTANT\}/g) || [],
   folder: (full + worker).includes('ROOT/docs/screen-kit.md') && !/\{PRODUCT\}\//.test(full + worker) && !(full + worker).includes(P.assistant() + '/docs/') }));
 """
@@ -62,6 +64,8 @@ def run(check):
     n = node(nova)
     check("the app knows the name they chose", n.get("name") == "Nova", str(n)[:300])
     check("the prompt begins with that name, in the conversation and in a routine", str(n.get("first", "")).startswith("You are Nova,") and str(n.get("workerFirst", "")).startswith("You are Nova,"), str(n)[:200])
+    told = n.get("told") or [[], [], []]
+    check("renamed while a session runs, it is told once, with the next request (1 Jan 2027)", told[0] == [] and len(told[1]) == 1 and "called Clio now" in told[1][0] and "Nova" in told[1][0] and told[2] == [], str(told))
     check("...and no other name for the assistant is left in it, nor a blank to fill", n.get("other") == [] and n.get("unfilled") == [], str(n.get("other"))[:400])
     check("the product's folder is filled in as a folder, never as the assistant's name (19 Dec 2026: the two blanks had become one word)", n.get("folder") is True, str(n.get("folder")))
     p = py(nova)
@@ -98,11 +102,14 @@ def run(check):
     srv = open(os.path.join(ROOT, "app", "core", "engine", "run", "server.js"), encoding="utf-8").read()
     check("the windows show the name too: the pages carry a blank for it and the app fills it in as it sends them", not left and "%ASSISTANT%" in srv and "J.P.assistant()" in srv
           and all("%ASSISTANT%" in open(os.path.join(web, f), encoding="utf-8").read() for f in ("index.html", "popup.html")), str(left))
-    s, err = page("""await pass(12000); out.gone = words('nohim'); await app({ t: 'up', kit: { css: '', scss: '', js: '' } }); await show('full', '<p>No heading</p>'); out.window = words('wins');""", ALONE="1")
+    s, err = page("""await pass(12000); out.gone = words('nohim'); await app({ t: 'up', kit: { css: '', scss: '', js: '' } }); await show('full', '<p>No heading</p>'); out.window = words('wins'); const asked = net.asked.length; await app({ t: 'named' }); out.again = net.asked.slice(asked);""", ALONE="1")
     osf = os.path.join(ROOT, "app", "features", "screen", "os")
     check("the screen shows it as well: it is told the name with the terminals' address, and no file of it has one of its own", s and s["gone"].startswith("Nova is") and s["window"].startswith("Nova")
           and '"assistant": P.assistant()' in open(os.path.join(osf, "server.py"), encoding="utf-8").read()
           and not [f for f in os.listdir(os.path.join(osf, "web")) if __import__("re").search(r"[>'`\"]Assistant\b", open(os.path.join(osf, "web", f), encoding="utf-8").read())], err or str(s))
+    check("renamed while the screen is up, it asks for the name again", s and s.get("again") == ["/api/terminals"] and "J.send({ t: 'named'" in ear, str(s))
+    tray = open(os.path.join(ROOT, "app", "features", "screen", "tray.pyw"), encoding="utf-8").read()
+    check("the tray says the name as it is now", not __import__("re").search(r'(?:hey|Start|Quit) Assistant|"Assistant[":]', tray.split('"""', 2)[2]) and "P.assistant()" in tray)
     # 19 Dec 2026: the product once carried one assistant's name; nothing that ships may name it again
     old, hits = "j" + "arvis", []
     for top in ("app", "starter", "docs", "tests", "tools", ".github"):

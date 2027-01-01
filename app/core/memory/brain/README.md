@@ -99,6 +99,7 @@ This folder is only the way in. In [`../read`](../read) is what looks at the pag
 | `theirs.py` | Your word on a group, and the groups that lie across the subjects (below). |
 | `worker.py` | The AI that reads. Text in, JSON out. |
 | `connect.py` | How an AI is given that plug, by the tool's own command. |
+| `named.py` | Your assistant has another name: its page, the links and the records that lead to it follow in one commit, by the program alone. |
 | `health.py` | What is plugged in, whether it is heard, how the last reading went and what is wrong: for `plug`, `check`, an AI's `status`, the doctor and the screen. |
 | `mcp.py` | The plug for any AI. It only looks: search, read, map, brief, status. An answer has four passages, each with the day of its newest line, then other pages that hold some of it (`MORE`), pages tied to these (`NEAR`) and the words that stand nowhere. The map has a personal page by its name only, and of a group its name and pages, not the line on it. Of what was written lately it tells only what is on pages that are there and not personal. |
 | `brief.py` | What an AI is told when it connects, in some 1,200 characters: how you want to be answered, your four livest projects and since when that stands, and what else is here. Nothing private, no person, organisation or day, and nothing that was looked up. `python -m brain brief` shows it. |

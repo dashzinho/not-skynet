@@ -60,7 +60,11 @@ def state():
 
 
 LABEL = {"listening": "Listening", "transcribing": "Thinking", "thinking": "Thinking", "speaking": "Speaking",
-         "standby": "Ready, say hey Assistant", "muted": "Voice muted", "offline": "Not running", "starting": "Starting"}
+         "standby": "Ready, say hey {name}", "muted": "Voice muted", "offline": "Not running", "starting": "Starting"}
+
+
+def label(s):
+    return LABEL.get(s, s).replace("{name}", P.assistant())
 
 
 def start_assistant(i=None, it=None, open_window=True):
@@ -118,13 +122,13 @@ def quit_all(i, it):
 
 cur = {"s": "offline"}
 menu = pystray.Menu(
-    pystray.MenuItem(lambda it: LABEL.get(cur["s"], "Assistant"), None, enabled=False),
+    pystray.MenuItem(lambda it: label(cur["s"]), None, enabled=False),
     pystray.Menu.SEPARATOR,
-    pystray.MenuItem(lambda it: "Settings" if cur["s"] != "offline" else "Start Assistant", lambda i, it: start_assistant(), default=True),
+    pystray.MenuItem(lambda it: "Settings" if cur["s"] != "offline" else "Start " + P.assistant(), lambda i, it: start_assistant(), default=True),
     pystray.MenuItem("Mute voice", toggle_mute, checked=lambda it: os.path.exists(muted_flag)),
     pystray.Menu.SEPARATOR,
-    pystray.MenuItem("Quit Assistant", quit_all))
-icon = pystray.Icon("assistant", icon_for("offline"), "Assistant", menu)
+    pystray.MenuItem(lambda it: "Quit " + P.assistant(), quit_all))
+icon = pystray.Icon("assistant", icon_for("offline"), P.assistant(), menu)
 
 
 def watch():
@@ -152,11 +156,12 @@ def watch():
                     pass
         else:
             offline_since = None
-        if s != last:
-            last = s
+        now_is = (s, P.assistant())                # (they may rename it while it runs)
+        if now_is != last:
+            last = now_is
             try:
                 icon.icon = icon_for(s)
-                icon.title = "Assistant: " + LABEL.get(s, s)
+                icon.title = f"{P.assistant()}: {label(s)}"
                 icon.update_menu()
             except Exception:
                 pass

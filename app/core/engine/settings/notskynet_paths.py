@@ -326,7 +326,9 @@ def assistant():
 def self_pages():
     """The pages about the assistant in a brain of its own, how they want him to be (paths.js, selfPages)."""
     import re as _re
-    return [os.path.join(KNOWLEDGE, "systems", n + ".md") for n in dict.fromkeys(("not-skynet", _re.sub(r"[\W_]+", "-", assistant().lower())))]
+    at = lambda n: os.path.join(KNOWLEDGE, "systems", f"{n}.md")
+    own = (read_json(os.path.join(BRAIN_SETTINGS, "named.json"), {}) or {}).get("page") if SHARED else ""
+    return [at(n) for n in dict.fromkeys(("not-skynet", own if own and os.path.exists(at(own)) else _re.sub(r"[\W_]+", "-", assistant().lower())))]
 
 
 def brain_rel(path):

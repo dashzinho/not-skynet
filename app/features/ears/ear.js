@@ -318,6 +318,7 @@ module.exports = function ear(J) {
     const n = nameOf() || nameNow;
     if (n === nameNow) return;
     nameNow = n;
+    J.send({ t: 'named', name: n });                       // (the windows that show it)
     if (E.proc) { E.healing = true; J.log('hearing: his name was changed; the listener is started again'); try { E.proc.kill(); } catch {} }
   }, 3000);
   if (nameWatch.unref) nameWatch.unref();

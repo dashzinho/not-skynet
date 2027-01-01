@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.62.0
+
+- **Give your assistant another name, any time.** What the new name needs is fetched and tried first, and only then is it taken: until the new one can be heard, the old one wakes it. A wake word of your own for the old name is put by, and is back if you go back.
+- The brain follows by itself. The assistant's page, with all you ever wished of it, goes on under the new name, and every link with it. What you said on other pages stays as you said it, and the old name still finds the page.
+- A conversation that is running hears of its new name with your next words, and the screen and the tray show it.
+- Names with accents, and of two words, are heard with and without them.
+
 ## 0.61.0
 
 - **What it may do: one list, in Settings.** Your calendar, sorting mail and drafts, and putting things on: each is "just does it" or "asks first". Change it there, or say "ask me first for that" and "stop asking me for that". The guard keeps to it where your calendar and mail are reached through a connector, and your routines do too. What writes to people, costs money, goes online, installs or deletes for good has no switch: it is asked once, unless you ordered exactly that. This takes the place of a hidden list in free words that only he looked at, and of "unless you say no".

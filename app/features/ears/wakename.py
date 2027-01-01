@@ -13,7 +13,7 @@ caught 25 times in 28 instead of 22. More is heard before the name now, so it ma
 ("That's it. Nova, open Spotify").
 Pure functions, no audio: tested in tests/cases/wake_on_the_name.py.
 """
-import re
+import re, unicodedata
 
 NEAR_MIN = 0.06      # a wake-word score at or above this (and under the wake bar) is checked by its words
 NEAR_ASLEEP = 0.01   # ...told to sleep: "Nova, wake up please" scored 0.02 to 0.18, ordinary sentences never between 0.01 and 0.06 (215 made-up ones)
@@ -46,6 +46,14 @@ def heard_here():
         return ()
 
 
+_PLAIN = str.maketrans({"ł": "l", "ø": "o", "đ": "d", "ð": "d", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th"})
+
+
+def plain(name):
+    """A name in small letters without its accents ("Zoë": "zoe"), the way a recogniser may write it (engine/settings/paths.js: heardName)."""
+    return "".join(c for c in unicodedata.normalize("NFD", str(name or "").lower().translate(_PLAIN)) if not unicodedata.combining(c))
+
+
 def _one(n):
     out = []
     for ch in n:
@@ -60,9 +68,10 @@ def pattern(name, heard=()):
     word that is like it. The spellings the person listed as heard for it are read the same way, beside it."""
     forms = []
     for x in [name] + list(heard or ()):
-        n = re.sub(r"\s+", " ", str(x or "").strip().lower())
-        if n and n not in forms:
-            forms.append(n)
+        for n in (str(x or "").lower(), plain(x)):
+            n = re.sub(r"\s+", " ", n).strip()
+            if n and n not in forms:
+                forms.append(n)
     if not forms:
         forms = ["assistant"]
     return "(?:" + "|".join(_one(n) for n in sorted(forms, key=len, reverse=True)) + ")"

@@ -458,9 +458,12 @@ const oursIs = (P) => P.SHARED && path.resolve(P.SHARED_CODE || P.WIKI).toLowerC
 // the brain reads none of it either (app/core/memory/read/settings.py, switched_off).
 // And the hour of reading that has come (hour): with him it is his clock (clock.js, which calls this every minute) that says when
 // the brain reads; without him, or once he is gone, it goes by its own (settings.py, told_hour).
+// And what he is called, with the names before (name, was): the brain's page on him follows (app/core/memory/write/named.py).
+// (A profile that cannot be read this moment is no new name)
 function keepBrain(P, log = () => {}, off = () => [], read = '') {
   if (!oursIs(P) || (!process.env.BRAIN_HOME && !P.REAL)) return null;
-  const file = path.join(P.brainSettings(), 'owner'), beat = () => { let names = []; try { names = off(); } catch (e) { log(`brain: what is switched off could not be told: ${e.message}`); return; } P.writeJson(file, { pid: process.pid, off: names, gate: { at: P.ENDPOINT, keys: P.data('gateway.json'), read }, hour: came([].concat(P.readObject(path.join(P.brainSettings(), 'settings.json')).reads || '22:00')) / 1000 }); };       // (gate: where an AI that may act is let in, mind/gate.js; read: the key to what the core reads of their accounts, incoming.js)
+  const file = path.join(P.brainSettings(), 'owner'), called = () => { const o = P.readObject(file), name = (P.readJson(P.data('profile.json'), null) || !o.name) ? P.assistant() : o.name; return { name, was: [...new Set([].concat(o.was || [], o.name || []))].filter((n) => n !== name).slice(-20) }; };
+  const beat = () => { let names = []; try { names = off(); } catch (e) { log(`brain: what is switched off could not be told: ${e.message}`); return; } P.writeJson(file, { pid: process.pid, off: names, gate: { at: P.ENDPOINT, keys: P.data('gateway.json'), read }, hour: came([].concat(P.readObject(path.join(P.brainSettings(), 'settings.json')).reads || '22:00')) / 1000, ...called() }); };       // (gate: where an AI that may act is let in, mind/gate.js; read: the key to what the core reads of their accounts, incoming.js)
   beat();
   const link = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Brain.lnk');
   if (fs.existsSync(link) && !process.env.BRAIN_HOME) {

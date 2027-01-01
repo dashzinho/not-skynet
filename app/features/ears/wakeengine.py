@@ -20,12 +20,15 @@ is one for the name, and the keyword engine is for every other name.
 """
 import os, re
 
+import wakename
+
 READY = {"alexa": "alexa_v0.1", "mycroft": "hey_mycroft_v0.1", "rhasspy": "hey_rhasspy_v0.1"}
 FALLBACK = READY["mycroft"]         # listened for when nothing else can be: the ear is never left deaf
 # What the keyword engine answers: a wake, or worth checking by its words. (22 Dec 2026: "worth checking" was 0.2, over
 # the wake bar of someone who set the sensitivity high, for whom the name in any sentence was then a wake. It is
 # under the lowest bar there is, engine/settings/settings.js: sensitivity, and over ears/wakename.py: NEAR_MIN.)
 HIT, NEAR_HIT = 1.0, 0.08
+DIGITS = "zero one two three four five six seven eight nine".split()
 KWS_DIR = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 KWS_FILES = ("tokens.txt", "bpe.model", "encoder-epoch-12-avg-2-chunk-16-left-64.onnx", "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
              "joiner-epoch-12-avg-2-chunk-16-left-64.onnx")
@@ -39,7 +42,11 @@ def ready_for(name):
 
 def phrases(name):
     """What is listened for, for a name: "HEY NOVA" and "NOVA" (the spotter's letters are capitals)."""
-    n = re.sub(r"[^A-Za-z' ]+", " ", str(name or "")).strip().upper()
+    n = wakename.plain(name)
+    if any(c.isalpha() and not c.isascii() for c in n):       # (another alphabet: it has no letters for it, and half a name is another name)
+        return []
+    n = re.sub(r"[0-9]", lambda d: f" {DIGITS[int(d[0])]} ", n)       # (it has no digits either: "K9" was listened for as "K")
+    n = re.sub(r"[^a-z' ]+", " ", n).strip().upper()
     n = re.sub(r"\s+", " ", n)
     return [f"HEY {n}", n] if n else []
 
@@ -60,16 +67,20 @@ def keyword_ready(model_dir):
 KWS_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/" + KWS_DIR + ".tar.bz2"
 
 
+def own_model(settings):
+    """The person's own "wakeModel": a file that is there, or a model the package publishes, by its name. Else ""."""
+    f = str((settings or {}).get("wakeModel") or "").strip()
+    return f if f and os.path.exists(f) or re.fullmatch(r"[a-z][a-z0-9_.]{2,40}", f) else ""
+
+
 def choose(name, settings=None, model_dir=""):
     """(engine, what) for this person: ("ready", model name or file) or ("keyword", the name).
     "wakeModel" (a file) and "wakeEngine" ("ready" or "keyword") in the settings decide when they are given; else a
     ready-made model when there is one for the name, the keyword engine when it is installed, and failing both the
     product's own ready-made word, with why."""
     s = settings or {}
-    f = str(s.get("wakeModel") or "").strip()
-    if f and os.path.exists(f):
-        return "ready", f, ""
-    if re.fullmatch(r"[a-z][a-z0-9_.]{2,40}", f):       # a model the package publishes, by its name
+    f = own_model(s)
+    if f:
         return "ready", f, ""
     want = str(s.get("wakeEngine") or "").strip().lower()
     r = ready_for(name)
